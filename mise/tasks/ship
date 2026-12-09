@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+#MISE description="Run ci, open a pull request that closes the branch's issue, and squash-merge it"
+. "$(dirname "$0")/../lib/common.sh"
+
+branch="$(current_branch)"
+[[ "$branch" != "main" && -n "$branch" ]] || die "ship runs on an issue branch, not on main; use 'mise run start <issue>'"
+issue="${branch%%-*}"
+[[ "$issue" =~ ^[0-9]+$ ]] || die "branch '$branch' does not start with an issue number"
+require_clean_tree
+git -C "$ROOT" fetch --quiet origin main
+[[ -n "$(git -C "$ROOT" log --oneline origin/main..HEAD)" ]] || die "branch '$branch' has no commits that are not already on main"
+git -C "$ROOT" merge-base --is-ancestor origin/main HEAD || die "branch '$branch' is behind main; rebase it on origin/main first"
+
+"$ROOT/mise/tasks/ci"
+
+title="$(git -C "$ROOT" log --reverse --format=%s origin/main..HEAD | head -1)"
+body="$(git -C "$ROOT" log --reverse --format='%b' origin/main..HEAD | sed '/^$/N;/^\n$/D')"
+body="$body"$'\n\n'"Closes #$issue"
+labels="$(gh issue view "$issue" -R "$REPO_SLUG" --json labels -q '[.labels[].name] | join(",")')"
+
+say "pushing $branch"
+git -C "$ROOT" push --quiet --set-upstream origin "$branch"
+if ! gh pr view "$branch" -R "$REPO_SLUG" --json number >/dev/null 2>&1; then
+  gh pr create -R "$REPO_SLUG" --head "$branch" --base main --title "$title" --body "$body" ${labels:+--label "$labels"} >/dev/null
+fi
+pr="$(gh pr view "$branch" -R "$REPO_SLUG" --json number -q .number)"
+say "merging pull request #$pr"
+gh pr merge "$pr" -R "$REPO_SLUG" --squash --delete-branch --subject "$title (#$pr)" --body "$body" >/dev/null
+
+git -C "$ROOT" switch --quiet main
+git -C "$ROOT" pull --quiet --ff-only
+git -C "$ROOT" branch --quiet -D "$branch" 2>/dev/null || true
+say "merged #$pr into main; issue #$issue closed"

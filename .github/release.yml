@@ -1,0 +1,17 @@
+# Groups the generated release notes by pull-request label.
+changelog:
+  categories:
+    - title: Core
+      labels: [core]
+    - title: macOS
+      labels: [macos]
+    - title: Linux
+      labels: [linux]
+    - title: Menu bar and command line
+      labels: [ux]
+    - title: Documentation
+      labels: [docs]
+    - title: Build and release
+      labels: [build]
+    - title: Other changes
+      labels: ["*"]

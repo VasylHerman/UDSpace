@@ -22,3 +22,4 @@ When one is settled it becomes a page here and the issue is closed with a link t
 | [10](decisions/0010-a-broken-invariant-is-repaired-and-logged-never.md) | A broken invariant is repaired and logged, never a panic | Accepted |
 | [11](decisions/0011-homebrew-tap-and-a-self-signed-app-bundle-for-no.md) | Homebrew tap and a self-signed app bundle for now | Accepted |
 | [12](decisions/0012-mise-tasks-are-the-build-system-docs-are-mdbook.md) | Mise tasks are the build system; docs are mdBook on GitHub Pages | Accepted |
+| [13](decisions/0013-every-iteration-ships.md) | Every iteration ships; release notes are the changelog | Accepted |

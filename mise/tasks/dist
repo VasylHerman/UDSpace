@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+#MISE description="Build the macOS universal binary and package it into target/dist"
+. "$(dirname "$0")/../lib/common.sh"
+
+[[ "$(uname -s)" == "Darwin" ]] || die "dist builds the macOS artifact and must run on macOS"
+version="$(workspace_version)"
+out="$ROOT/target/dist"
+name="udspace-$version-macos-universal"
+identity="${UDSPACE_SIGN_IDENTITY:--}" # "-" is an ad-hoc signature
+
+rm -rf "$out" && mkdir -p "$out/$name"
+for target in aarch64-apple-darwin x86_64-apple-darwin; do
+  say "building $target"
+  cargo build --release --locked --target "$target" -p udspace
+done
+lipo -create -output "$out/$name/udspace" \
+  "$ROOT/target/aarch64-apple-darwin/release/udspace" \
+  "$ROOT/target/x86_64-apple-darwin/release/udspace"
+codesign --force --sign "$identity" "$out/$name/udspace"
+cp "$ROOT/LICENSE" "$ROOT/README.md" "$out/$name/"
+
+[[ "$("$out/$name/udspace" --version)" == "udspace $version" ]] || die "built binary does not report version $version"
+tar -C "$out" -czf "$out/$name.tar.gz" "$name"
+(cd "$out" && shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256")
+say "wrote $out/$name.tar.gz"

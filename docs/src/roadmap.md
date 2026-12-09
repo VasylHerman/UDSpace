@@ -13,6 +13,7 @@ UDSpace is in early development. This page is the source of truth for what works
 | Area | State |
 | --- | --- |
 | Project scaffold, tasks, docs site | ✅ |
+| Iteration pipeline: merge, tag, GitHub release, docs, Homebrew | ✅ |
 | Config file location | ✅ |
 | Config parsing with error messages | ⬜ |
 | Window tree and normalization | ⬜ |
@@ -31,7 +32,8 @@ UDSpace is in early development. This page is the source of truth for what works
 | Reload config on file change | ⬜ |
 | Start at login | ⬜ |
 | Command-line client | ⬜ |
-| Homebrew tap | ⬜ |
+| Homebrew formula for the command-line binary | ✅ |
+| Homebrew install of the full app | ⬜ |
 
 ## Linux (Ubuntu Desktop)
 
