@@ -4,4 +4,5 @@
 //! returns the effects a platform backend must apply. That keeps every rule of the window manager
 //! testable on any machine.
 
+pub mod config;
 pub mod config_path;
