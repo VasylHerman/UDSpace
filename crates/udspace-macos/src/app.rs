@@ -34,10 +34,15 @@ static WAKE: AtomicI32 = AtomicI32::new(-1);
 /// Starts UDSpace: sets up the application, makes sure it has the Accessibility permission,
 /// and runs the window manager with this config until it is ended.
 ///
-/// `on_started` is called once the window manager runs, with the way to reach it.
+/// `read_config` reads the config file again when a command asks for it; its error is a
+/// sentence for the user. `on_started` is called once the window manager runs, with the way to reach it.
 ///
 /// Must be called on the main thread of the process.
-pub fn run(config: Config, on_started: impl FnOnce(Handle)) -> ExitCode {
+pub fn run(
+    config: Config,
+    read_config: impl Fn() -> Result<Config, String> + Send + 'static,
+    on_started: impl FnOnce(Handle),
+) -> ExitCode {
     let Some(mtm) = MainThreadMarker::new() else {
         eprintln!("udspace: must be started on the main thread");
         return ExitCode::FAILURE;
@@ -56,7 +61,7 @@ pub fn run(config: Config, on_started: impl FnOnce(Handle)) -> ExitCode {
     }
 
     let engine = Engine::new(config, Capabilities::default());
-    let Some(running) = manager::start(mtm, engine) else {
+    let Some(running) = manager::start(mtm, engine, read_config) else {
         eprintln!("udspace: cannot start a thread");
         return ExitCode::FAILURE;
     };

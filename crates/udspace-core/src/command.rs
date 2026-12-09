@@ -169,7 +169,7 @@ pub const COMMANDS: &[CommandSpec] = &[
         Group::Windows,
         "close",
         "close",
-        "Close the focused window.",
+        "Close the focused window, the way its close button does: the application may still ask about unsaved work.",
     ),
     spec(
         Group::Windows,
@@ -187,7 +187,7 @@ pub const COMMANDS: &[CommandSpec] = &[
         Group::Itself,
         "reload-config",
         "reload-config",
-        "Reload the config file.",
+        "Reload the config file. A file with problems is not loaded and the running config stays.",
     ),
     spec(
         Group::Itself,

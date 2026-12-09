@@ -18,5 +18,6 @@ pub mod manager;
 pub mod orders;
 pub mod parking;
 pub mod permission;
+pub mod pointer;
 pub mod screens;
 pub mod worker;

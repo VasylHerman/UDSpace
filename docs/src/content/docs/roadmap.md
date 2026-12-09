@@ -33,10 +33,11 @@ UDSpace is in early development. This page is the source of truth for what works
 | macOS backend: knows every application and window, and each change | ✅ |
 | macOS backend: tiles windows, parks the ones of workspaces not shown | ✅ |
 | macOS backend: focus | ✅ |
-| Workspaces: hide and show windows | ⬜ |
+| macOS backend: close a window, move the pointer, reload the config | ✅ |
+| Workspaces: hide and show windows | ✅ |
 | Multiple monitors, pinning, per-monitor gaps | ⬜ |
 | Hotkeys and binding modes | ✅ |
-| Window rules | ⬜ |
+| Window rules | ✅ |
 | Floating windows; dialogs float and popups are left alone | ✅ |
 | Dragging and resizing tiled windows with the pointer | ⬜ |
 | Focus follows mouse | ⬜ |

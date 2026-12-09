@@ -89,6 +89,8 @@ enum Request {
     Focus(WindowId),
     /// Answer with what the application says about its windows, as JSON.
     Dump(Sender<String>),
+    /// Press the close button of this window.
+    Close(WindowId),
     /// Bring every parked window back, then answer.
     BringBack(Sender<()>),
     Stop,
@@ -183,6 +185,11 @@ impl Worker {
         let _ = self.requests.send(Request::Focus(window));
     }
 
+    /// Orders a window closed, the way its close button does.
+    pub fn close(&self, window: WindowId) {
+        let _ = self.requests.send(Request::Close(window));
+    }
+
     /// Asks the worker what its application says about each of its windows. It answers on
     /// `answer` with JSON.
     pub fn dump(&self, answer: Sender<String>) {
@@ -245,6 +252,7 @@ impl State {
                     self.scan();
                 }
                 Ok(Request::Orders) => self.carry_out_orders(),
+                Ok(Request::Close(window)) => self.close(&window),
                 Ok(Request::Dump(answer)) => {
                     let _ = answer.send(self.dump());
                 }
@@ -414,6 +422,27 @@ impl State {
         if again || self.reported_focus.as_ref() != Some(&focused) {
             self.reported_focus = Some(focused.clone());
             (self.report)(Report::Focused(focused));
+        }
+    }
+
+    /// Presses the close button of a window, so the application may ask about unsaved work.
+    fn close(&self, id: &WindowId) {
+        let Some(window) = self.known.handle_of(id) else {
+            return;
+        };
+        match window.element("AXCloseButton") {
+            Ok(button) => {
+                if let Err(failure) = button.perform("AXPress") {
+                    eprintln!(
+                        "udspace: {} did not close its window: {failure:?}",
+                        self.app.name
+                    );
+                }
+            }
+            Err(_) => eprintln!(
+                "udspace: a window of {} has no close button and cannot be closed",
+                self.app.name
+            ),
         }
     }
 

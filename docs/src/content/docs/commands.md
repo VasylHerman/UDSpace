@@ -43,7 +43,7 @@ Commands are what a key binding or a window rule runs. This is the v1 set.
 
 | Command | What it does |
 | --- | --- |
-| `close` | Close the focused window. |
+| `close` | Close the focused window, the way its close button does: the application may still ask about unsaved work. |
 | `close-all-windows-but-current` | Close every other window in the workspace. |
 
 ## UDSpace itself
@@ -51,7 +51,7 @@ Commands are what a key binding or a window rule runs. This is the v1 set.
 | Command | What it does |
 | --- | --- |
 | `mode <name>` | Activate a binding mode. |
-| `reload-config` | Reload the config file. |
+| `reload-config` | Reload the config file. A file with problems is not loaded and the running config stays. |
 | `run-callback [--for-every-window] on-window-detected` | Run the window rules again, for the focused window or for every window. |
 
 ## How directional commands work
