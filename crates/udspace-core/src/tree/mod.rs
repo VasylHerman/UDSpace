@@ -385,6 +385,21 @@ impl Tree {
         self.node(node).map(|node| node.weight)
     }
 
+    /// The container a tiled node is a child of.
+    #[must_use]
+    pub fn parent(&self, node: NodeId) -> Option<NodeId> {
+        match self.location(node)? {
+            Location::Container(parent) => Some(parent),
+            Location::Root(_) | Location::Slot(..) => None,
+        }
+    }
+
+    /// An upper bound on the number of nodes, for loops that must end even on a damaged tree.
+    #[must_use]
+    pub fn node_limit(&self) -> usize {
+        self.entries.len()
+    }
+
     /// The workspace a node belongs to.
     #[must_use]
     pub fn workspace_of(&self, node: NodeId) -> Option<WorkspaceId> {
@@ -723,6 +738,56 @@ impl Tree {
             node.weight = DEFAULT_WEIGHT;
         }
         Ok(wrapper)
+    }
+
+    /// Exchanges the places of two tiled nodes. Each takes the other's position and share.
+    ///
+    /// # Errors
+    ///
+    /// Refuses a node that does not exist or is not tiled, and a node inside the other one.
+    pub fn swap(&mut self, first: NodeId, second: NodeId) -> Result<(), TreeError> {
+        let place = |tree: &Self, node| match tree.location(node) {
+            Some(Location::Container(parent)) => Ok(parent),
+            Some(Location::Root(_)) => Err(TreeError::IsRoot),
+            Some(Location::Slot(..)) => Err(TreeError::NotTiled),
+            None => Err(TreeError::UnknownNode),
+        };
+        let parents = [place(self, first)?, place(self, second)?];
+        if first == second {
+            return Ok(());
+        }
+        if self.is_within(first, second) || self.is_within(second, first) {
+            return Err(TreeError::IntoItself);
+        }
+        let distinct = if parents[0] == parents[1] {
+            &parents[..1]
+        } else {
+            &parents[..]
+        };
+        for parent in distinct {
+            if let Some(container) = self.container_mut(*parent) {
+                for list in [&mut container.children, &mut container.recent] {
+                    for child in list.iter_mut() {
+                        if *child == first {
+                            *child = second;
+                        } else if *child == second {
+                            *child = first;
+                        }
+                    }
+                }
+            }
+        }
+        let weights = [self.weight(first), self.weight(second)];
+        for (node, parent, weight) in [
+            (first, parents[1], weights[1]),
+            (second, parents[0], weights[0]),
+        ] {
+            if let Some(node) = self.node_mut(node) {
+                node.location = Location::Container(parent);
+                node.weight = weight.unwrap_or(DEFAULT_WEIGHT);
+            }
+        }
+        Ok(())
     }
 
     /// Changes the layout and orientation of a container.

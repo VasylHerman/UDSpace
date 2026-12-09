@@ -7,6 +7,7 @@
 pub mod command;
 pub mod config;
 pub mod config_path;
+pub mod directional;
 pub mod focus;
 pub mod keys;
 pub mod layout;
