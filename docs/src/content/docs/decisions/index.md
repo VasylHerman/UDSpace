@@ -34,3 +34,4 @@ When one is settled it becomes a page here and the issue is closed with a link t
 | [20](0020-the-macos-backend-uses-generated-framework-bindings/) | The macOS backend uses generated framework bindings | Accepted |
 | [21](0021-releases-are-signed-with-a-self-signed-certificate/) | Releases are signed with a self-signed certificate | Accepted |
 | [22](0022-each-application-is-asked-from-its-own-thread/) | Each application is asked from its own thread | Accepted |
+| [23](0023-hidden-windows-are-parked-past-the-edge-of-their-monitor/) | Hidden windows are parked past the edge of their monitor | Accepted |

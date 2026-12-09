@@ -1,22 +1,40 @@
 //! The UDSpace application process on macOS.
 
 use std::process::ExitCode;
+use std::ptr::NonNull;
+use std::sync::atomic::{AtomicI32, Ordering};
+use std::thread;
+use std::time::Duration;
 
+use block2::RcBlock;
 use objc2::MainThreadMarker;
-use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
+use objc2_app_kit::{
+    NSApplication, NSApplicationActivationPolicy, NSApplicationWillTerminateNotification,
+};
+use objc2_foundation::{NSNotification, NSNotificationCenter};
+use udspace_core::config::Config;
+use udspace_core::engine::{Capabilities, Engine};
 
+use crate::manager::{self, Handle};
 use crate::permission::{self, Outcome};
 
-/// What the user is told once the permission is granted, until window management exists.
-const NOT_YET: &str = "\
-This version of UDSpace does not arrange windows yet; that arrives in the next releases. \
+/// What the user is told once the permission is granted.
+const RUNNING: &str = "\
+UDSpace now arranges your windows. Keyboard shortcuts arrive in the next releases. \
+To stop UDSpace and get every window back, run `pkill -x udspace` in a terminal. \
 You do not need to grant the permission again after an update.";
 
+/// How long UDSpace waits, when it ends, for applications to take their windows back.
+const BRING_BACK_WAIT: Duration = Duration::from_millis(1500);
+
+/// The writing end of the pipe that wakes the thread waiting for a signal to end.
+static WAKE: AtomicI32 = AtomicI32::new(-1);
+
 /// Starts UDSpace: sets up the application, makes sure it has the Accessibility permission,
-/// and runs the window manager.
+/// and runs the window manager with this config until it is ended.
 ///
 /// Must be called on the main thread of the process.
-pub fn run() -> ExitCode {
+pub fn run(config: Config) -> ExitCode {
     let Some(mtm) = MainThreadMarker::new() else {
         eprintln!("udspace: must be started on the main thread");
         return ExitCode::FAILURE;
@@ -28,18 +46,75 @@ pub fn run() -> ExitCode {
     match permission::ensure(mtm) {
         Outcome::Declined => {
             eprintln!("udspace: quit without the Accessibility permission");
-            ExitCode::FAILURE
+            return ExitCode::FAILURE;
         }
-        Outcome::Granted => {
-            permission::confirm_granted(mtm, NOT_YET);
-            ExitCode::SUCCESS
-        }
-        Outcome::AlreadyGranted => {
-            eprintln!(
-                "udspace: the Accessibility permission is granted; window management is not \
-                 implemented yet"
-            );
-            ExitCode::SUCCESS
+        Outcome::Granted => permission::confirm_granted(mtm, RUNNING),
+        Outcome::AlreadyGranted => {}
+    }
+
+    let mut engine = Engine::new(config, Capabilities::default());
+    let Some(running) = manager::start(mtm, move |event| engine.handle(event)) else {
+        eprintln!("udspace: cannot start a thread");
+        return ExitCode::FAILURE;
+    };
+    bring_windows_back_on_signal(running.handle());
+
+    // Quitting the application the usual way also brings the windows back first.
+    let handle = running.handle();
+    let block = RcBlock::new(move |_: NonNull<NSNotification>| {
+        handle.bring_windows_back(BRING_BACK_WAIT);
+    });
+    // SAFETY: the name is a valid static provided by AppKit; no object filter is given; the
+    // block only sends on a channel and waits, which is safe on any thread.
+    let _observer = unsafe {
+        NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
+            Some(NSApplicationWillTerminateNotification),
+            None,
+            None,
+            &block,
+        )
+    };
+
+    app.run();
+    ExitCode::SUCCESS
+}
+
+/// Called by the system when UDSpace is asked to end. Only wakes the waiting thread: almost
+/// nothing else is allowed here.
+extern "C" fn on_signal(_signal: libc::c_int) {
+    let fd = WAKE.load(Ordering::Relaxed);
+    let byte = 1u8;
+    // SAFETY: `write` may be called from a signal handler; the pointer is valid for one byte.
+    unsafe {
+        libc::write(fd, (&raw const byte).cast(), 1);
+    }
+}
+
+/// When UDSpace is asked to end by a signal, brings every window back first, then ends.
+fn bring_windows_back_on_signal(handle: Handle) {
+    let mut ends = [0; 2];
+    // SAFETY: `ends` is a valid place for the two descriptors.
+    if unsafe { libc::pipe(ends.as_mut_ptr()) } != 0 {
+        return;
+    }
+    let [read_end, write_end] = ends;
+    WAKE.store(write_end, Ordering::Relaxed);
+    let handler = on_signal as extern "C" fn(libc::c_int) as libc::sighandler_t;
+    for signal in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP] {
+        // SAFETY: the handler only calls `write`, which is allowed in a signal handler.
+        unsafe {
+            libc::signal(signal, handler);
         }
     }
+    let _ = thread::Builder::new()
+        .name("signals".to_owned())
+        .spawn(move || {
+            let mut byte = 0u8;
+            // SAFETY: the pointer is valid for one byte; the descriptor stays open.
+            let got = unsafe { libc::read(read_end, (&raw mut byte).cast(), 1) };
+            if got == 1 {
+                handle.bring_windows_back(BRING_BACK_WAIT);
+                std::process::exit(0);
+            }
+        });
 }

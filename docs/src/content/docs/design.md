@@ -66,6 +66,21 @@ An application that is busy or frozen answers late or never.
 - **A window its application no longer lists is closed.** Some applications keep a closed window
   and show the same one again later; it then comes back under the identifier it had.
 
+The same threads carry out what the core decides:
+
+- **A frame is set as size, position, size.** The size comes first so the window fits where it
+  goes, and once more after the move, because another monitor can allow other sizes. The worker
+  then reads the frame back and reports it when the application chose another one.
+- **Only the newest order for a window is carried out.** Orders wait per application; a newer
+  one replaces an older one that the worker has not got to yet.
+- **A window of a workspace that is not shown is parked**: moved past an edge of its monitor,
+  with one point left on it. The edge is chosen so that the window does not show on a
+  neighbouring monitor. Bringing it back returns it to the frame it had.
+- **Animations are switched off while placing** for applications that an assistive tool
+  switched to animated moves.
+- **When UDSpace ends, parked windows come back first.** This covers quitting it and the
+  signals that end it; it does not cover a crash.
+
 `udspace --watch-windows` prints what the backend sees; see
 [Development](../development/#watching-what-the-macos-backend-sees).
 

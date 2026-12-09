@@ -33,9 +33,9 @@ OPTIONS:
 
 `udspace <COMMAND> --help` describes one command, for example `udspace resize --help`.
 
-UDSpace is in early development: it asks for the permission it needs and can
-watch windows, but does not arrange them yet. Start it with `open -a UDSpace`, so macOS asks for UDSpace and
-not for your terminal.
+UDSpace is in early development: it tiles your windows, but has no keyboard
+shortcuts yet. Start it with `open -a UDSpace`, so macOS asks for UDSpace and
+not for your terminal. Stop it with `pkill -x udspace`.
 Docs: https://vasylherman.github.io/UDSpace/";
 
 fn main() -> ExitCode {
@@ -90,7 +90,32 @@ fn main() -> ExitCode {
 /// Starts the window manager.
 #[cfg(target_os = "macos")]
 fn start() -> ExitCode {
-    udspace_macos::app::run()
+    udspace_macos::app::run(load_config())
+}
+
+/// The config UDSpace runs with: the file it reads, or the built-in one when there is no file
+/// or the file has problems. Problems are printed.
+#[cfg(target_os = "macos")]
+fn load_config() -> Config {
+    let Some(path) = default_config_path() else {
+        return Config::built_in();
+    };
+    let Ok(text) = fs::read_to_string(&path) else {
+        return Config::built_in();
+    };
+    Config::parse(&text).unwrap_or_else(|errors| {
+        for error in &errors {
+            eprintln!(
+                "{}:{}:{}: {}",
+                path.display(),
+                error.line,
+                error.column,
+                error.message
+            );
+        }
+        eprintln!("udspace: the config has problems; using the built-in config");
+        Config::built_in()
+    })
 }
 
 /// Starts the window manager.
@@ -128,9 +153,9 @@ fn watch_windows() -> ExitCode {
     use udspace_core::engine::Event;
 
     let started = Instant::now();
-    udspace_macos::discovery::run(move |event| {
-        let text = match event {
-            Event::WindowAppeared(window) => format!(
+    udspace_macos::manager::watch(move |event| {
+        let describe = |window: &udspace_core::engine::WindowInfo| {
+            format!(
                 "window appeared  {}  {} ({})  {:?}  {},{} {}x{}  {:?}",
                 window.id.as_str(),
                 window.app_name,
@@ -141,7 +166,17 @@ fn watch_windows() -> ExitCode {
                 window.frame.width,
                 window.frame.height,
                 window.kind
-            ),
+            )
+        };
+        let now = started.elapsed().as_secs_f64();
+        let text = match event {
+            Event::Scan { windows, .. } => {
+                for window in &windows {
+                    println!("{now:>9.3}  {}", describe(window));
+                }
+                return;
+            }
+            Event::WindowAppeared(window) => describe(&window),
             Event::WindowGone(window) => format!("window gone      {}", window.as_str()),
             Event::WindowMoved { window, frame } => format!(
                 "window moved     {}  {},{} {}x{}",
@@ -163,7 +198,7 @@ fn watch_windows() -> ExitCode {
             Event::AppQuit { app_id } => format!("app quit         {app_id}"),
             _ => return,
         };
-        println!("{:>9.3}  {text}", started.elapsed().as_secs_f64());
+        println!("{now:>9.3}  {text}");
     })
 }
 

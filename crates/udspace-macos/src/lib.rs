@@ -9,7 +9,10 @@
 pub mod app;
 pub mod apps;
 pub mod ax;
-pub mod discovery;
 pub mod known;
+pub mod manager;
+pub mod orders;
+pub mod parking;
 pub mod permission;
+pub mod screens;
 pub mod worker;

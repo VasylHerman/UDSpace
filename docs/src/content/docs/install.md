@@ -3,9 +3,8 @@ title: "Install"
 ---
 
 :::caution
-UDSpace is in early development. What installs today is the UDSpace application, which asks for
-the permission it needs, and the `udspace` command. It does not arrange windows yet. See
-[Status and roadmap](../roadmap/).
+UDSpace is in early development. It tiles your windows and applies your window rules, but it has
+no keyboard shortcuts yet, so you cannot switch workspaces. See [Status and roadmap](../roadmap/).
 :::
 
 ## Homebrew (macOS)
@@ -58,6 +57,15 @@ udspace --check-permission
   with the same certificate. UDSpace is signed with its own certificate, not one issued by
   Apple, so Homebrew clears the download mark that would otherwise block the first start.
 - UDSpace has no Dock icon and no menu bar item.
+
+## Stop UDSpace
+
+```sh
+pkill -x udspace
+```
+
+UDSpace first brings back every window it had put out of sight, then ends. Uninstalling or
+updating through Homebrew does the same.
 
 ## Download
 

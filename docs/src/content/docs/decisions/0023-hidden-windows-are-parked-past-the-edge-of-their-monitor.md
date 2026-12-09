@@ -1,0 +1,25 @@
+---
+title: "23. Hidden windows are parked past the edge of their monitor"
+---
+
+**Status:** Accepted · 2026-12-09
+
+## Context
+
+UDSpace has its own workspaces, and the windows of a workspace that is not shown must be out of sight. macOS offers hiding a whole application and minimizing a window; both change what the user sees elsewhere (the Dock, the application switcher) and both animate. Neither hides one window quietly.
+
+## Decision
+
+- A hidden window is **parked**: moved almost completely past an edge of the monitor it is on, with one point left on that monitor.
+- The spot is the first of these where the window does not overlap another monitor: past the bottom-right corner, past the bottom-left corner, beside the right edge, beside the left edge. Beside an edge the window is raised so that it does not reach below its monitor.
+- The backend remembers the frame the window had. Showing it again returns it there, unless the core orders another frame at the same time.
+- While a window is parked, the backend does not report where it is.
+- Before UDSpace ends, by quitting or by a signal, every parked window is brought back. UDSpace waits at most 1.5 seconds for applications to do so.
+
+## Consequences
+
+- Hiding and showing a workspace costs one move per window and is not animated.
+- A parked window still exists for macOS: it appears in the application switcher and in the overview of all windows.
+- One point of a parked window stays on its monitor. It is on the outermost row or column of pixels.
+- If UDSpace crashes, parked windows stay parked until UDSpace is started again or they are moved by hand. Recovery after a crash is planned separately.
+- With monitors on every side of one monitor there may be no spot that overlaps none of them; the bottom-right corner is used then.

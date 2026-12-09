@@ -3,6 +3,7 @@
 //! An application that is busy or frozen answers late or never. Because every question to it is
 //! asked from its own thread, only that thread waits; everything else carries on.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -16,6 +17,8 @@ use udspace_core::tree::WindowId;
 use crate::apps::AppInfo;
 use crate::ax::{Element, Failure, Notice, Observer, Route};
 use crate::known::Known;
+use crate::orders::{Order, Orders, Sight};
+use crate::parking;
 
 /// How long one question to an application may take.
 const CALL_TIMEOUT_SECONDS: f32 = 1.0;
@@ -67,11 +70,17 @@ pub enum Report {
         /// Its frame now.
         frame: Rect,
     },
+    /// The worker looked for the windows of its application for the first time.
+    Looked,
 }
 
 enum Request {
     Notice(Notice),
     Scan,
+    /// Orders are waiting.
+    Orders,
+    /// Bring every parked window back, then answer.
+    BringBack(Sender<()>),
     Stop,
 }
 
@@ -79,6 +88,7 @@ enum Request {
 pub struct Worker {
     requests: Sender<Request>,
     scan_queued: Arc<AtomicBool>,
+    orders: Arc<Orders>,
 }
 
 impl Worker {
@@ -94,6 +104,8 @@ impl Worker {
         let (requests, inbox) = mpsc::channel();
         let scan_queued = Arc::new(AtomicBool::new(false));
         let queued = Arc::clone(&scan_queued);
+        let orders = Arc::new(Orders::default());
+        let waiting = Arc::clone(&orders);
         let name = format!("app-{}", app.pid);
         thread::Builder::new()
             .name(name)
@@ -106,6 +118,8 @@ impl Worker {
                     route,
                     report: Box::new(report),
                     settling_until: Instant::now() + SETTLING,
+                    orders: waiting,
+                    parked: BTreeMap::new(),
                 }
                 .run(&inbox, &queued);
             })
@@ -113,6 +127,7 @@ impl Worker {
         Some(Self {
             requests,
             scan_queued,
+            orders,
         })
     }
 
@@ -127,6 +142,33 @@ impl Worker {
         if !self.scan_queued.swap(true, Ordering::AcqRel) {
             let _ = self.requests.send(Request::Scan);
         }
+    }
+
+    fn wake_for_orders(&self, was_empty: bool) {
+        if was_empty {
+            let _ = self.requests.send(Request::Orders);
+        }
+    }
+
+    /// Orders a frame for a window. A newer order for the same window replaces this one when
+    /// the worker has not got to it yet.
+    pub fn set_frame(&self, window: WindowId, frame: Rect) {
+        self.wake_for_orders(self.orders.frame(window, frame));
+    }
+
+    /// Orders a window out of sight. `monitors` are the frames of all monitors.
+    pub fn park(&self, window: WindowId, monitors: Arc<[Rect]>) {
+        self.wake_for_orders(self.orders.park(window, monitors));
+    }
+
+    /// Orders a window back into sight.
+    pub fn bring_back(&self, window: WindowId) {
+        self.wake_for_orders(self.orders.bring_back(window));
+    }
+
+    /// Asks the worker to bring every parked window back. It answers on `done`.
+    pub fn bring_all_back(&self, done: Sender<()>) {
+        let _ = self.requests.send(Request::BringBack(done));
     }
 
     /// Ends the worker once it finished what it is doing.
@@ -145,6 +187,9 @@ struct State {
     report: Box<dyn Fn(Report) + Send>,
     /// Until when the worker looks again by itself.
     settling_until: Instant,
+    orders: Arc<Orders>,
+    /// The windows that are parked, each with the frame it returns to.
+    parked: BTreeMap<WindowId, Rect>,
 }
 
 impl State {
@@ -152,6 +197,7 @@ impl State {
         self.element.set_timeout(CALL_TIMEOUT_SECONDS);
         self.listen();
         self.scan();
+        (self.report)(Report::Looked);
         loop {
             let settling = Instant::now() < self.settling_until;
             let request = if settling {
@@ -171,7 +217,97 @@ impl State {
                     self.listen();
                     self.scan();
                 }
+                Ok(Request::Orders) => self.carry_out_orders(),
+                Ok(Request::BringBack(done)) => {
+                    // Orders that are still waiting may park more windows: they come first.
+                    self.carry_out_orders();
+                    self.bring_all_back();
+                    let _ = done.send(());
+                }
                 Ok(Request::Stop) | Err(RecvTimeoutError::Disconnected) => return,
+            }
+        }
+    }
+
+    /// Does everything that was ordered since the last time.
+    fn carry_out_orders(&mut self) {
+        let orders = self.orders.take();
+        if orders.is_empty() {
+            return;
+        }
+        // Applications that an assistive tool switched to this mode animate every move.
+        let animated = self.element.flag("AXEnhancedUserInterface") == Ok(true);
+        if animated {
+            let _ = self.element.set_flag("AXEnhancedUserInterface", false);
+        }
+        for (id, order) in orders {
+            self.carry_out(&id, &order);
+        }
+        if animated {
+            let _ = self.element.set_flag("AXEnhancedUserInterface", true);
+        }
+    }
+
+    fn carry_out(&mut self, id: &WindowId, order: &Order) {
+        let Some(window) = self.known.handle_of(id).cloned() else {
+            return;
+        };
+        match &order.sight {
+            Some(Sight::Out(monitors)) => {
+                if let Some(back_to) = self.parked.get_mut(id) {
+                    // Parked already: only where it returns to can change.
+                    *back_to = order.frame.unwrap_or(*back_to);
+                    return;
+                }
+                let Ok(now) = window.frame() else {
+                    return;
+                };
+                let (x, y) = parking::spot(monitors, now);
+                if window.set_position(x, y).is_ok() {
+                    self.parked.insert(id.clone(), order.frame.unwrap_or(now));
+                }
+            }
+            Some(Sight::Back) => {
+                let was_at = self.parked.remove(id);
+                if let Some(frame) = order.frame.or(was_at) {
+                    self.put(id, &window, frame);
+                }
+            }
+            None => {
+                let Some(frame) = order.frame else {
+                    return;
+                };
+                if let Some(back_to) = self.parked.get_mut(id) {
+                    *back_to = frame;
+                } else {
+                    self.put(id, &window, frame);
+                }
+            }
+        }
+    }
+
+    /// Gives a window a frame and reports the frame it really took, when that is another one.
+    fn put(&self, id: &WindowId, window: &Element, frame: Rect) {
+        // The size first, so that the window fits where it goes; then the position; then the
+        // size again, because moving to another monitor can change what sizes are allowed.
+        let _ = window.set_size(frame.width, frame.height);
+        let _ = window.set_position(frame.x, frame.y);
+        let _ = window.set_size(frame.width, frame.height);
+        if let Ok(actual) = window.frame()
+            && actual != frame
+        {
+            (self.report)(Report::Resized {
+                window: id.clone(),
+                frame: actual,
+            });
+        }
+    }
+
+    /// Brings every parked window back to where it was.
+    fn bring_all_back(&mut self) {
+        for (id, frame) in std::mem::take(&mut self.parked) {
+            if let Some(window) = self.known.handle_of(&id).cloned() {
+                self.put(&id, &window, frame);
             }
         }
     }
@@ -215,6 +351,7 @@ impl State {
                 !windows.contains(window)
             });
         for id in closed {
+            self.parked.remove(&id);
             (self.report)(Report::Gone(id));
         }
         self.known
@@ -267,6 +404,7 @@ impl State {
         match notice.name.as_str() {
             DESTROYED => {
                 if let Some(id) = self.known.forget(window) {
+                    self.parked.remove(&id);
                     (self.report)(Report::Gone(id));
                 }
             }
@@ -283,6 +421,10 @@ impl State {
                     self.admit(window);
                     return;
                 };
+                // A parked window is moved by UDSpace itself; where it is says nothing.
+                if self.parked.contains_key(&id) {
+                    return;
+                }
                 let Ok(frame) = window.frame() else {
                     return;
                 };
