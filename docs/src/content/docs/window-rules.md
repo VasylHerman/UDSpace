@@ -13,6 +13,14 @@ run = 'move-node-to-workspace M'
 
 Rules are checked in the order they appear in the file.
 
+- Checking stops at the first rule that matches. Add `check-further-callbacks = true` to a rule to
+  go on to the rules after it.
+- `run` is one command or a list of commands. They act on the detected window, not on the focused
+  one, and focus does not follow the window.
+- Rules run once for each window. Changing its title later does not run them again.
+- A rule without conditions matches every window.
+- A regular expression that is not valid is reported by `udspace --check-config`.
+
 ## Conditions
 
 All conditions in one rule must match.

@@ -14,5 +14,6 @@ pub mod keys;
 pub mod layout;
 pub mod monitors;
 pub mod pattern;
+pub mod rules;
 pub mod tree;
 pub mod workspaces;
