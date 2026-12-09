@@ -10,8 +10,8 @@ are bug reports, and fixes for issues that are already open.
 - For anything larger than a small fix, open an issue first and describe what you want to change.
   It saves you from writing something that does not fit the design.
 - The design and the reasons behind it are in the docs:
-  [Design](https://vasylherman.github.io/UDSpace/design.html) and
-  [Decisions](https://vasylherman.github.io/UDSpace/decisions.html).
+  [Design](https://vasylherman.github.io/UDSpace/design/) and
+  [Decisions](https://vasylherman.github.io/UDSpace/decisions/).
 
 ## Making a change
 
@@ -22,7 +22,7 @@ are bug reports, and fixes for issues that are already open.
 5. Open a pull request. Say which issue it closes (`Closes #123`).
 
 The full developer guide is at
-[Development](https://vasylherman.github.io/UDSpace/development.html).
+[Development](https://vasylherman.github.io/UDSpace/development/).
 
 ## What to expect
 

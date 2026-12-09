@@ -16,7 +16,8 @@ UDSpace shows a short text in the menu bar, next to the clock.
 Click the text to open the menu.
 
 - **Messages**, when there are any, are the first lines: a config that could not be reloaded,
-  key bindings macOS refused, or an application that has locked keyboard input. See
+  key bindings macOS refused, an application that has locked keyboard input, or a start at
+  login that macOS wants you to allow first. See
   [When a binding does not work](../configuration/#when-a-binding-does-not-work).
 - **Workspace lines** list the active workspace and every workspace that has windows. Choose one
   to switch to it.
