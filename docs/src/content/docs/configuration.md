@@ -18,11 +18,34 @@ udspace --config-path
 The file may be a symlink, so you can keep it in a dotfiles repository. UDSpace reloads the config
 when the file changes, and the `reload-config` command reloads it on demand.
 
+## Check your config
+
+```sh
+udspace --check-config
+```
+
+This reads the config and prints either a short summary or every problem it finds, each with the
+file, line and column:
+
+```text
+udspace.toml:2:21: `accordion-padding` must be an integer, found a string
+udspace.toml:7:5: unknown key `gaps.inner.diagonal`
+```
+
+To check a file somewhere else, pass its path: `udspace --check-config path/to/file.toml`.
+
+UDSpace is strict: an unknown key or a value of the wrong type is a problem, never ignored. When a
+config has problems, UDSpace keeps using the last config that loaded. When there is no config
+file, it uses a built-in config with a `main` and a `service` mode.
+
 ## Settings
+
+A setting you leave out keeps its default.
+
 
 | Key | Type | Meaning |
 | --- | --- | --- |
-| `config-version` | integer | Config format version. Use `2`. |
+| `config-version` | integer | Config format version. Must be `2` when present. |
 | `start-at-login` | boolean | Start UDSpace when you log in. |
 | `after-startup-command` | list of commands | Commands to run once UDSpace has started. |
 | `default-root-container-layout` | `'tiles'` or `'accordion'` | Layout of a new workspace. |

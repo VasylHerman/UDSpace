@@ -26,3 +26,4 @@ When one is settled it becomes a page here and the issue is closed with a link t
 | [12](0012-mise-tasks-are-the-build-system/) | Mise tasks are the build system; docs are published to GitHub Pages | Accepted |
 | [13](0013-every-iteration-ships/) | Every iteration ships; release notes are the changelog | Accepted |
 | [14](0014-the-docs-site-is-built-with-starlight/) | The docs site is built with Starlight | Accepted |
+| [15](0015-the-config-is-validated-by-hand-and-reports-every-problem/) | The config is validated by hand and reports every problem | Accepted |

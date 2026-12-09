@@ -1,8 +1,12 @@
 //! UDSpace command-line entry point.
 
 use std::env;
+use std::fs;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use udspace_core::config::Config;
 use udspace_core::config_path;
 
 const HELP: &str = "\
@@ -12,6 +16,9 @@ USAGE: udspace [OPTION]
 
 OPTIONS:
   --config-path    Print the config file path UDSpace reads and exit
+  --check-config [FILE]
+                   Check a config file and print every problem with its line and
+                   column. Without FILE, checks the config UDSpace reads
   -v, --version    Print the version and exit
   -h, --help       Print this help and exit
 
@@ -35,24 +42,84 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         ["--config-path"] => {
-            let xdg = env::var("XDG_CONFIG_HOME").ok();
-            let home = env::var("HOME").ok();
-            if let Some(path) = config_path::resolve(xdg.as_deref(), home.as_deref()) {
+            if let Some(path) = default_config_path() {
                 println!("{}", path.display());
                 ExitCode::SUCCESS
             } else {
-                eprintln!(
-                    "udspace: cannot find the config directory: set HOME or XDG_CONFIG_HOME to an absolute path"
-                );
-                ExitCode::from(2)
+                no_config_directory()
             }
         }
+        ["--check-config"] => match default_config_path() {
+            Some(path) => check_config(&path, true),
+            None => no_config_directory(),
+        },
+        ["--check-config", file] => check_config(Path::new(file), false),
         other => {
             eprintln!(
                 "udspace: unrecognized arguments: {}\n\n{HELP}",
                 other.join(" ")
             );
             ExitCode::from(2)
+        }
+    }
+}
+
+/// The config file UDSpace reads, when the environment says where the config directory is.
+fn default_config_path() -> Option<PathBuf> {
+    let xdg = env::var("XDG_CONFIG_HOME").ok();
+    let home = env::var("HOME").ok();
+    config_path::resolve(xdg.as_deref(), home.as_deref())
+}
+
+fn no_config_directory() -> ExitCode {
+    eprintln!(
+        "udspace: cannot find the config directory: set HOME or XDG_CONFIG_HOME to an absolute path"
+    );
+    ExitCode::from(2)
+}
+
+/// Checks a config file and prints a summary, or every problem as `file:line:column: message`.
+///
+/// A missing file is fine only for the default path: UDSpace then uses its built-in config.
+fn check_config(path: &Path, is_default_path: bool) -> ExitCode {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if is_default_path && error.kind() == ErrorKind::NotFound => {
+            println!(
+                "{}: no config file; UDSpace uses its built-in config",
+                path.display()
+            );
+            return ExitCode::SUCCESS;
+        }
+        Err(error) => {
+            eprintln!("udspace: cannot read {}: {error}", path.display());
+            return ExitCode::from(2);
+        }
+    };
+    match Config::parse(&text) {
+        Ok(config) => {
+            let bindings: usize = config.modes.iter().map(|mode| mode.bindings.len()).sum();
+            println!(
+                "{}: ok ({} modes, {bindings} bindings, {} window rules, {} persistent workspaces)",
+                path.display(),
+                config.modes.len(),
+                config.window_rules.len(),
+                config.persistent_workspaces.len()
+            );
+            ExitCode::SUCCESS
+        }
+        Err(errors) => {
+            for error in &errors {
+                eprintln!(
+                    "{}:{}:{}: {}",
+                    path.display(),
+                    error.line,
+                    error.column,
+                    error.message
+                );
+            }
+            eprintln!("udspace: {} problem(s) in the config", errors.len());
+            ExitCode::FAILURE
         }
     }
 }
