@@ -34,6 +34,8 @@ pub enum Refusal {
     NothingToResize,
     /// A nested container must have the opposite orientation of the one around it.
     OrientationFixed,
+    /// The config has no mode with this name.
+    UnknownMode(String),
     /// The config pins the workspace to a connected monitor.
     Pinned {
         /// Name of the workspace.
@@ -67,12 +69,29 @@ impl fmt::Display for Refusal {
                 "a nested container keeps the opposite orientation of the one around it while \
                  enable-normalization-opposite-orientation-for-nested-containers is true",
             ),
+            Self::UnknownMode(name) => write!(f, "there is no mode named '{name}'"),
             Self::Pinned { workspace, monitor } => write!(
                 f,
                 "workspace '{workspace}' is pinned to monitor '{monitor}' by \
                  workspace-to-monitor-force-assignment"
             ),
         }
+    }
+}
+
+impl Refusal {
+    /// Whether the user should be told even when the command came from a key press. Reaching an
+    /// edge is part of normal use; a command that can never work as configured is not.
+    #[must_use]
+    pub fn is_worth_telling(&self) -> bool {
+        matches!(
+            self,
+            Self::Floating { .. }
+                | Self::SplitFlattens
+                | Self::OrientationFixed
+                | Self::Pinned { .. }
+                | Self::UnknownMode(_)
+        )
     }
 }
 
