@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+#MISE description="Lint and test the core in a Linux container, to prove it has no macOS dependency"
+. "$(dirname "$0")/../../lib/common.sh"
+
+# Without a running container runtime the check is skipped, not failed: it is a guard, and the
+# same code is tested natively by `mise run test`.
+if ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
+  say "skipped the Linux check: no container runtime is running (start Docker, Colima or similar)"
+  exit 0
+fi
+
+# The same Rust version as on the host, read from mise.toml.
+rust_version="$(sed -n 's/^rust = { version = "\([^"]*\)".*/\1/p' "$ROOT/mise.toml")"
+[[ -n "$rust_version" ]] || die "could not read the Rust version from mise.toml"
+image="rust:${rust_version}-slim"
+
+say "linting and testing udspace-core on Linux ($image)"
+# The source is mounted read-only; build output and the crate cache live in named volumes so
+# the next run is fast and nothing is written into the repository.
+docker run --rm \
+  -v "$ROOT":/src:ro \
+  -v udspace-linux-target:/target \
+  -v udspace-linux-cargo:/usr/local/cargo/registry \
+  -e CARGO_TARGET_DIR=/target \
+  -e CARGO_TERM_COLOR=never \
+  -w /src \
+  "$image" \
+  sh -euc '
+    rustup component add clippy >/dev/null 2>&1 || true
+    cargo clippy -p udspace-core --all-targets --locked -- -D warnings
+    cargo test -p udspace-core --locked
+  '
+say "udspace-core is clean on Linux"

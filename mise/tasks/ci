@@ -3,7 +3,8 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 "$here/lint"
-"$here/test"
+"$here/test/_default"
+"$here/test/linux"
 "$here/audit"
 "$here/build"
 "$here/docs/build"

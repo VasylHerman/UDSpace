@@ -13,6 +13,7 @@ mise tasks          # list every task
 | --- | --- |
 | `mise run build` | Build all crates in release mode. |
 | `mise run test` | Run all tests. |
+| `mise run test:linux` | Lint and test the core in a Linux container. |
 | `mise run lint` | Check formatting and run clippy with warnings as errors. |
 | `mise run fmt` | Format all Rust code. |
 | `mise run audit` | Check dependencies for security advisories, banned licenses and unknown sources. |
@@ -121,6 +122,17 @@ notice.
 - Commands, config keys and code blocks are never translated.
 - To add a language, add it to `locales` in `docs/astro.config.mjs` and to `languages` in
   `mise/tasks/docs/check`, then translate the user guide into `docs/src/content/docs/<code>/`.
+
+## The Linux check
+
+The core must not depend on macOS, long before a Linux backend exists. `mise run test:linux` runs
+clippy and the tests of `udspace-core` inside a Linux container with the same Rust version as the
+host. It is part of `mise run ci`.
+
+- It needs a running container runtime that provides the `docker` command. Without one the check
+  is skipped with a message, and `ci` goes on.
+- The source is mounted read-only. Build output is kept in container volumes
+  (`udspace-linux-target`, `udspace-linux-cargo`), so only the first run is slow.
 
 ## Writing a scenario test
 
