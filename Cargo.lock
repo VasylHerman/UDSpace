@@ -98,14 +98,14 @@ dependencies = [
 
 [[package]]
 name = "udspace"
-version = "0.0.14"
+version = "0.0.15"
 dependencies = [
  "udspace-core",
 ]
 
 [[package]]
 name = "udspace-core"
-version = "0.0.14"
+version = "0.0.15"
 dependencies = [
  "regex-lite",
  "toml",
