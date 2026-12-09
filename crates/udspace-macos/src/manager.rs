@@ -25,9 +25,15 @@ use objc2::runtime::{NSObjectProtocol, ProtocolObject};
 use objc2_app_kit::{
     NSApplicationDidChangeScreenParametersNotification, NSWorkspace,
     NSWorkspaceActiveSpaceDidChangeNotification, NSWorkspaceDidLaunchApplicationNotification,
-    NSWorkspaceDidTerminateApplicationNotification, NSWorkspaceWillLaunchApplicationNotification,
+    NSWorkspaceDidTerminateApplicationNotification, NSWorkspaceDidWakeNotification,
+    NSWorkspaceScreensDidSleepNotification, NSWorkspaceScreensDidWakeNotification,
+    NSWorkspaceSessionDidBecomeActiveNotification, NSWorkspaceSessionDidResignActiveNotification,
+    NSWorkspaceWillLaunchApplicationNotification, NSWorkspaceWillSleepNotification,
 };
-use objc2_foundation::{NSNotification, NSNotificationCenter, NSOperationQueue};
+use objc2_foundation::{
+    NSDistributedNotificationCenter, NSNotification, NSNotificationCenter, NSOperationQueue,
+    NSString,
+};
 use udspace_core::config::Config;
 use udspace_core::engine::{Effect, Engine, Event, WindowInfo};
 use udspace_core::layout::Rect;
@@ -35,6 +41,7 @@ use udspace_core::monitors::Monitor;
 use udspace_core::tree::WindowId;
 
 use crate::apps::{self, AppInfo};
+use crate::away::{Away, Change, Reason};
 use crate::ax::{Notice, Route};
 use crate::focus_gate::FocusGate;
 use crate::menu::Status;
@@ -43,6 +50,10 @@ use crate::{hotkeys, login_item, menu_bar, pointer, screens};
 
 /// How often everything is compared with reality, to correct whatever an announcement missed.
 const RESCAN_EVERY: Duration = Duration::from_secs(5);
+
+/// How long the displays get to come back, after the screen was out of use, before the
+/// windows are looked at again.
+const SETTLE_AFTER_AWAY: Duration = Duration::from_secs(2);
 
 /// How long applications get to take their windows back after a fault in UDSpace.
 const AFTER_A_FAULT: Duration = Duration::from_millis(1500);
@@ -67,6 +78,8 @@ enum Message {
     Dump(Sender<String>),
     /// Another desktop came into view.
     DesktopChanged,
+    /// A reason for the screen not being in use started (`true`) or ended (`false`).
+    Away(Reason, bool),
     /// Something the user should know about started (`Some`) or is over (`None`).
     Problem(&'static str, Option<String>),
     /// Start or stop arranging windows.
@@ -194,6 +207,8 @@ pub fn start(
         enabled: true,
         problems: BTreeMap::new(),
         shown_status: None,
+        away: Away::new(SETTLE_AFTER_AWAY),
+        late_monitors: None,
         start_at_login: None,
         focus_gate: FocusGate::default(),
         system_focus: None,
@@ -215,6 +230,17 @@ pub fn start(
         .spawn(move || manager.run(&inbox))
         .ok()?;
 
+    let workspace_observers = observe(&to_manager);
+    let _ = to_manager.send(Message::AppsChanged);
+    Some(Running {
+        handle: Handle { inbox: to_manager },
+        workspace_observers,
+    })
+}
+
+/// Asks macOS to announce what the manager must know: applications that start and end, another
+/// desktop coming into view, the monitors changing, and the screen going out of use.
+fn observe(to_manager: &Sender<Message>) -> Vec<Retained<ProtocolObject<dyn NSObjectProtocol>>> {
     let center = NSWorkspace::sharedWorkspace().notificationCenter();
     let queue = NSOperationQueue::mainQueue();
     // SAFETY: the names are valid statics provided by AppKit.
@@ -227,18 +253,54 @@ pub fn start(
     };
     // SAFETY: the name is a valid static provided by AppKit.
     let desktop_changed = unsafe { NSWorkspaceActiveSpaceDidChangeNotification };
-    let workspace_observers = names
+    // SAFETY: the names are valid statics provided by AppKit.
+    let away = unsafe {
+        [
+            (
+                NSWorkspaceScreensDidSleepNotification,
+                Reason::DisplaysAsleep,
+                true,
+            ),
+            (
+                NSWorkspaceScreensDidWakeNotification,
+                Reason::DisplaysAsleep,
+                false,
+            ),
+            (
+                NSWorkspaceWillSleepNotification,
+                Reason::ComputerAsleep,
+                true,
+            ),
+            (
+                NSWorkspaceDidWakeNotification,
+                Reason::ComputerAsleep,
+                false,
+            ),
+            (
+                NSWorkspaceSessionDidResignActiveNotification,
+                Reason::OtherUser,
+                true,
+            ),
+            (
+                NSWorkspaceSessionDidBecomeActiveNotification,
+                Reason::OtherUser,
+                false,
+            ),
+        ]
+    };
+    let news = names
         .into_iter()
-        .map(|name| (name, false))
-        .chain([(desktop_changed, true)])
-        .map(|(name, is_desktop_change)| {
+        .map(|name| (name, News::Apps))
+        .chain([(desktop_changed, News::Desktop)])
+        .chain(
+            away.into_iter()
+                .map(|(name, reason, started)| (name, News::Away(reason, started))),
+        );
+    let workspace_observers = news
+        .map(|(name, news)| {
             let to_manager = to_manager.clone();
             let block = RcBlock::new(move |_: NonNull<NSNotification>| {
-                let _ = to_manager.send(if is_desktop_change {
-                    Message::DesktopChanged
-                } else {
-                    Message::AppsChanged
-                });
+                let _ = to_manager.send(news.message());
             });
             // SAFETY: no object filter is given; the block runs on the main queue and only
             // sends on a channel, which is safe from any thread.
@@ -270,16 +332,59 @@ pub fn start(
             &block,
         )
     };
-    let workspace_observers = workspace_observers
+    let lock_observers = observe_lock(to_manager, &queue);
+    workspace_observers
         .into_iter()
         .chain([monitors_observer])
-        .collect();
+        .chain(lock_observers)
+        .collect()
+}
 
-    let _ = to_manager.send(Message::AppsChanged);
-    Some(Running {
-        handle: Handle { inbox: to_manager },
-        workspace_observers,
+/// Asks macOS to announce when the screen is locked and unlocked. That is announced to every
+/// application, under these names.
+fn observe_lock(
+    to_manager: &Sender<Message>,
+    queue: &NSOperationQueue,
+) -> [Retained<ProtocolObject<dyn NSObjectProtocol>>; 2] {
+    [
+        ("com.apple.screenIsLocked", true),
+        ("com.apple.screenIsUnlocked", false),
+    ]
+    .map(|(name, started)| {
+        let to_manager = to_manager.clone();
+        let block = RcBlock::new(move |_: NonNull<NSNotification>| {
+            let _ = to_manager.send(Message::Away(Reason::Locked, started));
+        });
+        // SAFETY: no object filter is given; the block runs on the main queue and only
+        // sends on a channel.
+        unsafe {
+            NSDistributedNotificationCenter::defaultCenter()
+                .addObserverForName_object_queue_usingBlock(
+                    Some(&NSString::from_str(name)),
+                    None,
+                    Some(queue),
+                    &block,
+                )
+        }
     })
+}
+
+/// What a notification of macOS means for the manager.
+#[derive(Clone, Copy)]
+enum News {
+    Apps,
+    Desktop,
+    Away(Reason, bool),
+}
+
+impl News {
+    fn message(self) -> Message {
+        match self {
+            Self::Apps => Message::AppsChanged,
+            Self::Desktop => Message::DesktopChanged,
+            Self::Away(reason, started) => Message::Away(reason, started),
+        }
+    }
 }
 
 /// The time before the window manager starts, while the windows that exist are collected.
@@ -308,6 +413,10 @@ struct Manager {
     problems: BTreeMap<&'static str, String>,
     /// The status last given to the menu bar.
     shown_status: Option<Status>,
+    /// Whether the screen is in use.
+    away: Away,
+    /// The monitors as last announced while the screen was not in use.
+    late_monitors: Option<Vec<Monitor>>,
     /// The `start-at-login` setting as last given to macOS.
     start_at_login: Option<bool>,
     /// Holds back focus reports that would undo a focus order.
@@ -358,9 +467,25 @@ impl Manager {
                 .focus_gate
                 .deadline()
                 .map_or(next, |deadline| deadline.min(next));
+            let next = self
+                .away
+                .deadline()
+                .map_or(next, |deadline| deadline.min(next));
             match inbox.recv_timeout(next.saturating_duration_since(Instant::now())) {
                 Ok(Message::AppsChanged) => self.sync_apps(),
+                // While the screen is not in use, displays come and go; only what is there
+                // afterwards counts.
+                Ok(Message::Monitors(monitors)) if self.away.is_away() => {
+                    self.late_monitors = Some(monitors);
+                }
                 Ok(Message::Monitors(monitors)) => self.monitors_changed(monitors),
+                Ok(Message::Away(reason, started)) => {
+                    if self.away.set(reason, started, Instant::now()) == Change::Left {
+                        for worker in self.workers.values() {
+                            worker.away(true);
+                        }
+                    }
+                }
                 Ok(Message::Problem(kind, text)) => self.note(kind, text),
                 Ok(Message::SetEnabled(enabled)) => self.set_enabled(enabled),
                 Ok(Message::DesktopChanged) => {
@@ -404,6 +529,13 @@ impl Manager {
                 self.tell(Event::WindowFocused(window));
             }
             self.show_status();
+            if self.away.returned(Instant::now()) {
+                self.look_again();
+                next_rescan = Instant::now() + RESCAN_EVERY;
+            }
+            if self.away.is_away() {
+                continue;
+            }
             if Instant::now() >= next_rescan {
                 self.sync_apps();
                 for worker in self.workers.values() {
@@ -430,6 +562,24 @@ impl Manager {
             });
             for event in look.later {
                 self.tell(event);
+            }
+        }
+    }
+
+    /// Picks up after a time in which the screen was not in use: takes the monitors as they
+    /// are now, lets every application look at its windows, and says again where every
+    /// window belongs.
+    fn look_again(&mut self) {
+        if let Some(monitors) = self.late_monitors.take() {
+            self.monitors_changed(monitors);
+        }
+        self.sync_apps();
+        for worker in self.workers.values() {
+            worker.away(false);
+        }
+        if self.enabled && self.first_look.is_none() {
+            for effect in self.engine.resync() {
+                self.carry_out(effect);
             }
         }
     }
