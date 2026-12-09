@@ -56,6 +56,8 @@ enum Message {
     BringBack(Sender<()>),
     /// Something to do with the window manager on its own thread.
     Call(Call),
+    /// Answer with what the application in front says about its windows.
+    Dump(Sender<String>),
 }
 
 type Call = Box<dyn FnOnce(&mut Engine) -> Vec<Effect> + Send>;
@@ -89,6 +91,16 @@ impl Handle {
             effects
         });
         self.inbox.send(Message::Call(call)).ok()?;
+        answered.recv_timeout(wait).ok()
+    }
+
+    /// What the application in front says about each of its windows and how UDSpace treats
+    /// it, as JSON. `None` when no window has focus or the application does not answer within
+    /// `wait`.
+    #[must_use]
+    pub fn dump_windows(&self, wait: Duration) -> Option<String> {
+        let (answer, answered) = mpsc::channel();
+        self.inbox.send(Message::Dump(answer)).ok()?;
         answered.recv_timeout(wait).ok()
     }
 
@@ -253,6 +265,17 @@ impl Manager {
                 Ok(Message::Report { pid, report }) => self.apply(pid, report),
                 Ok(Message::Event(event)) => self.tell(event),
                 Ok(Message::BringBack(done)) => self.bring_windows_back(&done),
+                // The worker answers by itself; without one the caller gets no answer.
+                Ok(Message::Dump(answer)) => {
+                    let worker = self
+                        .system_focus
+                        .as_ref()
+                        .and_then(|window| self.windows.get(window))
+                        .and_then(|pid| self.workers.get(pid));
+                    if let Some(worker) = worker {
+                        worker.dump(answer);
+                    }
+                }
                 // Before the window manager has started the call is dropped, which tells the
                 // caller that there is no answer.
                 Ok(Message::Call(call)) => {

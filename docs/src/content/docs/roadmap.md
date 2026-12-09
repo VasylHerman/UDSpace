@@ -37,7 +37,7 @@ UDSpace is in early development. This page is the source of truth for what works
 | Multiple monitors, pinning, per-monitor gaps | ⬜ |
 | Hotkeys and binding modes | ✅ |
 | Window rules | ⬜ |
-| Floating windows and dialog detection | ⬜ |
+| Floating windows; dialogs float and popups are left alone | ✅ |
 | Dragging and resizing tiled windows with the pointer | ⬜ |
 | Focus follows mouse | ⬜ |
 | Menu-bar icon | ⬜ |

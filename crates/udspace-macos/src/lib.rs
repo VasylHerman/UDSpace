@@ -9,6 +9,7 @@
 pub mod app;
 pub mod apps;
 pub mod ax;
+pub mod classify;
 pub mod focus_gate;
 pub mod hotkeys;
 pub mod keycodes;

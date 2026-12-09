@@ -1,0 +1,178 @@
+//! Decides how a window is treated from what its application says about it.
+//!
+//! Applications describe their windows with a handful of attributes. From those, a window is
+//! tiled, floated, or left alone. The decision is pure, so it is tested against attributes
+//! recorded from real applications; `udspace dump-windows` prints them in the same form.
+
+use serde::{Deserialize, Serialize};
+
+/// What an application says about one of its windows.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", default)]
+// Each flag is a separate fact the application states; they are not states of one thing.
+#[allow(clippy::struct_excessive_bools)]
+pub struct Attributes {
+    /// Identifier of the application.
+    pub app_id: String,
+    /// What kind of element this is; `AXWindow` for windows.
+    pub role: String,
+    /// What kind of window, such as `AXStandardWindow` or `AXDialog`. Empty when not said.
+    pub subrole: String,
+    /// Title of the window.
+    pub title: String,
+    /// The window blocks the rest of its application until it is answered.
+    pub modal: bool,
+    /// The window has a close button.
+    pub close_button: bool,
+    /// The window has a button for fullscreen.
+    pub fullscreen_button: bool,
+    /// The window has a minimize button.
+    pub minimize_button: bool,
+    /// The window has a zoom button.
+    pub zoom_button: bool,
+    /// The size of the window can be set.
+    pub resizable: bool,
+    /// The position of the window can be set.
+    pub movable: bool,
+    /// Width in points.
+    pub width: i32,
+    /// Height in points.
+    pub height: i32,
+}
+
+/// How UDSpace treats a window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Class {
+    /// An ordinary window: part of the layout.
+    Tile,
+    /// A dialog or a window that cannot be laid out: it floats above the layout.
+    Float,
+    /// Not a window to the user, such as a popup list or a tooltip: left alone.
+    Ignore,
+}
+
+/// Decides how a window is treated.
+#[must_use]
+pub fn classify(window: &Attributes) -> Class {
+    if window.role != "AXWindow" {
+        return Class::Ignore;
+    }
+    let has_title_bar_button = window.close_button
+        || window.minimize_button
+        || window.zoom_button
+        || window.fullscreen_button;
+    match window.subrole.as_str() {
+        // An ordinary window is laid out when it can be: a window of a fixed size cannot take
+        // the size of its place, and one without title bar buttons is a panel, such as the
+        // one for opening a file.
+        "AXStandardWindow" if window.resizable && has_title_bar_button => Class::Tile,
+        "AXStandardWindow"
+        | "AXDialog"
+        | "AXSystemDialog"
+        | "AXFloatingWindow"
+        | "AXSystemFloatingWindow" => Class::Float,
+        // A window that says nothing about its kind and has no title bar buttons is drawn by
+        // the application for a list of suggestions, a tooltip or a menu.
+        _ if has_title_bar_button => Class::Float,
+        _ => Class::Ignore,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A window recorded from a real application with `udspace dump-windows`.
+    #[derive(Deserialize)]
+    struct Recorded {
+        name: String,
+        expect: Class,
+        attributes: Attributes,
+    }
+
+    fn recorded() -> Vec<Recorded> {
+        serde_json::from_str(include_str!("../tests/fixtures/windows.json")).unwrap()
+    }
+
+    #[test]
+    fn when_a_recorded_window_is_classified_then_it_is_treated_as_expected() {
+        let wrong: Vec<String> = recorded()
+            .iter()
+            .filter(|window| classify(&window.attributes) != window.expect)
+            .map(|window| {
+                format!(
+                    "{}: {:?}, expected {:?}",
+                    window.name,
+                    classify(&window.attributes),
+                    window.expect
+                )
+            })
+            .collect();
+        assert_eq!(wrong, Vec::<String>::new());
+    }
+
+    #[test]
+    fn when_windows_are_recorded_then_every_class_is_covered() {
+        let windows = recorded();
+        for class in [Class::Tile, Class::Float, Class::Ignore] {
+            let count = windows
+                .iter()
+                .filter(|window| window.expect == class)
+                .count();
+            assert!(count >= 3, "{class:?} has {count} recorded windows");
+        }
+    }
+
+    fn standard() -> Attributes {
+        Attributes {
+            role: "AXWindow".to_owned(),
+            subrole: "AXStandardWindow".to_owned(),
+            close_button: true,
+            resizable: true,
+            ..Attributes::default()
+        }
+    }
+
+    #[test]
+    fn when_an_ordinary_window_can_be_resized_then_it_is_tiled() {
+        assert_eq!(classify(&standard()), Class::Tile);
+    }
+
+    #[test]
+    fn when_an_ordinary_window_has_a_fixed_size_then_it_floats() {
+        let window = Attributes {
+            resizable: false,
+            ..standard()
+        };
+        assert_eq!(classify(&window), Class::Float);
+    }
+
+    #[test]
+    fn when_a_window_of_unknown_kind_has_a_close_button_then_it_floats() {
+        let window = Attributes {
+            subrole: "AXUnknown".to_owned(),
+            ..standard()
+        };
+        assert_eq!(classify(&window), Class::Float);
+    }
+
+    #[test]
+    fn when_a_window_of_unknown_kind_has_no_title_bar_buttons_then_it_is_ignored() {
+        let window = Attributes {
+            subrole: String::new(),
+            close_button: false,
+            ..standard()
+        };
+        assert_eq!(classify(&window), Class::Ignore);
+    }
+
+    #[test]
+    fn when_the_element_is_not_a_window_then_it_is_ignored() {
+        let element = Attributes {
+            role: "AXScrollArea".to_owned(),
+            ..standard()
+        };
+        assert_eq!(classify(&element), Class::Ignore);
+    }
+}

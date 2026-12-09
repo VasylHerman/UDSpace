@@ -16,6 +16,7 @@ use udspace_core::tree::WindowId;
 
 use crate::apps::AppInfo;
 use crate::ax::{Element, Failure, Notice, Observer, Route};
+use crate::classify::{Attributes, Class, classify};
 use crate::known::Known;
 use crate::orders::{Order, Orders, Sight};
 use crate::parking;
@@ -33,6 +34,9 @@ const LISTEN_RETRY: Duration = Duration::from_secs(2);
 /// A window that just opened may be missing from the list of its application for this long
 /// without counting as closed.
 const NEW_WINDOW_GRACE: Duration = Duration::from_millis(500);
+
+/// How long an ignored window is left before it is asked about itself again.
+const IGNORED_RECHECK: Duration = Duration::from_secs(5);
 
 /// The announcement that a window opened. Without it the application is not listened to.
 const CREATED: &str = "AXWindowCreated";
@@ -83,6 +87,8 @@ enum Request {
     Orders,
     /// Bring this window to the front with the keyboard focus.
     Focus(WindowId),
+    /// Answer with what the application says about its windows, as JSON.
+    Dump(Sender<String>),
     /// Bring every parked window back, then answer.
     BringBack(Sender<()>),
     Stop,
@@ -125,6 +131,7 @@ impl Worker {
                     orders: waiting,
                     parked: BTreeMap::new(),
                     reported_focus: None,
+                    ignored: Vec::new(),
                 }
                 .run(&inbox, &queued);
             })
@@ -176,6 +183,12 @@ impl Worker {
         let _ = self.requests.send(Request::Focus(window));
     }
 
+    /// Asks the worker what its application says about each of its windows. It answers on
+    /// `answer` with JSON.
+    pub fn dump(&self, answer: Sender<String>) {
+        let _ = self.requests.send(Request::Dump(answer));
+    }
+
     /// Asks the worker to bring every parked window back. It answers on `done`.
     pub fn bring_all_back(&self, done: Sender<()>) {
         let _ = self.requests.send(Request::BringBack(done));
@@ -202,6 +215,8 @@ struct State {
     parked: BTreeMap<WindowId, Rect>,
     /// The focused window as last reported, while the application is in front.
     reported_focus: Option<WindowId>,
+    /// Elements that are left alone, each with the time it is asked about itself again.
+    ignored: Vec<(Element, Instant)>,
 }
 
 impl State {
@@ -230,6 +245,9 @@ impl State {
                     self.scan();
                 }
                 Ok(Request::Orders) => self.carry_out_orders(),
+                Ok(Request::Dump(answer)) => {
+                    let _ = answer.send(self.dump());
+                }
                 Ok(Request::Focus(window)) => {
                     // A window that is still parked must be back before it is raised.
                     self.carry_out_orders();
@@ -354,6 +372,8 @@ impl State {
         let Ok(windows) = self.element.windows() else {
             return;
         };
+        self.ignored
+            .retain(|(ignored, _)| windows.contains(ignored));
         for window in &windows {
             if self.known.id_of(window).is_none() {
                 self.admit(window);
@@ -414,21 +434,35 @@ impl State {
         if self.known.id_of(window).is_some() {
             return;
         }
-        match window.string("AXRole").as_deref() {
-            Ok("AXWindow") => {}
-            // Not a window, or gone again already.
-            Ok(_) | Err(Failure::Gone) => return,
-            Err(_) => return self.look_again_soon(),
+        let now = Instant::now();
+        // An ignored window is asked again from time to time: applications sometimes describe
+        // a window fully only after showing it.
+        if let Some(place) = self
+            .ignored
+            .iter()
+            .position(|(ignored, _)| ignored == window)
+        {
+            if now < self.ignored[place].1 {
+                return;
+            }
+            self.ignored.swap_remove(place);
         }
-        // A window that cannot say where it is yet is asked again shortly.
-        let Ok(frame) = window.frame() else {
-            return self.look_again_soon();
+        let (attributes, frame) = match self.attributes(window) {
+            Ok(read) => read,
+            // Gone again already.
+            Err(Failure::Gone) => return,
+            // A window that cannot say what or where it is yet is asked again shortly.
+            Err(_) => return self.look_again_soon(),
         };
-        let kind = match window.string("AXSubrole").as_deref() {
-            Ok("AXStandardWindow") => WindowKind::Normal,
-            _ => WindowKind::Dialog,
+        let kind = match classify(&attributes) {
+            Class::Tile => WindowKind::Normal,
+            Class::Float => WindowKind::Dialog,
+            Class::Ignore => {
+                self.ignored.push((window.clone(), now + IGNORED_RECHECK));
+                return;
+            }
         };
-        let title = window.string("AXTitle").unwrap_or_default();
+        let title = attributes.title;
         let Some(id) = self.known.show(window.clone(), Instant::now()) else {
             return;
         };
@@ -443,6 +477,47 @@ impl State {
             frame,
             kind,
         }));
+    }
+
+    /// Reads what the application says about a window.
+    fn attributes(&self, window: &Element) -> Result<(Attributes, Rect), Failure> {
+        let role = window.string("AXRole")?;
+        let frame = window.frame()?;
+        let attributes = Attributes {
+            app_id: self.app.id.clone(),
+            role,
+            subrole: window.string("AXSubrole").unwrap_or_default(),
+            title: window.string("AXTitle").unwrap_or_default(),
+            modal: window.flag("AXModal") == Ok(true),
+            close_button: window.has("AXCloseButton"),
+            fullscreen_button: window.has("AXFullScreenButton"),
+            minimize_button: window.has("AXMinimizeButton"),
+            zoom_button: window.has("AXZoomButton"),
+            resizable: window.can_set("AXSize"),
+            movable: window.can_set("AXPosition"),
+            width: frame.width,
+            height: frame.height,
+        };
+        Ok((attributes, frame))
+    }
+
+    /// What the application says about each of its windows and how UDSpace treats it, as JSON.
+    fn dump(&self) -> String {
+        let windows: Vec<serde_json::Value> = self
+            .element
+            .windows()
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|window| {
+                let (attributes, _) = self.attributes(window).ok()?;
+                Some(serde_json::json!({
+                    "id": self.known.id_of(window).map(WindowId::as_str),
+                    "class": classify(&attributes),
+                    "attributes": attributes,
+                }))
+            })
+            .collect();
+        serde_json::to_string_pretty(&windows).unwrap_or_default()
     }
 
     /// Makes the worker scan again by itself for a while.

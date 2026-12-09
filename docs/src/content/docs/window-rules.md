@@ -45,3 +45,36 @@ osascript -e 'id of app "Mail"'
 [mode.main.binding]
     ctrl-alt-r = 'run-callback --for-every-window on-window-detected'
 ```
+
+## Which windows are tiled
+
+UDSpace decides how to treat a window from what its application says about it.
+
+| Treatment | Windows |
+| --- | --- |
+| Tiled | Ordinary windows that can be resized. |
+| Floating | Dialogs, panels such as the one for opening a file, and windows of a fixed size such as a calculator. |
+| Left alone | Lists of suggestions, tooltips and other popups an application draws as windows. They are not listed by `udspace list-windows`. |
+
+To change the treatment of a window, add a rule:
+
+```toml
+# Tile a window that floats.
+[[on-window-detected]]
+if.app-id = 'com.apple.calculator'
+run = 'layout tiling'
+
+# Float a window that is tiled.
+[[on-window-detected]]
+if.app-id = 'com.apple.Stickies'
+run = 'layout floating'
+```
+
+When UDSpace treats a window wrongly, click the window and run:
+
+```sh
+udspace dump-windows
+```
+
+It prints what the application says about each of its windows and how UDSpace treats it. Attach
+the output to a bug report. It contains window titles; remove any you do not want to share.
