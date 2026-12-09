@@ -27,3 +27,4 @@ When one is settled it becomes a page here and the issue is closed with a link t
 | [13](0013-every-iteration-ships/) | Every iteration ships; release notes are the changelog | Accepted |
 | [14](0014-the-docs-site-is-built-with-starlight/) | The docs site is built with Starlight | Accepted |
 | [15](0015-the-config-is-validated-by-hand-and-reports-every-problem/) | The config is validated by hand and reports every problem | Accepted |
+| [16](0016-commands-and-key-names-have-one-definition/) | Commands and key names have one definition | Accepted |

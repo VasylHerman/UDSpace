@@ -1,9 +1,12 @@
 //! Behaviour of the config parser, written as "when the config says X, then Y".
 
+use udspace_core::command::{Command, Direction};
 use udspace_core::config::{
     Config, ConfigError, ErrorKind, Gap, KeyPreset, Layout, MAIN_MODE, MonitorPattern,
     RootOrientation,
 };
+
+use udspace_core::keys::KeyCombo;
 
 const REFERENCE: &str = include_str!("fixtures/reference.toml");
 
@@ -17,6 +20,15 @@ fn error(text: &str) -> ConfigError {
     let mut errors = errors(text);
     assert_eq!(errors.len(), 1, "expected one problem, found {errors:#?}");
     errors.remove(0)
+}
+
+/// The text of each command, for comparing with what the config said.
+fn texts(commands: &[Command]) -> Vec<String> {
+    commands.iter().map(ToString::to_string).collect()
+}
+
+fn combo(text: &str) -> KeyCombo {
+    KeyCombo::parse(text).expect("a valid key combination")
 }
 
 fn config(text: &str) -> Config {
@@ -63,7 +75,7 @@ fn when_the_reference_config_is_loaded_then_its_settings_are_read() {
     );
     assert_eq!(config.key_mapping, KeyPreset::Qwerty);
     assert_eq!(
-        config.on_focused_monitor_changed,
+        texts(&config.on_focused_monitor_changed),
         ["move-mouse monitor-lazy-center"]
     );
     assert_eq!(config.gaps.inner_horizontal, Gap::uniform(3));
@@ -71,7 +83,10 @@ fn when_the_reference_config_is_loaded_then_its_settings_are_read() {
         config.window_rules[0].app_id.as_deref(),
         Some("com.apple.mail")
     );
-    assert_eq!(config.window_rules[0].run, ["move-node-to-workspace A"]);
+    assert_eq!(
+        config.window_rules[0].run,
+        [Command::MoveNodeToWorkspace("A".to_owned())]
+    );
 }
 
 #[test]
@@ -80,11 +95,23 @@ fn when_a_binding_has_one_command_or_a_list_then_both_become_a_list() {
     let main = config.mode(MAIN_MODE).expect("main mode");
     let service = config.mode("service").expect("service mode");
 
-    let one: &[String] = &["focus left".to_owned()];
-    let list: &[String] = &["reload-config".to_owned(), "mode main".to_owned()];
-    assert_eq!(main.commands("alt-h"), Some(one));
-    assert_eq!(service.commands("esc"), Some(list));
-    assert_eq!(main.commands("alt-f24"), None);
+    let focus_left: &[Command] = &[Command::Focus(Direction::Left)];
+    let reload: &[Command] = &[Command::ReloadConfig, Command::Mode("main".to_owned())];
+    assert_eq!(main.commands(combo("alt-h")), Some(focus_left));
+    assert_eq!(service.commands(combo("esc")), Some(reload));
+    assert_eq!(main.commands(combo("alt-f20")), None);
+}
+
+#[test]
+fn when_the_reference_config_is_loaded_then_every_binding_has_a_key_and_commands() {
+    let config = config(REFERENCE);
+
+    for mode in &config.modes {
+        for binding in &mode.bindings {
+            assert_eq!(combo(&binding.key), binding.combo);
+            assert_ne!(binding.commands.len(), 0, "{}", binding.key);
+        }
+    }
 }
 
 #[test]
@@ -147,7 +174,10 @@ fn when_a_window_rule_uses_every_condition_then_all_are_read() {
     assert_eq!(rule.workspace.as_deref(), Some("A"));
     assert_eq!(rule.during_startup, Some(false));
     assert!(rule.check_further_callbacks);
-    assert_eq!(rule.run, ["layout floating", "move-node-to-workspace B"]);
+    assert_eq!(
+        texts(&rule.run),
+        ["layout floating", "move-node-to-workspace B"]
+    );
 }
 
 // The built-in config.
@@ -290,7 +320,7 @@ fn when_a_command_list_holds_a_number_then_the_item_is_located() {
 
 #[test]
 fn when_modes_exist_without_main_then_main_is_required() {
-    let error = error("[mode.service.binding]\nesc = 'mode main'\n");
+    let error = error("[mode.service.binding]\nesc = 'close'\n");
 
     assert_eq!(error.kind, ErrorKind::MissingKey);
     assert_eq!(
@@ -383,6 +413,79 @@ fn when_a_pinned_monitor_is_not_a_description_then_it_is_rejected() {
         "`workspace-to-monitor-force-assignment.1` must be a monitor description or a list of \
          them, found a boolean"
     );
+}
+
+// Keys and commands inside the config.
+
+#[test]
+fn when_a_binding_key_is_not_a_key_combination_then_the_key_is_located() {
+    let error = error("[mode.main.binding]\nalt-semicolan = 'focus left'\n");
+
+    assert_eq!(error.kind, ErrorKind::InvalidKey);
+    assert_eq!(
+        error.message,
+        "`alt-semicolan` is not a key combination: unknown key `semicolan`"
+    );
+    assert_eq!((error.line, error.column), (2, 1));
+}
+
+#[test]
+fn when_one_combination_is_bound_twice_in_a_mode_then_the_second_is_rejected() {
+    let error =
+        error("[mode.main.binding]\nalt-shift-h = 'move left'\nshift-alt-h = 'focus left'\n");
+
+    assert_eq!(error.kind, ErrorKind::DuplicateBinding);
+    assert_eq!(
+        error.message,
+        "`shift-alt-h` is bound twice in this mode: it is the same key combination as \
+         `alt-shift-h`"
+    );
+    assert_eq!((error.line, error.column), (3, 1));
+}
+
+#[test]
+fn when_one_combination_is_bound_in_two_modes_then_it_is_fine() {
+    let config = config(
+        "[mode.main.binding]\nalt-h = 'mode other'\n[mode.other.binding]\nalt-h = 'mode main'\n",
+    );
+
+    assert_eq!(config.modes.len(), 2);
+}
+
+#[test]
+fn when_a_command_is_wrong_then_the_command_is_located() {
+    let error = error("[mode.main.binding]\nalt-h = ['focus left', 'focsu right']\n");
+
+    assert_eq!(error.kind, ErrorKind::InvalidCommand);
+    assert_eq!(
+        error.message,
+        "`mode.main.binding.alt-h`: unknown command `focsu`"
+    );
+    assert_eq!((error.line, error.column), (2, 24));
+}
+
+#[test]
+fn when_a_window_rule_command_is_wrong_then_it_is_rejected() {
+    let error = error("[[on-window-detected]]\nrun = 'move-node-to-workspace'\n");
+
+    assert_eq!(error.kind, ErrorKind::InvalidCommand);
+    assert_eq!(
+        error.message,
+        "`on-window-detected.run`: `move-node-to-workspace` needs a workspace name: \
+         move-node-to-workspace <name>"
+    );
+}
+
+#[test]
+fn when_a_command_switches_to_an_undefined_mode_then_it_is_rejected() {
+    let error = error("[mode.main.binding]\nalt-s = 'mode servce'\n[mode.service.binding]\n");
+
+    assert_eq!(error.kind, ErrorKind::UnknownMode);
+    assert_eq!(
+        error.message,
+        "there is no mode `servce`: the modes are main, service"
+    );
+    assert_eq!((error.line, error.column), (2, 9));
 }
 
 // All problems at once.

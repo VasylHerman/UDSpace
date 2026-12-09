@@ -16,6 +16,14 @@ pub enum ErrorKind {
     InvalidValue,
     /// A key that must be present is missing.
     MissingKey,
+    /// A key combination of a binding cannot be read.
+    InvalidKey,
+    /// Two bindings of one mode use the same key combination.
+    DuplicateBinding,
+    /// A command cannot be read.
+    InvalidCommand,
+    /// A command switches to a mode that the config does not define.
+    UnknownMode,
 }
 
 /// One problem in a config file.

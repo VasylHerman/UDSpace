@@ -3,13 +3,16 @@
 //! Parsing is pure: it takes the text and returns either a [`Config`] or every problem found, each
 //! with its line and column. Reading the file is the caller's job.
 //!
-//! Key names in bindings and command text are kept as written. They are checked by the key and
-//! command parsers, which build on this module.
+//! Key combinations and commands are read by [`crate::keys`] and [`crate::command`]; a mistake in
+//! either is a config problem like any other.
 
 mod error;
 mod parse;
 
 pub use error::{ConfigError, ErrorKind};
+
+use crate::command::Command;
+use crate::keys::KeyCombo;
 
 /// The only config format version this build understands.
 pub const CONFIG_VERSION: u32 = 2;
@@ -29,7 +32,7 @@ pub struct Config {
     /// Start UDSpace when the user logs in.
     pub start_at_login: bool,
     /// Commands run once UDSpace has started.
-    pub after_startup_command: Vec<String>,
+    pub after_startup_command: Vec<Command>,
     /// Layout of a new workspace.
     pub default_root_container_layout: Layout,
     /// Orientation of a new workspace.
@@ -45,9 +48,9 @@ pub struct Config {
     /// Undo the system "hide application" action immediately.
     pub automatically_unhide_macos_hidden_apps: bool,
     /// Commands run when focus moves to another monitor.
-    pub on_focused_monitor_changed: Vec<String>,
+    pub on_focused_monitor_changed: Vec<Command>,
     /// Commands run when the binding mode changes.
-    pub on_mode_changed: Vec<String>,
+    pub on_mode_changed: Vec<Command>,
     /// Keyboard layout that key names refer to.
     pub key_mapping: KeyPreset,
     /// Space between windows and around them.
@@ -161,7 +164,7 @@ impl MonitorPattern {
 pub struct Mode {
     /// Name of the mode.
     pub name: String,
-    /// Bindings, sorted by key. A key appears once: TOML rejects a repeated key.
+    /// Bindings, sorted by key as written. A key combination appears once.
     pub bindings: Vec<Binding>,
 }
 
@@ -170,8 +173,10 @@ pub struct Mode {
 pub struct Binding {
     /// The key combination as written, such as `alt-shift-h`.
     pub key: String,
+    /// The key combination, read.
+    pub combo: KeyCombo,
     /// Commands run in order when the key is pressed.
-    pub commands: Vec<String>,
+    pub commands: Vec<Command>,
 }
 
 /// A rule applied to a window when it is first seen.
@@ -190,7 +195,7 @@ pub struct WindowRule {
     /// Keep checking later rules after this one matched.
     pub check_further_callbacks: bool,
     /// Commands run in order when the rule matches.
-    pub run: Vec<String>,
+    pub run: Vec<Command>,
 }
 
 /// A workspace pinned to monitors.
@@ -272,12 +277,12 @@ impl Config {
 }
 
 impl Mode {
-    /// The commands bound to a key combination, written exactly as in the config.
+    /// The commands bound to a key combination.
     #[must_use]
-    pub fn commands(&self, key: &str) -> Option<&[String]> {
+    pub fn commands(&self, combo: KeyCombo) -> Option<&[Command]> {
         self.bindings
             .iter()
-            .find(|binding| binding.key == key)
+            .find(|binding| binding.combo == combo)
             .map(|binding| binding.commands.as_slice())
     }
 }

@@ -18,6 +18,7 @@ UDSpace is in early development. This page is the source of truth for what works
 | Iteration pipeline: merge, tag, GitHub release, docs, Homebrew | ✅ |
 | Config file location | ✅ |
 | Config parsing with error messages, `udspace --check-config` | ✅ |
+| Key names and commands checked in the config; `udspace <command> --help` | ✅ |
 | Window tree and normalization | ⬜ |
 | Tiles and accordion layout, gaps | ⬜ |
 | Commands (see [Commands](../commands/)) | ⬜ |
