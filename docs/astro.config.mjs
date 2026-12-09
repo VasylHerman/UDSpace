@@ -1,6 +1,7 @@
 // The UDSpace docs site. Pages live in src/content/docs; Ukrainian pages in src/content/docs/uk.
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
+import starlightLlmsTxt from 'starlight-llms-txt';
 
 const repo = 'https://github.com/VasylHerman/UDSpace';
 
@@ -20,6 +21,14 @@ export default defineConfig({
 			social: [{ icon: 'github', label: 'GitHub', href: repo }],
 			editLink: { baseUrl: `${repo}/edit/main/docs/` },
 			customCss: ['./src/styles/custom.css'],
+			// Plain-text copies of the docs for AI agents: llms.txt, llms-full.txt, llms-small.txt.
+			plugins: [
+				starlightLlmsTxt({
+					details:
+						'UDSpace is in early development: the docs describe the planned v1, and the window manager itself is not implemented yet. Config is one TOML file at ~/.config/udspace/udspace.toml.',
+					demote: ['decisions/**', 'development'],
+				}),
+			],
 			sidebar: [
 				{
 					label: 'User guide',
