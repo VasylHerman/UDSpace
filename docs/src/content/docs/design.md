@@ -80,6 +80,14 @@ The same threads carry out what the core decides:
   switched to animated moves.
 - **When UDSpace ends, parked windows come back first.** This covers quitting it and the
   signals that end it; it does not cover a crash.
+- **Focus goes both ways.** The worker of the application in front reports its focused window
+  whenever the application announces a change. To focus a window, its worker brings the
+  application to the front, makes the window the main one and raises it.
+- **A focus order is not undone by a late report.** macOS may still report the window that had
+  focus before. After an order, reports about other windows are held back until macOS reports
+  the ordered window, or for half a second. If the ordered window never gets focus, the last
+  report held back is believed. See
+  [decision 26](../decisions/0026-a-focus-order-holds-back-late-focus-reports/).
 
 ## Events and effects
 

@@ -198,6 +198,29 @@ impl Element {
         self.set_value("AXSize", AXValueType::CGSize, &size)
     }
 
+    /// An attribute that is another element, such as the `AXFocusedWindow` of an application.
+    ///
+    /// # Errors
+    ///
+    /// When the application does not answer or has no such element.
+    pub fn element(&self, name: &str) -> Result<Self, Failure> {
+        self.attribute(name)?
+            .downcast::<AXUIElement>()
+            .map(Self)
+            .map_err(|_| Failure::NoValue)
+    }
+
+    /// Asks the element to do something it offers, such as `AXRaise` for a window.
+    ///
+    /// # Errors
+    ///
+    /// When the application does not answer or the element does not offer the action.
+    pub fn perform(&self, action: &str) -> Result<(), Failure> {
+        let action = CFString::from_str(action);
+        // SAFETY: both objects are valid for the whole call.
+        check(unsafe { self.0.perform_action(&action) })
+    }
+
     /// A yes-or-no attribute such as `AXMinimized`.
     ///
     /// # Errors
