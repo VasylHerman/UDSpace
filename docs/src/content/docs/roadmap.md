@@ -24,6 +24,7 @@ UDSpace is in early development. This page is the source of truth for what works
 | Focus model and most-recently-used order | ✅ |
 | Workspaces on monitors, pinning, unplug and replug: the logic | ✅ |
 | `focus`, `move`, `swap`, `join-with`, `split`: the logic | ✅ |
+| `resize`, `balance-sizes`, `layout`, `fullscreen`, `flatten-workspace-tree`: the logic | ✅ |
 | Commands (see [Commands](../commands/)) | ⬜ |
 | macOS backend: window discovery, move, resize, focus | ⬜ |
 | Workspaces: hide and show windows | ⬜ |

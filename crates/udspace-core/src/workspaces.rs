@@ -30,6 +30,10 @@ pub enum Refusal {
     Edge,
     /// `split` would be undone at once, because single-child containers are flattened.
     SplitFlattens,
+    /// No container around the window can give or take space in that direction.
+    NothingToResize,
+    /// A nested container must have the opposite orientation of the one around it.
+    OrientationFixed,
     /// The config pins the workspace to a connected monitor.
     Pinned {
         /// Name of the workspace.
@@ -55,6 +59,13 @@ impl fmt::Display for Refusal {
             Self::SplitFlattens => f.write_str(
                 "'split' has no effect while enable-normalization-flatten-containers is true; \
                  use 'join-with' or turn the setting off",
+            ),
+            Self::NothingToResize => {
+                f.write_str("the window has no neighbour to take space from in that direction")
+            }
+            Self::OrientationFixed => f.write_str(
+                "a nested container keeps the opposite orientation of the one around it while \
+                 enable-normalization-opposite-orientation-for-nested-containers is true",
             ),
             Self::Pinned { workspace, monitor } => write!(
                 f,

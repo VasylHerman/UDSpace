@@ -73,3 +73,22 @@ Commands are what a key binding or a window rule runs. This is the v1 set.
   `enable-normalization-flatten-containers = false`; otherwise use `join-with`.
 
 These commands work on tiled windows. On a floating window they change nothing and say so.
+
+## How size and layout commands work
+
+- **`resize`** takes pixels: `+50` grows, `-50` shrinks, `50` sets the size. `width` and `height`
+  name the direction; `smart` uses the direction of the container around the window. The
+  neighbours share the difference in proportion to their sizes, and each keeps at least one
+  pixel. Sizes are stored as shares, so they scale with the monitor.
+- **`balance-sizes`** gives every window on the workspace an equal share of its container.
+- **`layout`** takes one or more names and applies the first one that does not describe the
+  focused window yet. Repeating `layout tiles horizontal vertical` therefore switches to tiles
+  and then turns the container each time; `layout floating tiling` takes a window out of the
+  tiles and puts it back.
+- **`fullscreen`** makes the focused window cover its monitor, without gaps, and ends that when
+  repeated. One window per workspace can be fullscreen.
+- **`flatten-workspace-tree`** removes all nested containers: every window sits directly on the
+  workspace with an equal share.
+
+While `enable-normalization-opposite-orientation-for-nested-containers` is true, only the
+outermost container of a workspace can change orientation; nested ones follow it.
