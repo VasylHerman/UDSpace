@@ -28,6 +28,7 @@ UDSpace is in early development. This page is the source of truth for what works
 | Window rules: matching, once per window | ✅ |
 | Engine: events in, effects out; simulated backend for scenario tests | ✅ |
 | Binding modes and callbacks: the logic | ✅ |
+| The core is linted and tested on Linux in every `ci` run | ✅ |
 | Commands (see [Commands](../commands/)) | ⬜ |
 | macOS backend: window discovery, move, resize, focus | ⬜ |
 | Workspaces: hide and show windows | ⬜ |

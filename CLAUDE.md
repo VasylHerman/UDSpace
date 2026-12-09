@@ -8,6 +8,8 @@ All tools are pinned in `mise.toml`. Run `mise install` once.
 
 - `mise run ci` - everything that must pass before a change is done: lint, test, audit, build, docs.
 - `mise run test` - tests only (`cargo nextest`, then doctests).
+- `mise run test:linux` - lint and test the core in a Linux container; part of `ci`, skipped when no
+  container runtime is running.
 - `mise run lint` / `mise run fmt` - clippy with warnings as errors, rustfmt.
 - `mise run docs:serve` - preview the docs; `mise run docs:deploy` publishes them to GitHub Pages.
 - `mise run start <issue>` / `mise run cicd` - begin and finish an iteration (see Planning).
