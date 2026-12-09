@@ -95,6 +95,11 @@ them. New fields may be added.
 | `frame` | object | The whole monitor: `x`, `y`, `width`, `height`. |
 | `usable` | object | The part windows may use, without the menu bar and the Dock. |
 
+## Reporting a window that is treated wrongly
+
+`udspace dump-windows` prints, as JSON, what the application in front says about each of its
+windows and how UDSpace treats it. See [Which windows are tiled](../window-rules/#which-windows-are-tiled).
+
 ## When UDSpace is not running
 
 ```

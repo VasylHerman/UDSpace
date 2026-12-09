@@ -4,8 +4,8 @@ title: "Install"
 
 :::caution
 UDSpace is in early development. It tiles your windows, applies your window rules and
-runs your key bindings, but it still tiles dialogs like any other window and does not yet handle
-minimized or fullscreen windows. See [Status and roadmap](../roadmap/).
+runs your key bindings, but it does not yet handle minimized or fullscreen windows, or a monitor
+that is plugged in while it runs. See [Status and roadmap](../roadmap/).
 :::
 
 ## Homebrew (macOS)

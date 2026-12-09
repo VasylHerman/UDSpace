@@ -221,6 +221,25 @@ impl Element {
         check(unsafe { self.0.perform_action(&action) })
     }
 
+    /// Whether the element has this attribute with a value.
+    #[must_use]
+    pub fn has(&self, name: &str) -> bool {
+        self.attribute(name).is_ok()
+    }
+
+    /// Whether this attribute of the element can be set.
+    #[must_use]
+    pub fn can_set(&self, name: &str) -> bool {
+        let name = CFString::from_str(name);
+        let mut settable: u8 = 0;
+        // SAFETY: `settable` is a valid place for the result for the whole call.
+        let asked = check(unsafe {
+            self.0
+                .is_attribute_settable(&name, NonNull::from(&mut settable))
+        });
+        asked.is_ok() && settable != 0
+    }
+
     /// A yes-or-no attribute such as `AXMinimized`.
     ///
     /// # Errors

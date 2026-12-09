@@ -36,7 +36,7 @@ OPTIONS:
 `udspace <COMMAND> --help` describes one command, for example `udspace resize --help`.
 
 UDSpace is in early development: it tiles your windows and runs your key
-bindings, but does not yet handle dialogs, minimized or fullscreen windows.
+bindings, but does not yet handle minimized or fullscreen windows.
 Start it with `open -a UDSpace`, so macOS asks for UDSpace and not for your
 terminal. Stop it with `pkill -x udspace`.
 Docs: https://vasylherman.github.io/UDSpace/";
@@ -109,6 +109,18 @@ fn start() -> ExitCode {
     udspace_macos::app::run(load_config(), move |handle| {
         let busy = || Answer::failed("UDSpace is starting or busy; try again".to_owned());
         let serve = move |words: Vec<String>| match query::parse(&words) {
+            _ if words.first().is_some_and(|word| word == DUMP_WINDOWS) => {
+                handle.dump_windows(WAIT).map_or_else(
+                    || {
+                        Answer::failed(
+                            "no window has focus, or its application does not answer; \
+                             click the window and try again"
+                                .to_owned(),
+                        )
+                    },
+                    |json| Answer::ok(json + "\n"),
+                )
+            }
             Some(Err(problem)) => Answer::usage(problem),
             Some(Ok((query, as_json))) => handle
                 .ask(WAIT, move |engine| {
@@ -265,8 +277,11 @@ fn check_config(path: &Path, is_default_path: bool) -> ExitCode {
     }
 }
 
+/// The query that prints what the application in front says about its windows.
+const DUMP_WINDOWS: &str = "dump-windows";
+
 fn is_query(name: &str) -> bool {
-    query::QUERIES.iter().any(|spec| spec.name == name)
+    name == DUMP_WINDOWS || query::QUERIES.iter().any(|spec| spec.name == name)
 }
 
 /// Handles `udspace <command> ...`: prints the command's help, or sends the command to the
@@ -277,11 +292,20 @@ fn run_command(words: &[String], rest: &[&str]) -> ExitCode {
             println!("{}", spec.help());
         } else if let Some(spec) = query::QUERIES.iter().find(|spec| spec.name == words[0]) {
             println!("udspace {}\n\n{}", spec.usage, spec.summary);
+        } else {
+            println!(
+                "udspace {DUMP_WINDOWS}\n\nPrint what the application in front says about each \
+                 of its windows and how UDSpace treats it. Attach the output to a bug report \
+                 about a window that is tiled, floated or ignored wrongly."
+            );
         }
         return ExitCode::SUCCESS;
     }
     // Mistakes are reported here, without needing a running UDSpace.
     let problem = match query::parse(words) {
+        _ if words[0] == DUMP_WINDOWS => {
+            (words.len() > 1).then(|| format!("{DUMP_WINDOWS} takes no arguments"))
+        }
         Some(parsed) => parsed.err(),
         None => Command::parse(&words.join(" "))
             .err()

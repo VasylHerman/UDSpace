@@ -1,0 +1,553 @@
+[
+  {
+    "name": "activity monitor: main window",
+    "expect": "tile",
+    "attributes": {
+      "app-id": "com.apple.ActivityMonitor",
+      "close-button": true,
+      "fullscreen-button": false,
+      "height": 992,
+      "minimize-button": true,
+      "modal": false,
+      "movable": true,
+      "resizable": true,
+      "role": "AXWindow",
+      "subrole": "AXStandardWindow",
+      "title": "Activity Monitor – My Processes",
+      "width": 740,
+      "zoom-button": true
+    }
+  },
+  {
+    "name": "app store: main window",
+    "expect": "tile",
+    "attributes": {
+      "app-id": "com.apple.AppStore",
+      "close-button": true,
+      "fullscreen-button": false,
+      "height": 992,
+      "minimize-button": true,
+      "modal": false,
+      "movable": true,
+      "resizable": true,
+      "role": "AXWindow",
+      "subrole": "AXStandardWindow",
+      "title": "App Store",
+      "width": 1000,
+      "zoom-button": true
+    }
+  },
+  {
+    "name": "browser: address suggestions popup",
+    "expect": "ignore",
+    "attributes": {
+      "app-id": "com.google.Chrome",
+      "close-button": false,
+      "fullscreen-button": false,
+      "height": 538,
+      "minimize-button": false,
+      "modal": false,
+      "movable": true,
+      "resizable": false,
+      "role": "AXWindow",
+      "subrole": "AXUnknown",
+      "title": "",
+      "width": 640,
+      "zoom-button": false
+    }
+  },
+  {
+    "name": "browser: find bar popup",
+    "expect": "ignore",
+    "attributes": {
+      "app-id": "com.google.Chrome",
+      "close-button": false,
+      "fullscreen-button": false,
+      "height": 84,
+      "minimize-button": false,
+      "modal": false,
+      "movable": true,
+      "resizable": false,
+      "role": "AXWindow",
+      "subrole": "AXUnknown",
+      "title": "Find in page\n    New Tab",
+      "width": 415,
+      "zoom-button": false
+    }
+  },
+  {
+    "name": "browser: main window",
+    "expect": "tile",
+    "attributes": {
+      "app-id": "com.google.Chrome",
+      "close-button": true,
+      "fullscreen-button": true,
+      "height": 992,
+      "minimize-button": true,
+      "modal": false,
+      "movable": true,
+      "resizable": true,
+      "role": "AXWindow",
+      "subrole": "AXStandardWindow",
+      "title": "New Tab - Google Chrome",
+      "width": 864,
+      "zoom-button": true
+    }
+  },
+  {
+    "name": "calculator: fixed-size window",
+    "expect": "float",
+    "attributes": {
+      "app-id": "com.apple.calculator",
+      "close-button": true,
+      "fullscreen-button": false,
+      "height": 408,
+      "minimize-button": true,
+      "modal": false,
+      "movable": true,
+      "resizable": false,
+      "role": "AXWindow",
+      "subrole": "AXStandardWindow",
+      "title": "Calculator",
+      "width": 230,
+      "zoom-button": true
+    }
+  },
+  {
+    "name": "clock: main window",
+    "expect": "tile",
+    "attributes": {
+      "app-id": "com.apple.clock",
+      "close-button": true,
+      "fullscreen-button": true,
+      "height": 992,
+      "minimize-button": true,
+      "modal": false,
+      "movable": true,
+      "resizable": true,
+      "role": "AXWindow",
+      "subrole": "AXStandardWindow",
+      "title": "Clock",
+      "width": 690,
+      "zoom-button": true
+    }
+  },
+  {
+    "name": "file manager: folder window",
+    "expect": "tile",
+    "attributes": {
+      "app-id": "com.apple.finder",
+      "close-button": true,
+      "fullscreen-button": true,
+      "height": 992,
+      "minimize-button": true,
+      "modal": false,
+      "movable": true,
+      "resizable": true,
+      "role": "AXWindow",
+      "subrole": "AXStandardWindow",
+      "title": "Recents",
+      "width": 864,
+      "zoom-button": true
+    }
+  },
+  {
+    "name": "file manager: the desktop",
+    "expect": "ignore",
+    "attributes": {
+      "app-id": "com.apple.finder",
+      "close-button": false,
+      "fullscreen-button": false,
+      "height": 1117,
+      "minimize-button": false,
+      "modal": false,
+      "movable": false,
+      "resizable": false,
+      "role": "AXScrollArea",
+      "subrole": "",
+      "title": "",
+      "width": 3648,
+      "zoom-button": false
+    }
+  },
+  {
+    "name": "font book: main window",
+    "expect": "tile",
+    "attributes": {
+      "app-id": "com.apple.FontBook",
+      "close-button": true,
+      "fullscreen-button": true,
+      "height": 992,
+      "minimize-button": true,
+      "modal": false,
+      "movable": true,
+      "resizable": true,
+      "role": "AXWindow",
+      "subrole": "AXStandardWindow",
+      "title": "All Fonts – 361 typefaces",
+      "width": 500,
+      "zoom-button": true
+    }
+  },
+  {
+    "name": "mail: main window",
+    "expect": "tile",
+    "attributes": {
+      "app-id": "com.apple.mail",
+      "close-button": true,
+      "fullscreen-button": true,
+      "height": 992,
+      "minimize-button": true,
+      "modal": false,
+      "movable": true,
+      "resizable": true,
+      "role": "AXWindow",
+      "subrole": "AXStandardWindow",
+      "title": "Inbox (Read Only)",
+      "width": 862,
+      "zoom-button": true
+    }
+  },
+  {
+    "name": "maps: main window",
+    "expect": "tile",
+    "attributes": {
+      "app-id": "com.apple.Maps",
+      "close-button": true,
+      "fullscreen-button": true,
+      "height": 992,
+      "minimize-button": true,
+      "modal": false,
+      "movable": true,
+      "resizable": true,
+      "role": "AXWindow",
+      "subrole": "AXStandardWindow",
+      "title": "Maps",
+      "width": 660,
+      "zoom-button": true
+    }
+  },
+  {
+    "name": "messages: modal sign-in dialog",
+    "expect": "float",
+    "attributes": {
+      "app-id": "com.apple.MobileSMS",
+      "close-button": false,
+      "fullscreen-button": false,
+      "height": 663,
+      "minimize-button": false,
+      "modal": true,
+      "movable": true,
+      "resizable": false,
+      "role": "AXWindow",
+      "subrole": "AXDialog",
+      "title": "",
+      "width": 640,
+      "zoom-button": false
+    }
+  },
+  {
+    "name": "passwords: main window",
+    "expect": "tile",
+    "attributes": {
+      "app-id": "com.apple.Passwords",
+      "close-button": true,
+      "fullscreen-button": true,
+      "height": 992,
+      "minimize-button": true,
+      "modal": false,
+      "movable": true,
+      "resizable": true,
+      "role": "AXWindow",
+      "subrole": "AXStandardWindow",
+      "title": "Passwords",
+      "width": 320,
+      "zoom-button": true
+    }
+  },
+  {
+    "name": "photos: main window",
+    "expect": "tile",
+    "attributes": {
+      "app-id": "com.apple.Photos",
+      "close-button": true,
+      "fullscreen-button": true,
+      "height": 992,
+      "minimize-button": true,
+      "modal": false,
+      "movable": true,
+      "resizable": true,
+      "role": "AXWindow",
+      "subrole": "AXStandardWindow",
+      "title": "",
+      "width": 851,
+      "zoom-button": true
+    }
+  },
+  {
+    "name": "reminders: main window",
+    "expect": "tile",
+    "attributes": {
+      "app-id": "com.apple.reminders",
+      "close-button": true,
+      "fullscreen-button": true,
+      "height": 992,
+      "minimize-button": true,
+      "modal": false,
+      "movable": true,
+      "resizable": true,
+      "role": "AXWindow",
+      "subrole": "AXStandardWindow",
+      "title": "Reminders",
+      "width": 768,
+      "zoom-button": true
+    }
+  },
+  {
+    "name": "stickies: a note",
+    "expect": "tile",
+    "attributes": {
+      "app-id": "com.apple.Stickies",
+      "close-button": true,
+      "fullscreen-button": false,
+      "height": 992,
+      "minimize-button": false,
+      "modal": false,
+      "movable": true,
+      "resizable": true,
+      "role": "AXWindow",
+      "subrole": "AXStandardWindow",
+      "title": "Make a note of it!…",
+      "width": 216,
+      "zoom-button": true
+    }
+  },
+  {
+    "name": "system settings: main window",
+    "expect": "tile",
+    "attributes": {
+      "app-id": "com.apple.systempreferences",
+      "close-button": true,
+      "fullscreen-button": false,
+      "height": 992,
+      "minimize-button": true,
+      "modal": false,
+      "movable": true,
+      "resizable": true,
+      "role": "AXWindow",
+      "subrole": "AXStandardWindow",
+      "title": "",
+      "width": 740,
+      "zoom-button": true
+    }
+  },
+  {
+    "name": "system: colors panel",
+    "expect": "float",
+    "attributes": {
+      "app-id": "com.apple.TextEdit",
+      "close-button": true,
+      "fullscreen-button": false,
+      "height": 454,
+      "minimize-button": true,
+      "modal": false,
+      "movable": true,
+      "resizable": true,
+      "role": "AXWindow",
+      "subrole": "AXFloatingWindow",
+      "title": "Colors",
+      "width": 266,
+      "zoom-button": true
+    }
+  },
+  {
+    "name": "system: fonts panel",
+    "expect": "float",
+    "attributes": {
+      "app-id": "com.apple.TextEdit",
+      "close-button": true,
+      "fullscreen-button": false,
+      "height": 270,
+      "minimize-button": true,
+      "modal": false,
+      "movable": true,
+      "resizable": true,
+      "role": "AXWindow",
+      "subrole": "AXFloatingWindow",
+      "title": "Fonts",
+      "width": 470,
+      "zoom-button": true
+    }
+  },
+  {
+    "name": "system: open file panel",
+    "expect": "float",
+    "attributes": {
+      "app-id": "com.apple.TextEdit",
+      "close-button": false,
+      "fullscreen-button": false,
+      "height": 992,
+      "minimize-button": false,
+      "modal": false,
+      "movable": true,
+      "resizable": true,
+      "role": "AXWindow",
+      "subrole": "AXStandardWindow",
+      "title": "Open",
+      "width": 864,
+      "zoom-button": false
+    }
+  },
+  {
+    "name": "terminal emulator: settings dialog",
+    "expect": "float",
+    "attributes": {
+      "app-id": "com.googlecode.iterm2",
+      "close-button": true,
+      "fullscreen-button": false,
+      "height": 273,
+      "minimize-button": true,
+      "modal": false,
+      "movable": true,
+      "resizable": false,
+      "role": "AXWindow",
+      "subrole": "AXDialog",
+      "title": "Settings",
+      "width": 785,
+      "zoom-button": true
+    }
+  },
+  {
+    "name": "terminal: settings dialog",
+    "expect": "float",
+    "attributes": {
+      "app-id": "com.apple.Terminal",
+      "close-button": true,
+      "fullscreen-button": false,
+      "height": 628,
+      "minimize-button": true,
+      "modal": false,
+      "movable": true,
+      "resizable": false,
+      "role": "AXWindow",
+      "subrole": "AXDialog",
+      "title": "General",
+      "width": 667,
+      "zoom-button": true
+    }
+  },
+  {
+    "name": "terminal: shell window",
+    "expect": "tile",
+    "attributes": {
+      "app-id": "com.apple.Terminal",
+      "close-button": true,
+      "fullscreen-button": true,
+      "height": 987,
+      "minimize-button": true,
+      "modal": false,
+      "movable": true,
+      "resizable": true,
+      "role": "AXWindow",
+      "subrole": "AXStandardWindow",
+      "title": "user — -zsh — 80×24",
+      "width": 349,
+      "zoom-button": true
+    }
+  },
+  {
+    "name": "text editor: about dialog",
+    "expect": "float",
+    "attributes": {
+      "app-id": "com.apple.TextEdit",
+      "close-button": true,
+      "fullscreen-button": false,
+      "height": 204,
+      "minimize-button": true,
+      "modal": false,
+      "movable": true,
+      "resizable": false,
+      "role": "AXWindow",
+      "subrole": "AXDialog",
+      "title": "",
+      "width": 284,
+      "zoom-button": true
+    }
+  },
+  {
+    "name": "text editor: document",
+    "expect": "tile",
+    "attributes": {
+      "app-id": "com.apple.TextEdit",
+      "close-button": true,
+      "fullscreen-button": true,
+      "height": 992,
+      "minimize-button": true,
+      "modal": false,
+      "movable": true,
+      "resizable": true,
+      "role": "AXWindow",
+      "subrole": "AXStandardWindow",
+      "title": "Untitled 2",
+      "width": 1728,
+      "zoom-button": true
+    }
+  },
+  {
+    "name": "text editor: select line dialog",
+    "expect": "float",
+    "attributes": {
+      "app-id": "com.apple.TextEdit",
+      "close-button": true,
+      "fullscreen-button": false,
+      "height": 94,
+      "minimize-button": true,
+      "modal": false,
+      "movable": true,
+      "resizable": false,
+      "role": "AXWindow",
+      "subrole": "AXDialog",
+      "title": "Select Line",
+      "width": 253,
+      "zoom-button": true
+    }
+  },
+  {
+    "name": "text editor: settings, fixed size",
+    "expect": "float",
+    "attributes": {
+      "app-id": "com.apple.TextEdit",
+      "close-button": true,
+      "fullscreen-button": false,
+      "height": 676,
+      "minimize-button": true,
+      "modal": false,
+      "movable": true,
+      "resizable": false,
+      "role": "AXWindow",
+      "subrole": "AXStandardWindow",
+      "title": "Settings",
+      "width": 439,
+      "zoom-button": true
+    }
+  },
+  {
+    "name": "weather: main window",
+    "expect": "tile",
+    "attributes": {
+      "app-id": "com.apple.weather",
+      "close-button": true,
+      "fullscreen-button": true,
+      "height": 992,
+      "minimize-button": true,
+      "modal": false,
+      "movable": true,
+      "resizable": true,
+      "role": "AXWindow",
+      "subrole": "AXStandardWindow",
+      "title": "Weather",
+      "width": 1048,
+      "zoom-button": true
+    }
+  }
+]
