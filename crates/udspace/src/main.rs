@@ -25,13 +25,16 @@ OPTIONS:
                    Check a config file and print every problem with its line and
                    column. Without FILE, checks the config UDSpace reads
   --list-commands  Print every command with its arguments and exit
+  --watch-windows  Print every window UDSpace sees, then every change as it
+                   happens, until interrupted. For finding out why a window is
+                   handled the way it is
   -v, --version    Print the version and exit
   -h, --help       Print this help and exit
 
 `udspace <COMMAND> --help` describes one command, for example `udspace resize --help`.
 
-UDSpace is in early development: it asks for the permission it needs, but does not
-arrange windows yet. Start it with `open -a UDSpace`, so macOS asks for UDSpace and
+UDSpace is in early development: it asks for the permission it needs and can
+watch windows, but does not arrange them yet. Start it with `open -a UDSpace`, so macOS asks for UDSpace and
 not for your terminal.
 Docs: https://vasylherman.github.io/UDSpace/";
 
@@ -45,6 +48,7 @@ fn main() -> ExitCode {
     {
         [] => start(),
         ["--check-permission"] => check_permission(),
+        ["--watch-windows"] => watch_windows(),
         ["-h" | "--help"] => {
             println!("{HELP}");
             ExitCode::SUCCESS
@@ -115,6 +119,59 @@ fn check_permission() -> ExitCode {
 fn check_permission() -> ExitCode {
     println!("accessibility: no permission is needed on this system");
     ExitCode::SUCCESS
+}
+
+/// Prints every window, then every change, each with the time since the start.
+#[cfg(target_os = "macos")]
+fn watch_windows() -> ExitCode {
+    use std::time::Instant;
+    use udspace_core::engine::Event;
+
+    let started = Instant::now();
+    udspace_macos::discovery::run(move |event| {
+        let text = match event {
+            Event::WindowAppeared(window) => format!(
+                "window appeared  {}  {} ({})  {:?}  {},{} {}x{}  {:?}",
+                window.id.as_str(),
+                window.app_name,
+                window.app_id,
+                window.title,
+                window.frame.x,
+                window.frame.y,
+                window.frame.width,
+                window.frame.height,
+                window.kind
+            ),
+            Event::WindowGone(window) => format!("window gone      {}", window.as_str()),
+            Event::WindowMoved { window, frame } => format!(
+                "window moved     {}  {},{} {}x{}",
+                window.as_str(),
+                frame.x,
+                frame.y,
+                frame.width,
+                frame.height
+            ),
+            Event::WindowResized { window, frame } => format!(
+                "window resized   {}  {},{} {}x{}",
+                window.as_str(),
+                frame.x,
+                frame.y,
+                frame.width,
+                frame.height
+            ),
+            Event::AppLaunched { app_id } => format!("app launched     {app_id}"),
+            Event::AppQuit { app_id } => format!("app quit         {app_id}"),
+            _ => return,
+        };
+        println!("{:>9.3}  {text}", started.elapsed().as_secs_f64());
+    })
+}
+
+/// Prints every window, then every change, each with the time since the start.
+#[cfg(not(target_os = "macos"))]
+fn watch_windows() -> ExitCode {
+    eprintln!("udspace: this system is not supported yet; see `udspace --help`");
+    ExitCode::from(2)
 }
 
 /// The config file UDSpace reads, when the environment says where the config directory is.

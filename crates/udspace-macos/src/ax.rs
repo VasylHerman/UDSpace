@@ -1,0 +1,281 @@
+//! The Accessibility calls UDSpace makes, behind safe functions.
+//!
+//! Every call that asks another application something can block until that application
+//! answers or the timeout passes. Such calls are made only on the worker thread of that
+//! application, never on the main thread.
+
+use std::ffi::c_void;
+use std::ptr::{self, NonNull};
+
+use objc2_application_services::{AXError, AXObserver, AXUIElement, AXValue, AXValueType};
+use objc2_core_foundation::{
+    CFArray, CFRetained, CFRunLoop, CFRunLoopSource, CFString, CFType, CGPoint, CGSize,
+    kCFRunLoopDefaultMode,
+};
+use udspace_core::layout::Rect;
+
+/// Why an Accessibility call gave no value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Failure {
+    /// The window or application no longer exists.
+    Gone,
+    /// The application did not answer in time, or is not ready to answer yet.
+    NoAnswer,
+    /// The element has no such attribute or value.
+    NoValue,
+    /// Any other error, with the code macOS gave.
+    Other(i32),
+}
+
+impl Failure {
+    fn from_error(error: AXError) -> Self {
+        if error == AXError::InvalidUIElement {
+            Self::Gone
+        } else if error == AXError::CannotComplete {
+            Self::NoAnswer
+        } else if error == AXError::NoValue || error == AXError::AttributeUnsupported {
+            Self::NoValue
+        } else {
+            Self::Other(error.0)
+        }
+    }
+}
+
+fn check(error: AXError) -> Result<(), Failure> {
+    if error == AXError::Success {
+        Ok(())
+    } else {
+        Err(Failure::from_error(error))
+    }
+}
+
+/// A handle to an application or to one of its windows.
+///
+/// Two handles to the same window compare equal.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Element(CFRetained<AXUIElement>);
+
+// SAFETY: an `AXUIElement` is an immutable Core Foundation object holding a process identifier
+// and a token. Core Foundation reference counting is atomic, and the Accessibility functions
+// taking an element may be called from any thread.
+unsafe impl Send for Element {}
+
+impl Element {
+    /// The handle of an application.
+    #[must_use]
+    pub fn application(pid: i32) -> Self {
+        // SAFETY: the function accepts any process identifier and returns a new object.
+        Self(unsafe { AXUIElement::new_application(pid) })
+    }
+
+    /// The process the element belongs to. Asks nothing of the application.
+    #[must_use]
+    pub fn pid(&self) -> Option<i32> {
+        let mut pid: i32 = 0;
+        // SAFETY: `pid` is a valid place for the result for the whole call.
+        let error = unsafe { self.0.pid(NonNull::from(&mut pid)) };
+        (error == AXError::Success).then_some(pid)
+    }
+
+    /// Limits how long any call on this application waits for it to answer.
+    pub fn set_timeout(&self, seconds: f32) {
+        // SAFETY: the element is valid; the call only stores the number.
+        let _ = unsafe { self.0.set_messaging_timeout(seconds) };
+    }
+
+    fn attribute(&self, name: &str) -> Result<CFRetained<CFType>, Failure> {
+        let name = CFString::from_str(name);
+        let mut value: *const CFType = ptr::null();
+        // SAFETY: `value` is a valid place for the result for the whole call.
+        check(unsafe {
+            self.0
+                .copy_attribute_value(&name, NonNull::from(&mut value))
+        })?;
+        let value = NonNull::new(value.cast_mut()).ok_or(Failure::NoValue)?;
+        // SAFETY: on success the function returned an object the caller owns (the "copy" rule).
+        Ok(unsafe { CFRetained::from_raw(value) })
+    }
+
+    /// A text attribute such as `AXTitle` or `AXRole`.
+    ///
+    /// # Errors
+    ///
+    /// When the application does not answer, the element is gone, or the value is not text.
+    pub fn string(&self, name: &str) -> Result<String, Failure> {
+        self.attribute(name)?
+            .downcast::<CFString>()
+            .map(|text| text.to_string())
+            .map_err(|_| Failure::NoValue)
+    }
+
+    /// The windows of an application.
+    ///
+    /// # Errors
+    ///
+    /// When the application does not answer or is gone.
+    pub fn windows(&self) -> Result<Vec<Self>, Failure> {
+        let array = self
+            .attribute("AXWindows")?
+            .downcast::<CFArray>()
+            .map_err(|_| Failure::NoValue)?;
+        // SAFETY: a Core Foundation array handed out by the system holds Core Foundation
+        // objects, so reading its items as `CFType` is sound. Each one is type-checked below.
+        let array = unsafe { CFRetained::cast_unchecked::<CFArray<CFType>>(array) };
+        Ok(array
+            .to_vec()
+            .into_iter()
+            .filter_map(|item| item.downcast::<AXUIElement>().ok())
+            .map(Self)
+            .collect())
+    }
+
+    fn value<T: Default>(&self, name: &str, kind: AXValueType) -> Result<T, Failure> {
+        let value = self
+            .attribute(name)?
+            .downcast::<AXValue>()
+            .map_err(|_| Failure::NoValue)?;
+        let mut out = T::default();
+        // SAFETY: callers pair `T` with the `kind` that has exactly that layout, and the
+        // function writes nothing when the value is of another kind.
+        let ok = unsafe { value.value(kind, NonNull::from(&mut out).cast::<c_void>()) };
+        if ok { Ok(out) } else { Err(Failure::NoValue) }
+    }
+
+    /// Where a window is, in screen coordinates with the origin at the top left of the main
+    /// display.
+    ///
+    /// # Errors
+    ///
+    /// When the application does not answer or the window is gone.
+    pub fn frame(&self) -> Result<Rect, Failure> {
+        let origin: CGPoint = self.value("AXPosition", AXValueType::CGPoint)?;
+        let size: CGSize = self.value("AXSize", AXValueType::CGSize)?;
+        Ok(Rect::new(
+            round(origin.x),
+            round(origin.y),
+            round(size.width),
+            round(size.height),
+        ))
+    }
+}
+
+/// Rounds a screen coordinate to whole points.
+#[allow(clippy::cast_possible_truncation)]
+fn round(value: f64) -> i32 {
+    // Screen coordinates are far inside the range of `i32`; the clamp makes the cast exact.
+    value
+        .round()
+        .clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32
+}
+
+/// Something an application announced about one of its elements.
+#[derive(Debug)]
+pub struct Notice {
+    /// The application.
+    pub pid: i32,
+    /// The window or application the announcement is about.
+    pub element: Element,
+    /// The name of the announcement, such as `AXWindowCreated`.
+    pub name: String,
+}
+
+/// Where announcements are delivered. Called on the main thread; must return quickly and must
+/// not ask any application anything.
+pub struct Route(Box<dyn Fn(Notice) + Send + Sync>);
+
+impl Route {
+    /// A route that lives for the rest of the process.
+    ///
+    /// It is never freed, so that an announcement arriving late can still be delivered safely.
+    /// Create one route, not one per application.
+    pub fn leak(deliver: impl Fn(Notice) + Send + Sync + 'static) -> &'static Self {
+        Box::leak(Box::new(Self(Box::new(deliver))))
+    }
+}
+
+/// Called by macOS on the main thread for every announcement.
+unsafe extern "C-unwind" fn deliver(
+    _observer: NonNull<AXObserver>,
+    element: NonNull<AXUIElement>,
+    notification: NonNull<CFString>,
+    refcon: *mut c_void,
+) {
+    // SAFETY: `refcon` is always the `&'static Route` given to `Observer::watch`.
+    let Some(route) = (unsafe { refcon.cast::<Route>().as_ref() }) else {
+        return;
+    };
+    // SAFETY: macOS passes valid objects that live at least until this function returns; the
+    // element is retained here to keep it longer.
+    let (element, name) = unsafe {
+        (
+            Element(CFRetained::retain(element)),
+            notification.as_ref().to_string(),
+        )
+    };
+    if let Some(pid) = element.pid() {
+        (route.0)(Notice { pid, element, name });
+    }
+}
+
+/// Listens to the announcements of one application.
+///
+/// Created and dropped on the worker thread of the application; the announcements themselves
+/// arrive on the main thread, through the [`Route`].
+pub struct Observer {
+    inner: CFRetained<AXObserver>,
+    source: CFRetained<CFRunLoopSource>,
+    route: &'static Route,
+}
+
+impl Observer {
+    /// Starts listening to an application.
+    ///
+    /// # Errors
+    ///
+    /// When the application is gone or not ready yet.
+    pub fn new(pid: i32, route: &'static Route) -> Result<Self, Failure> {
+        let mut raw: *mut AXObserver = ptr::null_mut();
+        // SAFETY: `raw` is a valid place for the result, and `deliver` has the signature the
+        // function expects.
+        check(unsafe { AXObserver::create(pid, Some(deliver), NonNull::from(&mut raw)) })?;
+        let raw = NonNull::new(raw).ok_or(Failure::NoAnswer)?;
+        // SAFETY: on success the function returned an object the caller owns.
+        let observer = unsafe { CFRetained::from_raw(raw) };
+        // SAFETY: the observer is valid.
+        let source = unsafe { observer.run_loop_source() };
+        let main = CFRunLoop::main().ok_or(Failure::NoAnswer)?;
+        // SAFETY: the constant is a valid static provided by Core Foundation.
+        main.add_source(Some(&source), unsafe { kCFRunLoopDefaultMode });
+        Ok(Self {
+            inner: observer,
+            source,
+            route,
+        })
+    }
+
+    /// Asks to be told when `notification` happens to `element`.
+    ///
+    /// # Errors
+    ///
+    /// When the application does not answer or does not make this announcement.
+    pub fn watch(&self, element: &Element, notification: &str) -> Result<(), Failure> {
+        let name = CFString::from_str(notification);
+        let refcon = ptr::from_ref(self.route).cast_mut().cast::<c_void>();
+        // SAFETY: `refcon` points to a `Route` that is never freed, which is what `deliver`
+        // reads it as.
+        let error = unsafe { self.inner.add_notification(&element.0, &name, refcon) };
+        if error == AXError::NotificationAlreadyRegistered {
+            return Ok(());
+        }
+        check(error)
+    }
+}
+
+impl Drop for Observer {
+    fn drop(&mut self) {
+        if let Some(main) = CFRunLoop::main() {
+            // SAFETY: the constant is a valid static provided by Core Foundation.
+            main.remove_source(Some(&self.source), unsafe { kCFRunLoopDefaultMode });
+        }
+    }
+}

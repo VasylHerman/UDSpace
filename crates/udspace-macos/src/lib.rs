@@ -7,4 +7,9 @@
 #![allow(unsafe_code)]
 
 pub mod app;
+pub mod apps;
+pub mod ax;
+pub mod discovery;
+pub mod known;
 pub mod permission;
+pub mod worker;

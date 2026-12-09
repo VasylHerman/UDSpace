@@ -1,0 +1,298 @@
+//! One thread per application: the only thread that asks that application anything.
+//!
+//! An application that is busy or frozen answers late or never. Because every question to it is
+//! asked from its own thread, only that thread waits; everything else carries on.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use udspace_core::engine::{WindowInfo, WindowKind};
+use udspace_core::layout::Rect;
+use udspace_core::tree::WindowId;
+
+use crate::apps::AppInfo;
+use crate::ax::{Element, Failure, Notice, Observer, Route};
+use crate::known::Known;
+
+/// How long one question to an application may take.
+const CALL_TIMEOUT_SECONDS: f32 = 1.0;
+/// An application that just started, or a window that just opened, may not answer every
+/// question yet. For this long after such a moment the worker looks again by itself.
+const SETTLING: Duration = Duration::from_secs(5);
+/// How often it looks while settling.
+const SETTLING_STEP: Duration = Duration::from_millis(50);
+/// How often it tries to listen to an application that still does not accept it after that.
+const LISTEN_RETRY: Duration = Duration::from_secs(2);
+
+/// A window that just opened may be missing from the list of its application for this long
+/// without counting as closed.
+const NEW_WINDOW_GRACE: Duration = Duration::from_millis(500);
+
+/// The announcement that a window opened. Without it the application is not listened to.
+const CREATED: &str = "AXWindowCreated";
+/// More announcements listened to on the application itself; they cover all of its windows.
+/// An application that does not make one of them is still listened to.
+const APPLICATION_NOTICES: [&str; 6] = [
+    "AXWindowMoved",
+    "AXWindowResized",
+    "AXFocusedWindowChanged",
+    "AXMainWindowChanged",
+    "AXApplicationActivated",
+    "AXApplicationDeactivated",
+];
+/// The announcement that a window closed, listened to on each window.
+const DESTROYED: &str = "AXUIElementDestroyed";
+
+/// What a worker found out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Report {
+    /// A window exists that was not known before.
+    Appeared(WindowInfo),
+    /// A window no longer exists.
+    Gone(WindowId),
+    /// A window is somewhere else.
+    Moved {
+        /// The window.
+        window: WindowId,
+        /// Its frame now.
+        frame: Rect,
+    },
+    /// A window has another size.
+    Resized {
+        /// The window.
+        window: WindowId,
+        /// Its frame now.
+        frame: Rect,
+    },
+}
+
+enum Request {
+    Notice(Notice),
+    Scan,
+    Stop,
+}
+
+/// The handle of a worker thread.
+pub struct Worker {
+    requests: Sender<Request>,
+    scan_queued: Arc<AtomicBool>,
+}
+
+impl Worker {
+    /// Starts the worker of an application. It looks for the windows right away and reports
+    /// through `report`, which is called on the worker thread.
+    ///
+    /// Returns `None` when the system refuses to start another thread.
+    pub fn spawn(
+        app: AppInfo,
+        route: &'static Route,
+        report: impl Fn(Report) + Send + 'static,
+    ) -> Option<Self> {
+        let (requests, inbox) = mpsc::channel();
+        let scan_queued = Arc::new(AtomicBool::new(false));
+        let queued = Arc::clone(&scan_queued);
+        let name = format!("app-{}", app.pid);
+        thread::Builder::new()
+            .name(name)
+            .spawn(move || {
+                State {
+                    element: Element::application(app.pid),
+                    known: Known::new(app.pid),
+                    observer: None,
+                    app,
+                    route,
+                    report: Box::new(report),
+                    settling_until: Instant::now() + SETTLING,
+                }
+                .run(&inbox, &queued);
+            })
+            .ok()?;
+        Some(Self {
+            requests,
+            scan_queued,
+        })
+    }
+
+    /// Passes on an announcement of the application.
+    pub fn notice(&self, notice: Notice) {
+        let _ = self.requests.send(Request::Notice(notice));
+    }
+
+    /// Asks the worker to compare what it knows with the windows that exist. Asking again
+    /// before it got to it changes nothing, so a frozen application does not pile up work.
+    pub fn scan(&self) {
+        if !self.scan_queued.swap(true, Ordering::AcqRel) {
+            let _ = self.requests.send(Request::Scan);
+        }
+    }
+
+    /// Ends the worker once it finished what it is doing.
+    pub fn stop(&self) {
+        let _ = self.requests.send(Request::Stop);
+    }
+}
+
+struct State {
+    app: AppInfo,
+    element: Element,
+    known: Known<Element>,
+    /// Present once the application accepted being listened to.
+    observer: Option<Observer>,
+    route: &'static Route,
+    report: Box<dyn Fn(Report) + Send>,
+    /// Until when the worker looks again by itself.
+    settling_until: Instant,
+}
+
+impl State {
+    fn run(mut self, inbox: &Receiver<Request>, scan_queued: &AtomicBool) {
+        self.element.set_timeout(CALL_TIMEOUT_SECONDS);
+        self.listen();
+        self.scan();
+        loop {
+            let settling = Instant::now() < self.settling_until;
+            let request = if settling {
+                inbox.recv_timeout(SETTLING_STEP)
+            } else if self.observer.is_none() {
+                inbox.recv_timeout(LISTEN_RETRY)
+            } else {
+                inbox.recv().map_err(|_| RecvTimeoutError::Disconnected)
+            };
+            match request {
+                Ok(Request::Notice(notice)) => self.notice(&notice),
+                Ok(Request::Scan) => {
+                    scan_queued.store(false, Ordering::Release);
+                    self.scan();
+                }
+                Err(RecvTimeoutError::Timeout) => {
+                    self.listen();
+                    self.scan();
+                }
+                Ok(Request::Stop) | Err(RecvTimeoutError::Disconnected) => return,
+            }
+        }
+    }
+
+    /// Starts listening to the application, when that has not worked yet.
+    fn listen(&mut self) {
+        if self.observer.is_some() {
+            return;
+        }
+        let Ok(observer) = Observer::new(self.app.pid, self.route) else {
+            return;
+        };
+        if observer.watch(&self.element, CREATED).is_ok() {
+            for name in APPLICATION_NOTICES {
+                let _ = observer.watch(&self.element, name);
+            }
+            for (_, window) in self.known.iter() {
+                let _ = observer.watch(window, DESTROYED);
+            }
+            self.observer = Some(observer);
+        }
+    }
+
+    /// Compares the known windows with the ones the application has now.
+    fn scan(&mut self) {
+        // No answer means nothing is known; keep what was known before.
+        let Ok(windows) = self.element.windows() else {
+            return;
+        };
+        for window in &windows {
+            if self.known.id_of(window).is_none() {
+                self.admit(window);
+            }
+        }
+        // An application can close a window and keep it for later. Such a window still
+        // answers, so the list of the application decides: a window that is not on it is
+        // closed. It is remembered until it is destroyed, in case it is shown again.
+        let closed = self
+            .known
+            .put_away_where(Instant::now(), NEW_WINDOW_GRACE, |window| {
+                !windows.contains(window)
+            });
+        for id in closed {
+            (self.report)(Report::Gone(id));
+        }
+        self.known
+            .forget_put_away_where(|window| window.string("AXRole") == Err(Failure::Gone));
+    }
+
+    /// Reports a window that was not known, when it really is a window.
+    fn admit(&mut self, window: &Element) {
+        if self.known.id_of(window).is_some() {
+            return;
+        }
+        match window.string("AXRole").as_deref() {
+            Ok("AXWindow") => {}
+            // Not a window, or gone again already.
+            Ok(_) | Err(Failure::Gone) => return,
+            Err(_) => return self.look_again_soon(),
+        }
+        // A window that cannot say where it is yet is asked again shortly.
+        let Ok(frame) = window.frame() else {
+            return self.look_again_soon();
+        };
+        let kind = match window.string("AXSubrole").as_deref() {
+            Ok("AXStandardWindow") => WindowKind::Normal,
+            _ => WindowKind::Dialog,
+        };
+        let title = window.string("AXTitle").unwrap_or_default();
+        let Some(id) = self.known.show(window.clone(), Instant::now()) else {
+            return;
+        };
+        if let Some(observer) = &self.observer {
+            let _ = observer.watch(window, DESTROYED);
+        }
+        (self.report)(Report::Appeared(WindowInfo {
+            id,
+            app_id: self.app.id.clone(),
+            app_name: self.app.name.clone(),
+            title,
+            frame,
+            kind,
+        }));
+    }
+
+    /// Makes the worker scan again by itself for a while.
+    fn look_again_soon(&mut self) {
+        self.settling_until = Instant::now() + SETTLING;
+    }
+
+    fn notice(&mut self, notice: &Notice) {
+        let window = &notice.element;
+        match notice.name.as_str() {
+            DESTROYED => {
+                if let Some(id) = self.known.forget(window) {
+                    (self.report)(Report::Gone(id));
+                }
+            }
+            CREATED => self.admit(window),
+            // Focus moves when a window opens or closes, also when the application says
+            // nothing else about it.
+            "AXFocusedWindowChanged" | "AXMainWindowChanged" => {
+                self.admit(window);
+                self.scan();
+            }
+            "AXApplicationActivated" | "AXApplicationDeactivated" => self.scan(),
+            name @ ("AXWindowMoved" | "AXWindowResized") => {
+                let Some(id) = self.known.id_of(window).cloned() else {
+                    self.admit(window);
+                    return;
+                };
+                let Ok(frame) = window.frame() else {
+                    return;
+                };
+                (self.report)(if name == "AXWindowMoved" {
+                    Report::Moved { window: id, frame }
+                } else {
+                    Report::Resized { window: id, frame }
+                });
+            }
+            _ => {}
+        }
+    }
+}

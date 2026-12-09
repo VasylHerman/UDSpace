@@ -10,7 +10,7 @@ Window management on macOS goes through system frameworks: AppKit for the applic
 
 ## Decision
 
-The backend uses the `objc2` family of crates: `objc2`, `objc2-foundation`, `objc2-app-kit`, `objc2-application-services` and `objc2-core-foundation`. They are generated from the system headers.
+The backend uses the `objc2` family of crates: `objc2`, `objc2-foundation`, `objc2-app-kit`, `objc2-application-services`, `objc2-core-foundation` and `block2`. They are generated from the system headers.
 
 - Each crate is added with default features off and only the features the code uses.
 - They are dependencies of `udspace-macos` only, and only when building for macOS.
