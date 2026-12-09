@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(git rev-parse --show-toplevel)"
-REPO_SLUG="${UDSPACE_REPO:-vasylherman/udspace}"
+REPO_SLUG="${UDSPACE_REPO:-VasylHerman/UDSpace}"
 TAP_SLUG="${UDSPACE_TAP:-vasylherman/homebrew-tap}"
 
 die() { echo "error: $*" >&2; exit 1; }

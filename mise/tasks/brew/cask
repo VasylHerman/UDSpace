@@ -13,7 +13,7 @@ cask "udspace" do
   url "https://github.com/$REPO_SLUG/releases/download/v#{version}/udspace-#{version}-macos-universal.tar.gz"
   name "UDSpace"
   desc "Keyboard-driven tiling window manager"
-  homepage "https://vasylherman.github.io/udspace/"
+  homepage "https://vasylherman.github.io/UDSpace/"
 
   binary "udspace-#{version}-macos-universal/udspace"
 

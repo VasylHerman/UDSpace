@@ -16,7 +16,7 @@ OPTIONS:
   -h, --help       Print this help and exit
 
 UDSpace is in early development: the window manager itself is not implemented yet.
-Docs: https://vasylherman.github.io/udspace/";
+Docs: https://vasylherman.github.io/UDSpace/";
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();

@@ -28,7 +28,7 @@ Once the window manager lands, you will also grant UDSpace the **Accessibility**
 
 ## Download
 
-Every version is on the [releases page](https://github.com/vasylherman/udspace/releases), with a
+Every version is on the [releases page](https://github.com/VasylHerman/UDSpace/releases), with a
 checksum file next to each archive.
 
 ## From source
@@ -36,7 +36,7 @@ checksum file next to each archive.
 You need [mise](https://mise.jdx.dev), which installs the pinned Rust toolchain for you.
 
 ```sh
-git clone https://github.com/vasylherman/udspace
+git clone https://github.com/VasylHerman/UDSpace
 cd udspace
 mise install
 mise run build

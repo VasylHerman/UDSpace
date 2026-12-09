@@ -9,6 +9,6 @@ src = "src"
 build-dir = "book"
 
 [output.html]
-git-repository-url = "https://github.com/vasylherman/udspace"
-edit-url-template = "https://github.com/vasylherman/udspace/edit/main/docs/{path}"
-site-url = "/udspace/"
+git-repository-url = "https://github.com/VasylHerman/UDSpace"
+edit-url-template = "https://github.com/VasylHerman/UDSpace/edit/main/docs/{path}"
+site-url = "/UDSpace/"

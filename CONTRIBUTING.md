@@ -5,13 +5,13 @@ are bug reports, and fixes for issues that are already open.
 
 ## Before you write code
 
-- Look for an existing [issue](https://github.com/vasylherman/udspace/issues). The pinned
+- Look for an existing [issue](https://github.com/VasylHerman/UDSpace/issues). The pinned
   **v1 plan** issue shows what is planned and in what order.
 - For anything larger than a small fix, open an issue first and describe what you want to change.
   It saves you from writing something that does not fit the design.
 - The design and the reasons behind it are in the docs:
-  [Design](https://vasylherman.github.io/udspace/design.html) and
-  [Decisions](https://vasylherman.github.io/udspace/decisions.html).
+  [Design](https://vasylherman.github.io/UDSpace/design.html) and
+  [Decisions](https://vasylherman.github.io/UDSpace/decisions.html).
 
 ## Making a change
 
@@ -22,7 +22,7 @@ are bug reports, and fixes for issues that are already open.
 5. Open a pull request. Say which issue it closes (`Closes #123`).
 
 The full developer guide is at
-[Development](https://vasylherman.github.io/udspace/development.html).
+[Development](https://vasylherman.github.io/UDSpace/development.html).
 
 ## What to expect
 
