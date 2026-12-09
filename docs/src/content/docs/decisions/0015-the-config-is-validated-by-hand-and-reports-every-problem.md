@@ -16,7 +16,7 @@ The `toml` crate parses the text into a tree in which every key and value keeps 
 - When the file is not valid TOML, only the syntax problems are reported.
 - A config with errors is never applied: `Config::reload` leaves the active config untouched.
 - The config used when no file exists is a TOML text built into the binary and read by the same parser.
-- Key names and command text are stored as written; the key and command parsers check them.
+- Key combinations and commands are read while the config is parsed, so a mistake in either is located like any other problem. A key combination bound twice in a mode, or a `mode` command that names an undefined mode, is an error.
 
 ## Consequences
 

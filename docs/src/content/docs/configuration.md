@@ -95,6 +95,28 @@ Bindings live in modes. The `main` mode is required and is active on start.
     esc = ['reload-config', 'mode main']
 ```
 
-A binding is written as modifiers and one key joined with `-`. The modifiers are `cmd`, `alt`,
-`ctrl` and `shift`. The value is one command, or a list of commands that run in order. All commands
-are listed in [Commands](../commands/).
+A binding is written as modifiers and one key joined with `-`, such as `alt-shift-h`. The value is
+one command, or a list of commands that run in order. All commands are listed in
+[Commands](../commands/).
+
+A key combination can be bound once in a mode; the order of the modifiers does not matter, so
+`alt-shift-h` and `shift-alt-h` are the same combination. A `mode` command must name a mode that
+the config defines.
+
+## Key names
+
+The modifiers are `cmd` `ctrl` `alt` `shift`. On macOS `alt` is Option and `cmd` is Command; on
+Linux `alt` is Alt and `cmd` is Super.
+
+A key name refers to the physical key of the QWERTY layout, not to the character it types.
+
+| Keys | Names |
+| --- | --- |
+| Letters | `a` `b` `c` `d` `e` `f` `g` `h` `i` `j` `k` `l` `m` `n` `o` `p` `q` `r` `s` `t` `u` `v` `w` `x` `y` `z` |
+| Digits | `0` `1` `2` `3` `4` `5` `6` `7` `8` `9` |
+| Punctuation | `minus` `equal` `period` `comma` `slash` `backslash` `quote` `semicolon` `backtick` `leftSquareBracket` `rightSquareBracket` |
+| Editing | `space` `enter` `esc` `backspace` `tab` |
+| Arrows | `left` `down` `up` `right` |
+| Navigation | `home` `end` `pageUp` `pageDown` `forwardDelete` |
+| Function keys | `f1` `f2` `f3` `f4` `f5` `f6` `f7` `f8` `f9` `f10` `f11` `f12` `f13` `f14` `f15` `f16` `f17` `f18` `f19` `f20` |
+| Keypad | `keypad0` `keypad1` `keypad2` `keypad3` `keypad4` `keypad5` `keypad6` `keypad7` `keypad8` `keypad9` `keypadClear` `keypadDecimalMark` `keypadDivide` `keypadEnter` `keypadEqual` `keypadMinus` `keypadMultiply` `keypadPlus` |

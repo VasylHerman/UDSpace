@@ -6,6 +6,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use udspace_core::command::{self, Command};
 use udspace_core::config::Config;
 use udspace_core::config_path;
 
@@ -13,14 +14,18 @@ const HELP: &str = "\
 UDSpace: a keyboard-driven tiling window manager
 
 USAGE: udspace [OPTION]
+       udspace <COMMAND> --help
 
 OPTIONS:
   --config-path    Print the config file path UDSpace reads and exit
   --check-config [FILE]
                    Check a config file and print every problem with its line and
                    column. Without FILE, checks the config UDSpace reads
+  --list-commands  Print every command with its arguments and exit
   -v, --version    Print the version and exit
   -h, --help       Print this help and exit
+
+`udspace <COMMAND> --help` describes one command, for example `udspace resize --help`.
 
 UDSpace is in early development: the window manager itself is not implemented yet.
 Docs: https://vasylherman.github.io/UDSpace/";
@@ -54,6 +59,13 @@ fn main() -> ExitCode {
             None => no_config_directory(),
         },
         ["--check-config", file] => check_config(Path::new(file), false),
+        ["--list-commands"] => {
+            for spec in command::COMMANDS {
+                println!("{}", spec.usage);
+            }
+            ExitCode::SUCCESS
+        }
+        [name, rest @ ..] if command::spec_of(name).is_some() => run_command(&args, rest),
         other => {
             eprintln!(
                 "udspace: unrecognized arguments: {}\n\n{HELP}",
@@ -120,6 +132,30 @@ fn check_config(path: &Path, is_default_path: bool) -> ExitCode {
             }
             eprintln!("udspace: {} problem(s) in the config", errors.len());
             ExitCode::FAILURE
+        }
+    }
+}
+
+/// Handles `udspace <command> ...`: prints the command's help, or checks the command.
+///
+/// Sending a command needs the running window manager, which does not exist yet.
+fn run_command(words: &[String], rest: &[&str]) -> ExitCode {
+    if rest.iter().any(|word| matches!(*word, "-h" | "--help")) {
+        if let Some(spec) = command::spec_of(&words[0]) {
+            println!("{}", spec.help());
+        }
+        return ExitCode::SUCCESS;
+    }
+    match Command::parse(&words.join(" ")) {
+        Ok(command) => {
+            eprintln!(
+                "udspace: `{command}` is a valid command, but the window manager is not implemented yet, so it cannot run"
+            );
+            ExitCode::from(2)
+        }
+        Err(error) => {
+            eprintln!("udspace: {error}");
+            ExitCode::from(2)
         }
     }
 }

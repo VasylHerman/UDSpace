@@ -5,6 +5,9 @@ use std::ops::Range;
 use toml::Spanned;
 use toml::de::{DeTable, DeValue};
 
+use crate::command::Command;
+use crate::keys::KeyCombo;
+
 use super::{
     Binding, CONFIG_VERSION, Config, ConfigError, ErrorKind, Gap, Gaps, KeyPreset, Layout,
     MAIN_MODE, Mode, MonitorPattern, RootOrientation, WindowRule, WorkspaceMonitors,
@@ -27,8 +30,10 @@ pub(super) fn parse(text: &str) -> Result<Config, Vec<ConfigError>> {
     let mut parser = Parser {
         text,
         errors: Vec::new(),
+        mode_switches: Vec::new(),
     };
     let config = parser.root(root.get_ref());
+    parser.check_mode_switches(&config);
     if parser.errors.is_empty() {
         Ok(config)
     } else {
@@ -40,6 +45,8 @@ pub(super) fn parse(text: &str) -> Result<Config, Vec<ConfigError>> {
 struct Parser<'t> {
     text: &'t str,
     errors: Vec<ConfigError>,
+    /// Every `mode <name>` command seen, with its place, to check once all modes are known.
+    mode_switches: Vec<(Range<usize>, String)>,
 }
 
 /// How a value of the wrong type is named in a message.
@@ -150,13 +157,59 @@ impl Parser<'_> {
     }
 
     /// One command or a list of commands.
-    fn commands(&mut self, path: &str, value: &Value<'_>) -> Option<Vec<String>> {
-        match value.get_ref() {
-            DeValue::String(command) => Some(vec![command.to_string()]),
-            DeValue::Array(_) => self.strings(path, value),
+    fn commands(&mut self, path: &str, value: &Value<'_>) -> Option<Vec<Command>> {
+        let items: Vec<&Value<'_>> = match value.get_ref() {
+            DeValue::String(_) => vec![value],
+            DeValue::Array(items) => items.iter().collect(),
             _ => {
                 self.wrong_type(path, "a command or a list of commands", value);
+                return None;
+            }
+        };
+        let before = self.errors.len();
+        let commands: Vec<Command> = items
+            .into_iter()
+            .filter_map(|item| self.command(path, item))
+            .collect();
+        (self.errors.len() == before).then_some(commands)
+    }
+
+    fn command(&mut self, path: &str, value: &Value<'_>) -> Option<Command> {
+        let DeValue::String(text) = value.get_ref() else {
+            self.wrong_type(&format!("{path}[]"), "a string", value);
+            return None;
+        };
+        match Command::parse(text) {
+            Ok(command) => {
+                if let Command::Mode(name) = &command {
+                    self.mode_switches.push((value.span(), name.clone()));
+                }
+                Some(command)
+            }
+            Err(error) => {
+                self.error(
+                    ErrorKind::InvalidCommand,
+                    value.span(),
+                    format!("`{path}`: {error}"),
+                );
                 None
+            }
+        }
+    }
+
+    /// Every `mode <name>` command must name a mode of this config.
+    fn check_mode_switches(&mut self, config: &Config) {
+        for (span, name) in std::mem::take(&mut self.mode_switches) {
+            if config.mode(&name).is_none() {
+                let known: Vec<&str> = config.modes.iter().map(|mode| mode.name.as_str()).collect();
+                self.error(
+                    ErrorKind::UnknownMode,
+                    span,
+                    format!(
+                        "there is no mode `{name}`: the modes are {}",
+                        known.join(", ")
+                    ),
+                );
             }
         }
     }
@@ -441,9 +494,33 @@ impl Parser<'_> {
         };
         for (key, value) in table {
             let name = key.get_ref().as_ref();
-            if let Some(commands) = self.commands(&join(path, name), value) {
+            let commands = self.commands(&join(path, name), value);
+            let combo = match KeyCombo::parse(name) {
+                Ok(combo) => combo,
+                Err(error) => {
+                    self.error(
+                        ErrorKind::InvalidKey,
+                        key.span(),
+                        format!("`{name}` is not a key combination: {error}"),
+                    );
+                    continue;
+                }
+            };
+            if let Some(first) = bindings.iter().find(|binding| binding.combo == combo) {
+                self.error(
+                    ErrorKind::DuplicateBinding,
+                    key.span(),
+                    format!(
+                        "`{name}` is bound twice in this mode: it is the same key combination as `{}`",
+                        first.key
+                    ),
+                );
+                continue;
+            }
+            if let Some(commands) = commands {
                 bindings.push(Binding {
                     key: name.to_owned(),
+                    combo,
                     commands,
                 });
             }

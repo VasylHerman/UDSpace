@@ -4,6 +4,8 @@ title: "Команди"
 
 Команди — це те, що виконує комбінація клавіш або правило для вікон. Нижче набір команд v1.
 
+`udspace --list-commands` друкує цей список, а `udspace <command> --help` описує одну команду.
+
 ## Фокус і переміщення
 
 | Команда | Що робить |
@@ -14,7 +16,7 @@ title: "Команди"
 | `join-with (left\|down\|up\|right)` | Об'єднує активне вікно та сусіднє в новий контейнер. |
 | `split (horizontal\|vertical\|opposite)` | Загортає активне вікно в новий контейнер із цією орієнтацією. |
 | `focus-monitor (left\|down\|up\|right\|next\|prev)` | Переводить фокус на інший монітор. |
-| `move-mouse <target>` | Переміщує вказівник миші, наприклад `monitor-lazy-center`. |
+| `move-mouse (monitor-lazy-center\|monitor-force-center\|window-lazy-center\|window-force-center)` | Переміщує вказівник миші в центр активного монітора або вікна. Варіанти lazy нічого не роблять, якщо вказівник уже там. |
 
 ## Розмір і макет
 
@@ -22,7 +24,7 @@ title: "Команди"
 | --- | --- |
 | `resize (smart\|width\|height) (+N\|-N\|N)` | Збільшує, зменшує або задає розмір активного вікна в пікселях. |
 | `balance-sizes` | Робить усі вікна робочого простору однаковими за розміром. |
-| `layout <name>...` | Задає макет або перемикає між переліченими: `tiles`, `accordion`, `horizontal`, `vertical`, `floating`, `tiling`. |
+| `layout (tiles\|accordion\|horizontal\|vertical\|floating\|tiling)...` | Задає макет. Якщо назв кілька, перемикає на наступну після поточної. |
 | `fullscreen` | Вмикає або вимикає повноекранний режим активного вікна в межах робочого простору. |
 | `flatten-workspace-tree` | Скидає робочий простір до одного плоского контейнера. |
 
@@ -33,7 +35,7 @@ title: "Команди"
 | `workspace <name>` | Перемикає на робочий простір. |
 | `workspace-back-and-forth` | Перемикає на попередній робочий простір. |
 | `move-node-to-workspace <name>` | Відправляє активне вікно на робочий простір. |
-| `move-node-to-monitor <target>` | Відправляє активне вікно на інший монітор. |
+| `move-node-to-monitor [--wrap-around] (left\|down\|up\|right\|next\|prev)` | Відправляє активне вікно на інший монітор. |
 | `move-workspace-to-monitor [--wrap-around] (next\|prev)` | Переносить активний робочий простір на інший монітор. |
 | `summon-workspace <name>` | Переносить робочий простір на активний монітор. |
 
@@ -50,4 +52,4 @@ title: "Команди"
 | --- | --- |
 | `mode <name>` | Вмикає режим комбінацій клавіш. |
 | `reload-config` | Перечитує файл конфігурації. |
-| `run-callback [--for-every-window] on-window-detected` | Знову застосовує правила для вікон. |
+| `run-callback [--for-every-window] on-window-detected` | Знову застосовує правила для вікон: до активного вікна або до всіх вікон. |
