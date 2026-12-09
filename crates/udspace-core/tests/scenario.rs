@@ -1,7 +1,9 @@
 //! Whole sessions against the simulated backend: what the user does, then what is on screen.
 
 use udspace_core::config::Config;
-use udspace_core::engine::{Capabilities, Effect, Engine, Event, WindowInfo, WindowKind};
+use udspace_core::engine::{
+    Capabilities, Effect, Engine, Event, WindowInfo, WindowKind, WindowState,
+};
 use udspace_core::layout::Rect;
 use udspace_core::monitors::Monitor;
 use udspace_core::sim::{Sim, monitor};
@@ -486,7 +488,138 @@ fn when_an_application_is_hidden_then_its_windows_leave_the_layout_until_it_retu
     });
     assert_eq!(
         sim.frames(),
-        "a 0,0 400x900\nb 800,0 400x900\nc 400,0 400x900\n"
+        "a 0,0 400x900\nb 400,0 400x900\nc 800,0 400x900\n"
+    );
+}
+
+fn state(window: &str, state: WindowState) -> Event {
+    Event::WindowState {
+        window: WindowId::new(window),
+        state,
+    }
+}
+
+#[test]
+fn when_a_window_is_minimized_and_restored_then_it_returns_to_its_place() {
+    let mut sim = three_windows();
+
+    sim.send(state("b", WindowState::Minimized));
+    assert!(sim.frames().contains("a 0,0 600x900\n"), "{}", sim.frames());
+    assert!(
+        sim.frames().contains("c 600,0 600x900\n"),
+        "{}",
+        sim.frames()
+    );
+
+    sim.send(state("b", WindowState::Normal));
+    assert_eq!(
+        sim.frames(),
+        "a 0,0 400x900\nb 400,0 400x900\nc 800,0 400x900\n"
+    );
+}
+
+#[test]
+fn when_a_resized_window_is_minimized_and_restored_then_it_has_its_share_again() {
+    let mut sim = three_windows();
+    sim.command("focus left");
+    sim.command("resize width +100");
+    let before = sim.frames();
+
+    sim.send(state("b", WindowState::Minimized));
+    sim.send(state("b", WindowState::Normal));
+    assert_eq!(sim.frames(), before);
+}
+
+#[test]
+fn when_the_focused_window_is_minimized_then_focus_moves_to_another_window() {
+    let mut sim = three_windows();
+    assert_eq!(sim.focused(), "c");
+
+    sim.send(state("c", WindowState::Minimized));
+    assert_ne!(sim.focused(), "c");
+    sim.take_effects();
+
+    // A command acts on the window that has focus now, not on the minimized one.
+    sim.command("close");
+    assert!(
+        !sim.take_effects()
+            .contains(&Effect::Close(WindowId::new("c"))),
+        "the minimized window was closed"
+    );
+}
+
+#[test]
+fn when_a_window_enters_the_fullscreen_of_the_system_then_it_is_left_alone_until_it_returns() {
+    let mut sim = three_windows();
+    sim.take_effects();
+
+    sim.send(state("b", WindowState::NativeFullscreen));
+    let effects = sim.take_effects();
+    let touched_b = effects.iter().any(|effect| match effect {
+        Effect::SetFrame { window, .. } | Effect::Hide(window) | Effect::Show(window) => {
+            *window == WindowId::new("b")
+        }
+        _ => false,
+    });
+    assert!(!touched_b, "{effects:?}");
+    assert!(sim.frames().contains("a 0,0 600x900\n"), "{}", sim.frames());
+    assert!(
+        sim.frames().contains("c 600,0 600x900\n"),
+        "{}",
+        sim.frames()
+    );
+
+    sim.send(state("b", WindowState::Normal));
+    assert_eq!(
+        sim.frames(),
+        "a 0,0 400x900\nb 400,0 400x900\nc 800,0 400x900\n"
+    );
+}
+
+#[test]
+fn when_the_place_of_a_minimized_window_is_gone_then_it_returns_to_the_end() {
+    let mut sim = three_windows();
+    // Put b and c in a container of their own, then minimize c: the container holds one
+    // window and is dissolved.
+    sim.command("join-with left");
+    sim.send(state("c", WindowState::Minimized));
+    assert!(sim.frames().contains("a 0,0 600x900\n"), "{}", sim.frames());
+    assert!(
+        sim.frames().contains("b 600,0 600x900\n"),
+        "{}",
+        sim.frames()
+    );
+
+    sim.send(state("c", WindowState::Normal));
+    assert_eq!(
+        sim.frames(),
+        "a 0,0 400x900\nb 400,0 400x900\nc 800,0 400x900\n"
+    );
+}
+
+#[test]
+fn when_a_minimized_window_of_a_hidden_application_is_shown_then_it_stays_minimized() {
+    let mut sim = three_windows();
+    sim.send(state("b", WindowState::Minimized));
+    sim.send(Event::AppHidden {
+        app_id: "b".to_owned(),
+        hidden: true,
+    });
+    sim.send(Event::AppHidden {
+        app_id: "b".to_owned(),
+        hidden: false,
+    });
+    assert!(sim.frames().contains("a 0,0 600x900\n"), "{}", sim.frames());
+    assert!(
+        sim.frames().contains("c 600,0 600x900\n"),
+        "{}",
+        sim.frames()
+    );
+
+    sim.send(state("b", WindowState::Normal));
+    assert_eq!(
+        sim.frames(),
+        "a 0,0 400x900\nb 400,0 400x900\nc 800,0 400x900\n"
     );
 }
 

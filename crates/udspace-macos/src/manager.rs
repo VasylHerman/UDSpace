@@ -22,8 +22,9 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2::runtime::{NSObjectProtocol, ProtocolObject};
 use objc2_app_kit::{
-    NSWorkspace, NSWorkspaceDidLaunchApplicationNotification,
-    NSWorkspaceDidTerminateApplicationNotification, NSWorkspaceWillLaunchApplicationNotification,
+    NSWorkspace, NSWorkspaceActiveSpaceDidChangeNotification,
+    NSWorkspaceDidLaunchApplicationNotification, NSWorkspaceDidTerminateApplicationNotification,
+    NSWorkspaceWillLaunchApplicationNotification,
 };
 use objc2_foundation::{NSNotification, NSOperationQueue};
 use udspace_core::config::Config;
@@ -59,6 +60,8 @@ enum Message {
     Call(Call),
     /// Answer with what the application in front says about its windows.
     Dump(Sender<String>),
+    /// Another desktop came into view.
+    DesktopChanged,
 }
 
 type Call = Box<dyn FnOnce(&mut Engine) -> Vec<Effect> + Send>;
@@ -176,6 +179,7 @@ pub fn start(
             monitors,
             waiting_for: None,
             windows: Vec::new(),
+            later: Vec::new(),
         }),
     };
     thread::Builder::new()
@@ -193,12 +197,20 @@ pub fn start(
             NSWorkspaceDidTerminateApplicationNotification,
         ]
     };
+    // SAFETY: the name is a valid static provided by AppKit.
+    let desktop_changed = unsafe { NSWorkspaceActiveSpaceDidChangeNotification };
     let workspace_observers = names
         .into_iter()
-        .map(|name| {
+        .map(|name| (name, false))
+        .chain([(desktop_changed, true)])
+        .map(|(name, is_desktop_change)| {
             let to_manager = to_manager.clone();
             let block = RcBlock::new(move |_: NonNull<NSNotification>| {
-                let _ = to_manager.send(Message::AppsChanged);
+                let _ = to_manager.send(if is_desktop_change {
+                    Message::DesktopChanged
+                } else {
+                    Message::AppsChanged
+                });
             });
             // SAFETY: no object filter is given; the block runs on the main queue and only
             // sends on a channel, which is safe from any thread.
@@ -227,6 +239,8 @@ struct FirstLook {
     /// The applications that have not looked yet; `None` until the applications are known.
     waiting_for: Option<BTreeSet<i32>>,
     windows: Vec<WindowInfo>,
+    /// Events to send right after the first scan.
+    later: Vec<Event>,
 }
 
 struct Manager {
@@ -266,6 +280,11 @@ impl Manager {
                 .map_or(next, |deadline| deadline.min(next));
             match inbox.recv_timeout(next.saturating_duration_since(Instant::now())) {
                 Ok(Message::AppsChanged) => self.sync_apps(),
+                Ok(Message::DesktopChanged) => {
+                    for worker in self.workers.values() {
+                        worker.desktop_changed();
+                    }
+                }
                 Ok(Message::Notice(notice)) => {
                     if let Some(worker) = self.workers.get(&notice.pid) {
                         worker.notice(notice);
@@ -325,6 +344,9 @@ impl Manager {
                 windows: look.windows,
                 focused: self.system_focus.clone(),
             });
+            for event in look.later {
+                self.tell(event);
+            }
         }
     }
 
@@ -355,6 +377,10 @@ impl Manager {
                     if let Some(info) = look.windows.iter_mut().find(|info| info.id == window) {
                         info.frame = frame;
                     }
+                }
+                // What the system did to a window or an application is told after the scan.
+                event @ (Event::WindowState { .. } | Event::AppHidden { .. }) => {
+                    look.later.push(event);
                 }
                 _ => {}
             }
@@ -525,6 +551,22 @@ impl Manager {
             }
             Report::Moved { window, frame } => Event::WindowMoved { window, frame },
             Report::Resized { window, frame } => Event::WindowResized { window, frame },
+            Report::State { window, state } => Event::WindowState { window, state },
+            Report::AppHidden(hidden) => {
+                if hidden && self.engine.config().automatically_unhide_macos_hidden_apps {
+                    if let Some(worker) = self.workers.get(&pid) {
+                        worker.unhide();
+                    }
+                    return;
+                }
+                let Some(app) = self.apps.get(&pid) else {
+                    return;
+                };
+                Event::AppHidden {
+                    app_id: app.id.clone(),
+                    hidden,
+                }
+            }
             Report::Focused(window) => {
                 self.system_focus = Some(window.clone());
                 // Before the window manager has started, the first scan carries the focus.

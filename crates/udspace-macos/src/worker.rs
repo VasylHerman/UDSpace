@@ -10,7 +10,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use udspace_core::engine::{WindowInfo, WindowKind};
+use udspace_core::engine::{WindowInfo, WindowKind, WindowState};
 use udspace_core::layout::Rect;
 use udspace_core::tree::WindowId;
 
@@ -38,13 +38,21 @@ const NEW_WINDOW_GRACE: Duration = Duration::from_millis(500);
 /// How long an ignored window is left before it is asked about itself again.
 const IGNORED_RECHECK: Duration = Duration::from_secs(5);
 
+/// How long a window must be missing from the list of its application before it counts as
+/// closed. The news that another desktop came into view must arrive within this time.
+const MISSING_FOR: Duration = Duration::from_millis(700);
+
 /// The announcement that a window opened. Without it the application is not listened to.
 const CREATED: &str = "AXWindowCreated";
 /// More announcements listened to on the application itself; they cover all of its windows.
 /// An application that does not make one of them is still listened to.
-const APPLICATION_NOTICES: [&str; 6] = [
+const APPLICATION_NOTICES: [&str; 10] = [
     "AXWindowMoved",
     "AXWindowResized",
+    "AXWindowMiniaturized",
+    "AXWindowDeminiaturized",
+    "AXApplicationHidden",
+    "AXApplicationShown",
     "AXFocusedWindowChanged",
     "AXMainWindowChanged",
     "AXApplicationActivated",
@@ -76,6 +84,15 @@ pub enum Report {
     },
     /// A window has the keyboard focus of the system.
     Focused(WindowId),
+    /// A window was minimized, put in the fullscreen of the system, or that was undone.
+    State {
+        /// The window.
+        window: WindowId,
+        /// What is true about it now.
+        state: WindowState,
+    },
+    /// The application was hidden (`true`) or is shown again (`false`).
+    AppHidden(bool),
     /// The worker looked for the windows of its application for the first time.
     Looked,
 }
@@ -91,6 +108,10 @@ enum Request {
     Dump(Sender<String>),
     /// Press the close button of this window.
     Close(WindowId),
+    /// Show the application again after the system hid it.
+    Unhide,
+    /// Another desktop came into view.
+    DesktopChanged,
     /// Bring every parked window back, then answer.
     BringBack(Sender<()>),
     Stop,
@@ -124,7 +145,7 @@ impl Worker {
             .spawn(move || {
                 State {
                     element: Element::application(app.pid),
-                    known: Known::new(app.pid),
+                    known: Known::new(app.pid, MISSING_FOR),
                     observer: None,
                     app,
                     route,
@@ -134,6 +155,8 @@ impl Worker {
                     parked: BTreeMap::new(),
                     reported_focus: None,
                     ignored: Vec::new(),
+                    states: BTreeMap::new(),
+                    app_hidden: false,
                 }
                 .run(&inbox, &queued);
             })
@@ -185,6 +208,17 @@ impl Worker {
         let _ = self.requests.send(Request::Focus(window));
     }
 
+    /// Tells the worker that another desktop came into view: windows that drop off the list
+    /// of the application now are not closed.
+    pub fn desktop_changed(&self) {
+        let _ = self.requests.send(Request::DesktopChanged);
+    }
+
+    /// Orders the application shown again after the system hid it.
+    pub fn unhide(&self) {
+        let _ = self.requests.send(Request::Unhide);
+    }
+
     /// Orders a window closed, the way its close button does.
     pub fn close(&self, window: WindowId) {
         let _ = self.requests.send(Request::Close(window));
@@ -224,6 +258,10 @@ struct State {
     reported_focus: Option<WindowId>,
     /// Elements that are left alone, each with the time it is asked about itself again.
     ignored: Vec<(Element, Instant)>,
+    /// The windows the system minimized or put in its own fullscreen.
+    states: BTreeMap<WindowId, WindowState>,
+    /// Whether the system has hidden the application, as last reported.
+    app_hidden: bool,
 }
 
 impl State {
@@ -231,6 +269,7 @@ impl State {
         self.element.set_timeout(CALL_TIMEOUT_SECONDS);
         self.listen();
         self.scan();
+        self.check_states();
         (self.report)(Report::Looked);
         loop {
             let settling = Instant::now() < self.settling_until;
@@ -246,6 +285,15 @@ impl State {
                 Ok(Request::Scan) => {
                     scan_queued.store(false, Ordering::Release);
                     self.scan();
+                    // An announcement can be missed; this look is the safety net.
+                    self.check_states();
+                }
+                Ok(Request::DesktopChanged) => {
+                    self.known.desktop_changed(Instant::now());
+                    self.scan();
+                }
+                Ok(Request::Unhide) => {
+                    let _ = self.element.set_flag("AXHidden", false);
                 }
                 Err(RecvTimeoutError::Timeout) => {
                     self.listen();
@@ -395,6 +443,10 @@ impl State {
             .put_away_where(Instant::now(), NEW_WINDOW_GRACE, |window| {
                 !windows.contains(window)
             });
+        // Whether a missing window is closed is decided a moment later: look again then.
+        if self.known.has_unexplained_missing() {
+            self.look_again_soon();
+        }
         for id in closed {
             self.parked.remove(&id);
             (self.report)(Report::Gone(id));
@@ -422,6 +474,55 @@ impl State {
         if again || self.reported_focus.as_ref() != Some(&focused) {
             self.reported_focus = Some(focused.clone());
             (self.report)(Report::Focused(focused));
+        }
+    }
+
+    /// Reports a window that was minimized or put in the fullscreen of the system, or for
+    /// which that was undone. Returns what is true about it now.
+    fn check_state(&mut self, id: &WindowId, window: &Element) -> WindowState {
+        let state = if window.flag("AXMinimized") == Ok(true) {
+            WindowState::Minimized
+        } else if window.flag("AXFullScreen") == Ok(true) {
+            WindowState::NativeFullscreen
+        } else {
+            WindowState::Normal
+        };
+        let before = self.states.get(id).copied().unwrap_or_default();
+        if state != before {
+            if state == WindowState::Normal {
+                self.states.remove(id);
+            } else {
+                self.states.insert(id.clone(), state);
+            }
+            (self.report)(Report::State {
+                window: id.clone(),
+                state,
+            });
+        }
+        state
+    }
+
+    /// Looks at every window and at the application itself for what the system did to them.
+    fn check_states(&mut self) {
+        let windows: Vec<(WindowId, Element)> = self
+            .known
+            .iter()
+            .map(|(id, window)| (id.clone(), window.clone()))
+            .collect();
+        for (id, window) in &windows {
+            self.check_state(id, window);
+        }
+        self.states
+            .retain(|id, _| windows.iter().any(|(known, _)| known == id));
+        self.check_hidden();
+    }
+
+    /// Reports when the system hid the application or shows it again.
+    fn check_hidden(&mut self) {
+        let hidden = self.element.flag("AXHidden") == Ok(true);
+        if hidden != self.app_hidden {
+            self.app_hidden = hidden;
+            (self.report)(Report::AppHidden(hidden));
         }
     }
 
@@ -499,13 +600,15 @@ impl State {
             let _ = observer.watch(window, DESTROYED);
         }
         (self.report)(Report::Appeared(WindowInfo {
-            id,
+            id: id.clone(),
             app_id: self.app.id.clone(),
             app_name: self.app.name.clone(),
             title,
             frame,
             kind,
         }));
+        // A window can be found minimized or in fullscreen already.
+        self.check_state(&id, window);
     }
 
     /// Reads what the application says about a window.
@@ -584,6 +687,11 @@ impl State {
                 if self.parked.contains_key(&id) {
                     return;
                 }
+                // Entering and leaving the fullscreen of the system resizes the window; the
+                // layout must hear about the state first and not about the size.
+                if self.check_state(&id, window) != WindowState::Normal {
+                    return;
+                }
                 let Ok(frame) = window.frame() else {
                     return;
                 };
@@ -593,6 +701,12 @@ impl State {
                     Report::Resized { window: id, frame }
                 });
             }
+            "AXWindowMiniaturized" | "AXWindowDeminiaturized" => {
+                if let Some(id) = self.known.id_of(window).cloned() {
+                    self.check_state(&id, window);
+                }
+            }
+            "AXApplicationHidden" | "AXApplicationShown" => self.check_hidden(),
             _ => {}
         }
     }

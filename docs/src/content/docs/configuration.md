@@ -54,7 +54,7 @@ A setting you leave out keeps its default.
 | `enable-normalization-flatten-containers` | boolean | Remove containers that hold a single child. |
 | `enable-normalization-opposite-orientation-for-nested-containers` | boolean | Give a nested container the opposite orientation of its parent. |
 | `persistent-workspaces` | list of names | Workspaces that exist even when they are empty. |
-| `automatically-unhide-macos-hidden-apps` | boolean | Undo the system "Hide" action (Cmd-H) straight away. |
+| `automatically-unhide-macos-hidden-apps` | boolean | Undo the system "Hide" action (Cmd-H) straight away. When `false`, the windows of a hidden application leave the layout and return to their places when it is shown again. |
 | `on-focused-monitor-changed` | list of commands | Commands to run when focus moves to another monitor. |
 | `on-mode-changed` | list of commands | Commands to run when the binding mode changes. |
 
