@@ -106,7 +106,7 @@ fn start() -> ExitCode {
         eprintln!("udspace: UDSpace is already running");
         return ExitCode::FAILURE;
     }
-    udspace_macos::app::run(load_config(), move |handle| {
+    udspace_macos::app::run(load_config(), read_config, move |handle| {
         let busy = || Answer::failed("UDSpace is starting or busy; try again".to_owned());
         let serve = move |words: Vec<String>| match query::parse(&words) {
             _ if words.first().is_some_and(|word| word == DUMP_WINDOWS) => {
@@ -133,17 +133,28 @@ fn start() -> ExitCode {
                     .ask(WAIT, move |engine| {
                         // What the window manager would tell the user goes back to the
                         // command line that sent the command.
-                        let (said, effects): (Vec<Effect>, Vec<Effect>) = engine
-                            .handle(Event::Command(command))
-                            .into_iter()
-                            .partition(|effect| matches!(effect, Effect::ShowMessage(_)));
-                        let said: Vec<String> = said
-                            .into_iter()
-                            .filter_map(|effect| match effect {
-                                Effect::ShowMessage(text) => Some(text),
-                                _ => None,
-                            })
-                            .collect();
+                        let mut said = Vec::new();
+                        let mut effects = Vec::new();
+                        let mut reload = false;
+                        for effect in engine.handle(Event::Command(command)) {
+                            match effect {
+                                Effect::ShowMessage(text) => said.push(text),
+                                Effect::ReloadConfig => reload = true,
+                                other => effects.push(other),
+                            }
+                        }
+                        // The new config comes after everything else the command did, and a
+                        // config that cannot be used is reported to the command line too.
+                        if reload {
+                            match read_config() {
+                                Ok(config) => effects
+                                    .extend(engine.handle(Event::ConfigChanged(Box::new(config)))),
+                                Err(problem) => said.push(format!(
+                                    "the config was not reloaded: {problem}; run `udspace \
+                                     --check-config` to see why"
+                                )),
+                            }
+                        }
                         (said, effects)
                     })
                     .map_or_else(busy, |said| {
@@ -168,13 +179,23 @@ fn start() -> ExitCode {
 /// or the file has problems. Problems are printed.
 #[cfg(target_os = "macos")]
 fn load_config() -> Config {
+    read_config().unwrap_or_else(|problem| {
+        eprintln!("udspace: {problem}; using the built-in config");
+        Config::built_in()
+    })
+}
+
+/// Reads the config file; the built-in config when there is no file.
+///
+/// Prints every problem of a config that cannot be used and returns a summary of them.
+fn read_config() -> Result<Config, String> {
     let Some(path) = default_config_path() else {
-        return Config::built_in();
+        return Ok(Config::built_in());
     };
     let Ok(text) = fs::read_to_string(&path) else {
-        return Config::built_in();
+        return Ok(Config::built_in());
     };
-    Config::parse(&text).unwrap_or_else(|errors| {
+    Config::parse(&text).map_err(|errors| {
         for error in &errors {
             eprintln!(
                 "{}:{}:{}: {}",
@@ -184,8 +205,7 @@ fn load_config() -> Config {
                 error.message
             );
         }
-        eprintln!("udspace: the config has problems; using the built-in config");
-        Config::built_in()
+        format!("{} has {} problem(s)", path.display(), errors.len())
     })
 }
 

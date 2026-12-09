@@ -26,6 +26,7 @@ use objc2_app_kit::{
     NSWorkspaceDidTerminateApplicationNotification, NSWorkspaceWillLaunchApplicationNotification,
 };
 use objc2_foundation::{NSNotification, NSOperationQueue};
+use udspace_core::config::Config;
 use udspace_core::engine::{Effect, Engine, Event, WindowInfo};
 use udspace_core::layout::Rect;
 use udspace_core::monitors::Monitor;
@@ -35,7 +36,7 @@ use crate::apps::{self, AppInfo};
 use crate::ax::{Notice, Route};
 use crate::focus_gate::FocusGate;
 use crate::worker::{Report, Worker};
-use crate::{hotkeys, screens};
+use crate::{hotkeys, pointer, screens};
 
 /// How often everything is compared with reality, to correct whatever an announcement missed.
 const RESCAN_EVERY: Duration = Duration::from_secs(5);
@@ -140,11 +141,16 @@ impl Drop for Running {
 
 /// Starts the manager.
 ///
-/// `engine` receives every event, in order, on the manager thread. The first event is a
+/// `engine` receives every event, in order, on the manager thread. `read_config` reads the
+/// config file when a command asks for it. The first event is a
 /// [`Event::Scan`] with the monitors and the windows that exist already. The main thread must
 /// keep running its run loop for anything to arrive.
 #[must_use]
-pub fn start(mtm: MainThreadMarker, engine: Engine) -> Option<Running> {
+pub fn start(
+    mtm: MainThreadMarker,
+    engine: Engine,
+    read_config: impl Fn() -> Result<Config, String> + Send + 'static,
+) -> Option<Running> {
     let (to_manager, inbox) = mpsc::channel();
 
     let from_main = to_manager.clone();
@@ -157,6 +163,7 @@ pub fn start(mtm: MainThreadMarker, engine: Engine) -> Option<Running> {
         inbox: to_manager.clone(),
         route,
         engine,
+        read_config: Box::new(read_config),
         keyboard_locked: false,
         focus_gate: FocusGate::default(),
         system_focus: None,
@@ -227,6 +234,8 @@ struct Manager {
     inbox: Sender<Message>,
     route: &'static Route,
     engine: Engine,
+    /// Reads the config file again, or says why it cannot be used.
+    read_config: Box<dyn Fn() -> Result<Config, String> + Send>,
     /// Whether an application had locked keyboard input at the last check.
     keyboard_locked: bool,
     /// Holds back focus reports that would undo a focus order.
@@ -391,9 +400,26 @@ impl Manager {
                     self.focus_gate.order(window, Instant::now());
                 }
             }
-            // Closing windows, the pointer and reloading the config are not connected to
-            // macOS yet.
-            Effect::Close(_) | Effect::MovePointer { .. } | Effect::ReloadConfig => {}
+            Effect::Close(window) => {
+                if let Some(worker) = worker_of(&window) {
+                    worker.close(window);
+                }
+            }
+            Effect::MovePointer {
+                x,
+                y,
+                unless_within,
+            } => pointer::move_to(x, y, unless_within),
+            Effect::ReloadConfig => match (self.read_config)() {
+                // The new config arrives as an event of its own, after the effects of the
+                // command that asked for it.
+                Ok(config) => {
+                    let _ = self
+                        .inbox
+                        .send(Message::Event(Event::ConfigChanged(Box::new(config))));
+                }
+                Err(problem) => eprintln!("udspace: the config was not reloaded: {problem}"),
+            },
         }
     }
 
