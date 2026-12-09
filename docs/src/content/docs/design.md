@@ -58,6 +58,9 @@ An application that is busy or frozen answers late or never.
   looking changes nothing.
 - **The manager is the one thread that owns the state.** It starts a worker when an application
   starts, ends it when the application quits, and turns what workers report into events.
+- **Two small threads only wait.** One waits for a signal that ends UDSpace or for a fault in
+  another thread, and then has the windows brought back. One looks at the config file once a
+  second and asks for a reload when it changed. Neither touches the state.
 - **Announcements are not trusted to be complete.** Every five seconds each worker compares what
   it knows with the windows its application lists. For five seconds after an application starts,
   its worker looks every 50 ms, because a starting application may not answer yet.

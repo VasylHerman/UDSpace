@@ -2,7 +2,8 @@
 title: "Status and roadmap"
 ---
 
-UDSpace is in early development. This page is the source of truth for what works.
+UDSpace works on macOS and has not reached version 1 yet. This page is the source of truth for
+what works.
 
 | Legend | |
 | --- | --- |
@@ -60,7 +61,7 @@ approach.
 
 | Area | State |
 | --- | --- |
-| Core test suite runs on Linux | ⬜ |
+| Core test suite runs on Linux | ✅ |
 | Proof of concept and decision on the approach | ⬜ |
 | Backend that serves the shell extension | ⬜ |
 | Shell extension: events, frames, focus | ⬜ |

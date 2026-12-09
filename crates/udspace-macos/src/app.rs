@@ -62,7 +62,7 @@ pub fn run(
         return ExitCode::FAILURE;
     };
     let app = NSApplication::sharedApplication(mtm);
-    // No Dock icon and no menu bar: UDSpace is driven from the keyboard.
+    // No Dock icon and no menus of its own: UDSpace shows only its menu-bar icon.
     app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
 
     match permission::ensure(mtm) {

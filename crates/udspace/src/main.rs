@@ -38,10 +38,9 @@ OPTIONS:
 
 `udspace <COMMAND> --help` describes one command, for example `udspace resize --help`.
 
-UDSpace is in early development: it tiles your windows and runs your key
-bindings, but dragging a tiled window with the mouse does not change the layout yet.
+UDSpace has not reached version 1 yet: settings and behaviour can still change.
 Start it with `open -a UDSpace`, so macOS asks for UDSpace and not for your
-terminal. Stop it with `pkill -x udspace`.
+terminal. Stop it from its menu-bar icon or with `pkill -x udspace`.
 Docs: https://vasylherman.github.io/UDSpace/";
 
 fn main() -> ExitCode {

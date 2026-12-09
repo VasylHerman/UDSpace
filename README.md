@@ -2,10 +2,19 @@
 
 A keyboard-driven tiling window manager written in Rust. macOS first, Linux planned.
 
-> **Status: early development.** The window manager itself is not implemented yet.
+> **Status: works on macOS, before version 1.** Tiling, workspaces, several monitors, window
+> rules, key bindings and the pointer work. Version 1.0 is not released yet, so expect changes.
 
 - **Docs:** https://vasylherman.github.io/UDSpace/
-- **Roadmap:** https://vasylherman.github.io/UDSpace/roadmap.html
+- **Getting started:** https://vasylherman.github.io/UDSpace/getting-started/
+- **Roadmap:** https://vasylherman.github.io/UDSpace/roadmap/
+
+## Install
+
+```sh
+brew install --cask vasylherman/tap/udspace
+open -a UDSpace
+```
 
 ## Build from source
 
