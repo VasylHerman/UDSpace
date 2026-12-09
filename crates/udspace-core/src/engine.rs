@@ -261,6 +261,11 @@ impl Engine {
         &self.mode
     }
 
+    /// What is known about every managed window, in the order of their identifiers.
+    pub fn windows(&self) -> impl Iterator<Item = &WindowInfo> {
+        self.windows.values()
+    }
+
     /// Whether the backend should scan from time to time, because it cannot report every change.
     #[must_use]
     pub fn wants_periodic_scans(&self) -> bool {
