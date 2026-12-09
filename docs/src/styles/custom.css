@@ -1,0 +1,11 @@
+/* UDSpace colours: a teal accent on the default Starlight theme. */
+:root {
+	--sl-color-accent-low: #06363a;
+	--sl-color-accent: #0e9aa7;
+	--sl-color-accent-high: #b4eef2;
+}
+:root[data-theme='light'] {
+	--sl-color-accent-low: #c9f1f4;
+	--sl-color-accent: #0a7882;
+	--sl-color-accent-high: #063f45;
+}

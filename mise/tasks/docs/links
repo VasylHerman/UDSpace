@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+#MISE description="Check that every link inside the built docs site leads to a page or file"
+"""Fails when a page in docs/dist links to a page, file or heading that does not exist."""
+import pathlib
+import re
+import sys
+from html.parser import HTMLParser
+from urllib.parse import unquote, urldefrag
+
+BASE = "/UDSpace/"
+dist = pathlib.Path(__file__).resolve().parents[3] / "docs" / "dist"
+
+
+class Page(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.links, self.ids = [], set()
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if attrs.get("id"):
+            self.ids.add(attrs["id"])
+        if tag == "a" and attrs.get("href"):
+            self.links.append(attrs["href"])
+
+
+def target(page_url, href):
+    """Site path a link leads to, or None when it leaves the site."""
+    if re.match(r"[a-z][a-z0-9+.-]*:|//", href):
+        return None
+    path, fragment = urldefrag(href)
+    if path.startswith("/"):
+        if not path.startswith(BASE):
+            return ("outside", fragment)
+        full = path[len(BASE):]
+    elif path == "":
+        full = page_url
+    else:
+        full = re.sub(r"[^/]*$", "", page_url) + path
+    parts = []
+    for part in full.split("/"):
+        if part == "..":
+            if not parts:
+                return ("outside", fragment)
+            parts.pop()
+        elif part != ".":
+            parts.append(part)
+    return (unquote("/".join(parts)), fragment)
+
+
+pages = {}
+for file in dist.rglob("*.html"):
+    parser = Page()
+    parser.feed(file.read_text(encoding="utf-8"))
+    pages[file.relative_to(dist).as_posix()] = parser
+
+errors = []
+for name, page in sorted(pages.items()):
+    url = re.sub(r"index\.html$", "", name)
+    for href in page.links:
+        found = target(url, href)
+        if found is None:
+            continue
+        path, fragment = found
+        file = path + "index.html" if path == "" or path.endswith("/") else path
+        if path == "outside" or not (dist / file).is_file():
+            errors.append(f"{name}: link to {href} leads nowhere")
+        elif fragment and file in pages and unquote(fragment) not in pages[file].ids:
+            errors.append(f"{name}: link to {href} has no such heading")
+
+for error in errors:
+    print(f"error: {error}", file=sys.stderr)
+if errors:
+    sys.exit(1)
+print(f"==> {len(pages)} pages, no broken links inside the site")

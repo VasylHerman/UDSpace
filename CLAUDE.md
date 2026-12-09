@@ -32,14 +32,14 @@ All tools are pinned in `mise.toml`. Run `mise install` once.
   finish the iteration.
 - The first commit subject on the branch becomes the pull-request title and a release-note line.
   There is no CHANGELOG.md: GitHub releases are the changelog.
-- Architecture and technical decisions are pages in `docs/src/decisions/`, added or edited in the
+- Architecture and technical decisions are pages in `docs/src/content/docs/decisions/`, added or edited in the
   same commit as the code that depends on them. Open questions are issues labelled `open-question`.
 
 ## Docs
 
-- `docs/` is the public site. Update the matching page and `docs/src/roadmap.md` in the same change
+- `docs/` is the public site, built with Starlight; pages are in `docs/src/content/docs/`. Update the matching page and `docs/src/content/docs/roadmap.md` in the same change
   that adds or changes a feature. `mise run cicd` republishes the site.
-- English is the default docs language. The user guide also exists in Ukrainian in `docs/uk/src/`:
+- English is the default docs language. The user guide also exists in Ukrainian in `docs/src/content/docs/uk/`:
   when you change a user-guide page, change the same page there in the same commit. Never translate
   commands, config keys or code blocks. `mise run docs:check` enforces matching structure.
 - Describe UDSpace on its own terms. Do not name or compare it with other window managers anywhere

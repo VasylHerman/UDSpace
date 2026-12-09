@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 #MISE description="Serve the documentation locally with live reload"
-set -euo pipefail
-root="$(cd "$(dirname "$0")/../../.." && pwd)"
-mdbook serve "$root/docs" --open
+. "$(dirname "$0")/../../lib/common.sh"
+
+"$ROOT/mise/tasks/docs/deps"
+cd "$ROOT/docs"
+ASTRO_TELEMETRY_DISABLED=1 npm run dev -- --open
