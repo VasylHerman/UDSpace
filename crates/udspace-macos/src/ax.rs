@@ -9,7 +9,7 @@ use std::ptr::{self, NonNull};
 
 use objc2_application_services::{AXError, AXObserver, AXUIElement, AXValue, AXValueType};
 use objc2_core_foundation::{
-    CFArray, CFRetained, CFRunLoop, CFRunLoopSource, CFString, CFType, CGPoint, CGSize,
+    CFArray, CFBoolean, CFRetained, CFRunLoop, CFRunLoopSource, CFString, CFType, CGPoint, CGSize,
     kCFRunLoopDefaultMode,
 };
 use udspace_core::layout::Rect;
@@ -156,6 +156,67 @@ impl Element {
             round(size.width),
             round(size.height),
         ))
+    }
+
+    fn set(&self, name: &str, value: &CFType) -> Result<(), Failure> {
+        let name = CFString::from_str(name);
+        // SAFETY: both objects are valid for the whole call.
+        check(unsafe { self.0.set_attribute_value(&name, value) })
+    }
+
+    fn set_value<T>(&self, name: &str, kind: AXValueType, value: &T) -> Result<(), Failure> {
+        // SAFETY: callers pair `T` with the `kind` that has exactly that layout; the function
+        // copies the value before it returns.
+        let value = unsafe { AXValue::new(kind, NonNull::from(value).cast::<c_void>()) }
+            .ok_or(Failure::NoValue)?;
+        self.set(name, &value)
+    }
+
+    /// Moves a window so that its top-left corner is at this point.
+    ///
+    /// # Errors
+    ///
+    /// When the application does not answer, the window is gone or it cannot be moved.
+    pub fn set_position(&self, x: i32, y: i32) -> Result<(), Failure> {
+        let point = CGPoint {
+            x: f64::from(x),
+            y: f64::from(y),
+        };
+        self.set_value("AXPosition", AXValueType::CGPoint, &point)
+    }
+
+    /// Gives a window this size. The application may choose another size close to it.
+    ///
+    /// # Errors
+    ///
+    /// When the application does not answer, the window is gone or it cannot be resized.
+    pub fn set_size(&self, width: i32, height: i32) -> Result<(), Failure> {
+        let size = CGSize {
+            width: f64::from(width),
+            height: f64::from(height),
+        };
+        self.set_value("AXSize", AXValueType::CGSize, &size)
+    }
+
+    /// A yes-or-no attribute such as `AXMinimized`.
+    ///
+    /// # Errors
+    ///
+    /// When the application does not answer or has no such attribute.
+    pub fn flag(&self, name: &str) -> Result<bool, Failure> {
+        self.attribute(name)?
+            .downcast::<CFBoolean>()
+            .map(|value| value.as_bool())
+            .map_err(|_| Failure::NoValue)
+    }
+
+    /// Sets a yes-or-no attribute.
+    ///
+    /// # Errors
+    ///
+    /// When the application does not answer or does not let the attribute be set.
+    pub fn set_flag(&self, name: &str, value: bool) -> Result<(), Failure> {
+        self.set(name, CFBoolean::new(value))
     }
 }
 

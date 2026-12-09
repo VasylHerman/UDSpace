@@ -1,0 +1,448 @@
+//! Knows every window on the machine, keeps knowing it, and does to the windows what the
+//! window manager decides.
+//!
+//! Three kinds of threads take part:
+//!
+//! - the main thread receives what macOS announces and only passes it on;
+//! - one worker per application asks that application about its windows and moves them
+//!   ([`crate::worker`]);
+//! - one manager thread owns the list of applications and windows. It gives every change to
+//!   the *brain* as an [`Event`], in order, and carries out the [`Effect`]s the brain answers.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::process::ExitCode;
+use std::ptr::NonNull;
+use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use block2::RcBlock;
+use objc2::MainThreadMarker;
+use objc2::rc::Retained;
+use objc2::runtime::{NSObjectProtocol, ProtocolObject};
+use objc2_app_kit::{
+    NSWorkspace, NSWorkspaceDidLaunchApplicationNotification,
+    NSWorkspaceDidTerminateApplicationNotification, NSWorkspaceWillLaunchApplicationNotification,
+};
+use objc2_core_foundation::CFRunLoop;
+use objc2_foundation::{NSNotification, NSOperationQueue};
+use udspace_core::engine::{Effect, Event, WindowInfo};
+use udspace_core::layout::Rect;
+use udspace_core::monitors::Monitor;
+use udspace_core::tree::WindowId;
+
+use crate::apps::{self, AppInfo};
+use crate::ax::{Notice, Route};
+use crate::worker::{Report, Worker};
+use crate::{permission, screens};
+
+/// How often everything is compared with reality, to correct whatever an announcement missed.
+const RESCAN_EVERY: Duration = Duration::from_secs(5);
+/// How long the first look at all applications may take before the window manager starts with
+/// what is known. An application that does not answer must not hold up the others.
+const FIRST_LOOK: Duration = Duration::from_millis(1500);
+
+enum Message {
+    /// An application started or quit.
+    AppsChanged,
+    /// An application announced something.
+    Notice(Notice),
+    /// A worker found something out.
+    Report { pid: i32, report: Report },
+    /// Something happened outside the backend, such as a command.
+    Event(Event),
+    /// Bring every parked window back, then answer.
+    BringBack(Sender<()>),
+}
+
+/// A way to reach the manager from any thread.
+#[derive(Clone)]
+pub struct Handle {
+    inbox: Sender<Message>,
+}
+
+impl Handle {
+    /// Gives the window manager an event that did not come from a window, such as a command.
+    pub fn send(&self, event: Event) {
+        let _ = self.inbox.send(Message::Event(event));
+    }
+
+    /// Brings every window that is out of sight back to where it was, and waits for that for
+    /// at most `wait`. Call it before UDSpace ends, or those windows stay out of sight.
+    pub fn bring_windows_back(&self, wait: Duration) {
+        let (done, finished) = mpsc::channel();
+        if self.inbox.send(Message::BringBack(done)).is_ok() {
+            let _ = finished.recv_timeout(wait);
+        }
+    }
+}
+
+/// The running manager. Dropping it stops listening for applications that start or quit.
+pub struct Running {
+    handle: Handle,
+    workspace_observers: Vec<Retained<ProtocolObject<dyn NSObjectProtocol>>>,
+}
+
+impl Running {
+    /// A way to reach the manager from any thread.
+    #[must_use]
+    pub fn handle(&self) -> Handle {
+        self.handle.clone()
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let center = NSWorkspace::sharedWorkspace().notificationCenter();
+        for observer in &self.workspace_observers {
+            // SAFETY: each observer is the token the same notification centre returned.
+            unsafe { center.removeObserver(ProtocolObject::as_ref(observer)) };
+        }
+    }
+}
+
+/// Starts the manager.
+///
+/// `brain` receives every event, in order, on the manager thread, and answers with what to do.
+/// The first event is a [`Event::Scan`] with the monitors and the windows that exist already.
+/// The main thread must keep running its run loop for anything to arrive.
+#[must_use]
+pub fn start(
+    mtm: MainThreadMarker,
+    brain: impl FnMut(Event) -> Vec<Effect> + Send + 'static,
+) -> Option<Running> {
+    let (to_manager, inbox) = mpsc::channel();
+
+    let from_main = to_manager.clone();
+    let route = Route::leak(move |notice| {
+        let _ = from_main.send(Message::Notice(notice));
+    });
+
+    let monitors = screens::monitors(mtm);
+    let manager = Manager {
+        inbox: to_manager.clone(),
+        route,
+        brain: Box::new(brain),
+        monitor_frames: monitors.iter().map(|monitor| monitor.frame).collect(),
+        apps: BTreeMap::new(),
+        workers: BTreeMap::new(),
+        windows: BTreeMap::new(),
+        first_look: Some(FirstLook {
+            until: Instant::now() + FIRST_LOOK,
+            monitors,
+            waiting_for: None,
+            windows: Vec::new(),
+        }),
+    };
+    thread::Builder::new()
+        .name("manager".to_owned())
+        .spawn(move || manager.run(&inbox))
+        .ok()?;
+
+    let center = NSWorkspace::sharedWorkspace().notificationCenter();
+    let queue = NSOperationQueue::mainQueue();
+    // SAFETY: the names are valid statics provided by AppKit.
+    let names = unsafe {
+        [
+            NSWorkspaceWillLaunchApplicationNotification,
+            NSWorkspaceDidLaunchApplicationNotification,
+            NSWorkspaceDidTerminateApplicationNotification,
+        ]
+    };
+    let workspace_observers = names
+        .into_iter()
+        .map(|name| {
+            let to_manager = to_manager.clone();
+            let block = RcBlock::new(move |_: NonNull<NSNotification>| {
+                let _ = to_manager.send(Message::AppsChanged);
+            });
+            // SAFETY: no object filter is given; the block runs on the main queue and only
+            // sends on a channel, which is safe from any thread.
+            unsafe {
+                center.addObserverForName_object_queue_usingBlock(
+                    Some(name),
+                    None,
+                    Some(&queue),
+                    &block,
+                )
+            }
+        })
+        .collect();
+
+    let _ = to_manager.send(Message::AppsChanged);
+    Some(Running {
+        handle: Handle { inbox: to_manager },
+        workspace_observers,
+    })
+}
+
+/// Only watches: gives every event to `sink` and moves nothing, until the process is ended.
+///
+/// Must be called on the main thread.
+pub fn watch(mut sink: impl FnMut(Event) + Send + 'static) -> ExitCode {
+    let Some(mtm) = MainThreadMarker::new() else {
+        eprintln!("udspace: must be started on the main thread");
+        return ExitCode::FAILURE;
+    };
+    if !permission::is_granted() {
+        eprintln!(
+            "udspace: the Accessibility permission is missing for the application this was \
+             started from"
+        );
+        return ExitCode::FAILURE;
+    }
+    let brain = move |event| {
+        sink(event);
+        Vec::new()
+    };
+    let Some(_running) = start(mtm, brain) else {
+        eprintln!("udspace: cannot start a thread");
+        return ExitCode::FAILURE;
+    };
+    CFRunLoop::run();
+    ExitCode::SUCCESS
+}
+
+/// The time before the window manager starts, while the windows that exist are collected.
+struct FirstLook {
+    until: Instant,
+    monitors: Vec<Monitor>,
+    /// The applications that have not looked yet; `None` until the applications are known.
+    waiting_for: Option<BTreeSet<i32>>,
+    windows: Vec<WindowInfo>,
+}
+
+struct Manager {
+    /// Where workers send what they find.
+    inbox: Sender<Message>,
+    route: &'static Route,
+    brain: Box<dyn FnMut(Event) -> Vec<Effect> + Send>,
+    /// The frames of all monitors, for choosing where to park a window.
+    monitor_frames: Arc<[Rect]>,
+    apps: BTreeMap<i32, AppInfo>,
+    workers: BTreeMap<i32, Worker>,
+    /// Every known window and the application it belongs to.
+    windows: BTreeMap<WindowId, i32>,
+    /// Present until the window manager has started.
+    first_look: Option<FirstLook>,
+}
+
+impl Manager {
+    fn run(mut self, inbox: &Receiver<Message>) {
+        let mut next_rescan = Instant::now() + RESCAN_EVERY;
+        loop {
+            let next = self
+                .first_look
+                .as_ref()
+                .map_or(next_rescan, |look| look.until.min(next_rescan));
+            match inbox.recv_timeout(next.saturating_duration_since(Instant::now())) {
+                Ok(Message::AppsChanged) => self.sync_apps(),
+                Ok(Message::Notice(notice)) => {
+                    if let Some(worker) = self.workers.get(&notice.pid) {
+                        worker.notice(notice);
+                    }
+                }
+                Ok(Message::Report { pid, report }) => self.apply(pid, report),
+                Ok(Message::Event(event)) => self.tell(event),
+                Ok(Message::BringBack(done)) => self.bring_windows_back(&done),
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => return,
+            }
+            self.start_when_ready();
+            if Instant::now() >= next_rescan {
+                self.sync_apps();
+                for worker in self.workers.values() {
+                    worker.scan();
+                }
+                next_rescan = Instant::now() + RESCAN_EVERY;
+            }
+        }
+    }
+
+    /// Starts the window manager once every application looked for its windows, or the time
+    /// for that is over.
+    fn start_when_ready(&mut self) {
+        let ready = self.first_look.as_ref().is_some_and(|look| {
+            Instant::now() >= look.until
+                || look.waiting_for.as_ref().is_some_and(BTreeSet::is_empty)
+        });
+        if ready && let Some(look) = self.first_look.take() {
+            self.tell(Event::Scan {
+                monitors: look.monitors,
+                windows: look.windows,
+                focused: None,
+            });
+        }
+    }
+
+    /// Gives an event to the brain and carries out what it answers. Before the window manager
+    /// has started, events about single windows are kept for its first scan.
+    fn tell(&mut self, event: Event) {
+        if let Some(look) = &mut self.first_look {
+            match event {
+                Event::WindowAppeared(info) => look.windows.push(info),
+                Event::WindowGone(id) => look.windows.retain(|info| info.id != id),
+                Event::WindowMoved { window, frame } | Event::WindowResized { window, frame } => {
+                    if let Some(info) = look.windows.iter_mut().find(|info| info.id == window) {
+                        info.frame = frame;
+                    }
+                }
+                _ => {}
+            }
+            return;
+        }
+        for effect in (self.brain)(event) {
+            self.carry_out(effect);
+        }
+    }
+
+    fn carry_out(&self, effect: Effect) {
+        let worker_of = |window: &WindowId| {
+            self.windows
+                .get(window)
+                .and_then(|pid| self.workers.get(pid))
+        };
+        match effect {
+            Effect::SetFrame { window, frame } => {
+                if let Some(worker) = worker_of(&window) {
+                    worker.set_frame(window, frame);
+                }
+            }
+            Effect::Hide(window) => {
+                if let Some(worker) = worker_of(&window) {
+                    worker.park(window, Arc::clone(&self.monitor_frames));
+                }
+            }
+            Effect::Show(window) => {
+                if let Some(worker) = worker_of(&window) {
+                    worker.bring_back(window);
+                }
+            }
+            Effect::ShowMessage(text) => eprintln!("udspace: {text}"),
+            // Focus, closing windows, the pointer, hotkeys and reloading the config are not
+            // connected to macOS yet.
+            Effect::Focus(_)
+            | Effect::Close(_)
+            | Effect::MovePointer { .. }
+            | Effect::RegisterHotkeys(_)
+            | Effect::ReloadConfig => {}
+        }
+    }
+
+    /// Asks every worker to bring its parked windows back and answers when all have, or when
+    /// the caller stops waiting.
+    fn bring_windows_back(&self, done: &Sender<()>) {
+        let (finished, all) = mpsc::channel();
+        for worker in self.workers.values() {
+            worker.bring_all_back(finished.clone());
+        }
+        drop(finished);
+        let done = done.clone();
+        let count = self.workers.len();
+        // Waiting happens on its own thread: a frozen application must not stop the manager.
+        let _ = thread::Builder::new()
+            .name("bring-back".to_owned())
+            .spawn(move || {
+                for _ in 0..count {
+                    if all.recv().is_err() {
+                        break;
+                    }
+                }
+                let _ = done.send(());
+            });
+    }
+
+    /// Starts a worker for every application that started and forgets the ones that quit.
+    fn sync_apps(&mut self) {
+        let changes = apps::changes(&self.apps, &apps::running());
+        for app in changes.quit {
+            self.apps.remove(&app.pid);
+            if let Some(worker) = self.workers.remove(&app.pid) {
+                worker.stop();
+            }
+            if let Some(waiting) = self
+                .first_look
+                .as_mut()
+                .and_then(|look| look.waiting_for.as_mut())
+            {
+                waiting.remove(&app.pid);
+            }
+            let closed: Vec<WindowId> = self
+                .windows
+                .iter()
+                .filter(|(_, pid)| **pid == app.pid)
+                .map(|(id, _)| id.clone())
+                .collect();
+            for id in closed {
+                self.windows.remove(&id);
+                self.tell(Event::WindowGone(id));
+            }
+            if !self.is_running(&app.id) {
+                self.tell(Event::AppQuit { app_id: app.id });
+            }
+        }
+        let mut started = BTreeSet::new();
+        for app in changes.launched {
+            if !self.is_running(&app.id) {
+                self.tell(Event::AppLaunched {
+                    app_id: app.id.clone(),
+                });
+            }
+            let pid = app.pid;
+            let inbox = self.inbox.clone();
+            let worker = Worker::spawn(app.clone(), self.route, move |report| {
+                let _ = inbox.send(Message::Report { pid, report });
+            });
+            // Without a worker the application is tried again at the next rescan.
+            if let Some(worker) = worker {
+                self.apps.insert(pid, app);
+                self.workers.insert(pid, worker);
+                started.insert(pid);
+            }
+        }
+        // The applications running at the first look are the ones to wait for.
+        if let Some(look) = &mut self.first_look
+            && look.waiting_for.is_none()
+        {
+            look.waiting_for = Some(started);
+        }
+    }
+
+    /// Whether any running copy of an application is known.
+    fn is_running(&self, app_id: &str) -> bool {
+        self.apps.values().any(|app| app.id == app_id)
+    }
+
+    fn apply(&mut self, pid: i32, report: Report) {
+        // A report can arrive after its application quit; its windows are gone already.
+        if !self.workers.contains_key(&pid) {
+            return;
+        }
+        let event = match report {
+            Report::Appeared(info) => {
+                self.windows.insert(info.id.clone(), pid);
+                Event::WindowAppeared(info)
+            }
+            Report::Gone(id) => {
+                if self.windows.remove(&id).is_none() {
+                    return;
+                }
+                Event::WindowGone(id)
+            }
+            Report::Moved { window, frame } => Event::WindowMoved { window, frame },
+            Report::Resized { window, frame } => Event::WindowResized { window, frame },
+            Report::Looked => {
+                if let Some(waiting) = self
+                    .first_look
+                    .as_mut()
+                    .and_then(|look| look.waiting_for.as_mut())
+                {
+                    waiting.remove(&pid);
+                }
+                return;
+            }
+        };
+        self.tell(event);
+    }
+}

@@ -48,6 +48,15 @@ impl<H: PartialEq> Known<H> {
             .map(|entry| &entry.id)
     }
 
+    /// The handle of a window that is shown.
+    #[must_use]
+    pub fn handle_of(&self, id: &WindowId) -> Option<&H> {
+        self.windows
+            .iter()
+            .find(|entry| entry.shown_since.is_some() && entry.id == *id)
+            .map(|entry| &entry.handle)
+    }
+
     /// Records that a window is shown and returns its identifier: the one it had when it was
     /// put away, or a new one. Returns `None` when it was shown already.
     pub fn show(&mut self, handle: H, now: Instant) -> Option<WindowId> {

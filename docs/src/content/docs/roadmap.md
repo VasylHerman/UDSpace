@@ -31,7 +31,8 @@ UDSpace is in early development. This page is the source of truth for what works
 | The core is linted and tested on Linux in every `ci` run | ✅ |
 | Commands (see [Commands](../commands/)) | ⬜ |
 | macOS backend: knows every application and window, and each change | ✅ |
-| macOS backend: move, resize, focus | ⬜ |
+| macOS backend: tiles windows, parks the ones of workspaces not shown | ✅ |
+| macOS backend: focus | ⬜ |
 | Workspaces: hide and show windows | ⬜ |
 | Multiple monitors, pinning, per-monitor gaps | ⬜ |
 | Hotkeys and binding modes | ⬜ |
