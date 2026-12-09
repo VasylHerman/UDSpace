@@ -5,7 +5,7 @@ follows from it. A decision is added or edited in the same commit as the code th
 so the history of this folder is the history of the design.
 
 Questions that are still open are discussed in
-[issues labelled `open-question`](https://github.com/vasylherman/udspace/issues?q=is%3Aissue+label%3Aopen-question).
+[issues labelled `open-question`](https://github.com/VasylHerman/UDSpace/issues?q=is%3Aissue+label%3Aopen-question).
 When one is settled it becomes a page here and the issue is closed with a link to it.
 
 | # | Decision | Status |

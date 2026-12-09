@@ -4,8 +4,8 @@ A keyboard-driven tiling window manager written in Rust. macOS first, Linux plan
 
 > **Status: early development.** The window manager itself is not implemented yet.
 
-- **Docs:** https://vasylherman.github.io/udspace/
-- **Roadmap:** https://vasylherman.github.io/udspace/roadmap.html
+- **Docs:** https://vasylherman.github.io/UDSpace/
+- **Roadmap:** https://vasylherman.github.io/UDSpace/roadmap.html
 
 ## Build from source
 

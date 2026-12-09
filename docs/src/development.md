@@ -72,7 +72,7 @@ scripts), and asks before running anything. Read the diff before you answer yes.
 - Versions follow `MAJOR.MINOR.PATCH`. Before 1.0, an iteration is a patch release, and a minor
   release marks a finished milestone.
 - There is no hand-written changelog file. The
-  [GitHub releases](https://github.com/vasylherman/udspace/releases) are the changelog: each
+  [GitHub releases](https://github.com/VasylHerman/UDSpace/releases) are the changelog: each
   release lists the pull requests merged since the previous one, grouped by label
   (`.github/release.yml`). A pull request takes its title from the commit and its labels from the
   issue, so a good issue and a good commit subject make a good changelog entry.
@@ -98,7 +98,7 @@ sign with it instead.
 - **An iteration starts from an issue and ends with a release.** See
   [An iteration, start to finish](#an-iteration-start-to-finish).
 - **Work is planned in issues.** Every change belongs to an
-  [issue](https://github.com/vasylherman/udspace/issues), grouped into milestones. An issue is
+  [issue](https://github.com/VasylHerman/UDSpace/issues), grouped into milestones. An issue is
   closed by the change that meets its "Done when" list. The pinned **v1 plan** issue is the index.
 - **Decisions are recorded in these docs.** See [Decisions](decisions.md). An open question is an
   issue labelled `open-question` until it is settled.

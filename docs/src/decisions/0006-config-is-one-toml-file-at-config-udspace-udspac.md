@@ -14,4 +14,4 @@ UDSpace reads `$XDG_CONFIG_HOME/udspace/udspace.toml`, falling back to `~/.confi
 
 - The file may be a symlink; the watcher follows it.
 - A broken edit never leaves the user without key bindings.
-- The format is documented key by key in the [configuration page](https://vasylherman.github.io/udspace/configuration.html).
+- The format is documented key by key in the [configuration page](https://vasylherman.github.io/UDSpace/configuration.html).

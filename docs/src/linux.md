@@ -2,7 +2,7 @@
 
 > Linux support is planned, not implemented. This page describes the approach and what will differ
 > from macOS. It is tracked in
-> [milestone M5](https://github.com/vasylherman/udspace/milestones).
+> [milestone M5](https://github.com/VasylHerman/UDSpace/milestones).
 
 ## Target
 

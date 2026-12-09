@@ -6,8 +6,8 @@ members = ["crates/udspace-core", "crates/udspace"]
 version = "0.0.2"
 edition = "2024"
 license = "MIT"
-repository = "https://github.com/vasylherman/udspace"
-homepage = "https://vasylherman.github.io/udspace/"
+repository = "https://github.com/VasylHerman/UDSpace"
+homepage = "https://vasylherman.github.io/UDSpace/"
 authors = ["Vasyl Herman"]
 # Distributed through Homebrew, not crates.io.
 publish = false
