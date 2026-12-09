@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
 #MISE description="Serve the documentation locally with live reload"
 set -euo pipefail
-root="$(cd "$(dirname "$0")/../.." && pwd)"
+root="$(cd "$(dirname "$0")/../../.." && pwd)"
 mdbook serve "$root/docs" --open

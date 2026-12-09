@@ -33,8 +33,26 @@ UDSpace is in early development. This page is the source of truth for what works
 | Command-line client | ⬜ |
 | Homebrew tap | ⬜ |
 
+## Linux (Ubuntu Desktop)
+
+Planned as milestone M5. It starts once the macOS backend is usable. See [Linux](linux.md) for the
+approach.
+
+| Area | State |
+| --- | --- |
+| Core test suite runs on Linux | ⬜ |
+| Proof of concept and decision on the approach | ⬜ |
+| Backend that serves the shell extension | ⬜ |
+| Shell extension: events, frames, focus | ⬜ |
+| Workspaces per monitor on GNOME | ⬜ |
+| Key bindings and conflicts with GNOME shortcuts | ⬜ |
+| Pointer drag, resize, focus follows mouse | ⬜ |
+| Top-bar indicator | ⬜ |
+| Service, login, lock and recovery | ⬜ |
+| Per-platform config sections | ⬜ |
+| `.deb` package | ⬜ |
+
 ## After v1
 
-- Linux (Ubuntu Desktop).
 - Event stream for status bars.
 - Signed and notarized macOS builds.

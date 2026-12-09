@@ -1,0 +1,7 @@
+# Tool versions and task runner for UDSpace. Install mise (https://mise.jdx.dev), then run `mise install`.
+# Tasks live in ./mise/tasks as plain scripts so any CI system can call them directly.
+[tools]
+rust = { version = "1.100.1", components = "clippy,rustfmt,rust-analyzer,rust-src" }
+mdbook = "0.5.4"
+cargo-nextest = "0.9.152"
+cargo-deny = "0.22.3"

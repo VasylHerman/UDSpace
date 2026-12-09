@@ -19,7 +19,7 @@ mise tasks          # list every task
 | `mise run docs:serve` | Serve this site locally with live reload. |
 | `mise run docs:deploy` | Build this site and publish it to the `gh-pages` branch. |
 
-Tasks are plain scripts in `mise-tasks/`, so any CI system can call them directly.
+Tasks are plain scripts in `mise/tasks/`, so any CI system can call them directly.
 
 ## Layout of the repository
 
@@ -28,7 +28,7 @@ Tasks are plain scripts in `mise-tasks/`, so any CI system can call them directl
 | `crates/udspace-core` | Platform-neutral core: config, window tree, layout, commands. |
 | `crates/udspace` | The `udspace` binary. |
 | `docs` | This site (mdBook). |
-| `mise-tasks` | Build, test and release scripts. |
+| `mise/tasks` | Build, test and release scripts. |
 
 ## How we work
 

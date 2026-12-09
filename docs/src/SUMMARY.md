@@ -9,6 +9,7 @@
 - [Commands](commands.md)
 - [Window rules](window-rules.md)
 - [Multiple monitors](monitors.md)
+- [Linux](linux.md)
 
 # Project
 

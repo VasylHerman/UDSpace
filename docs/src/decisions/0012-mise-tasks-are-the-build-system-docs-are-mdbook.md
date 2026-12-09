@@ -8,7 +8,7 @@ The project needs reproducible builds and a docs site from the first commit, wit
 
 ## Decision
 
-Tool versions are pinned in `mise.toml`. Every build, test, lint, audit, docs and release step is a plain script in `mise-tasks/`. `mise run ci` is the definition of a passing change. Docs are an mdBook in `docs/`, published to the `gh-pages` branch by `mise run docs:deploy`.
+Tool versions are pinned in `mise.toml`. Every build, test, lint, audit, docs and release step is a plain script in `mise/tasks/`. `mise run ci` is the definition of a passing change. Docs are an mdBook in `docs/`, published to the `gh-pages` branch by `mise run docs:deploy`.
 
 ## Consequences
 

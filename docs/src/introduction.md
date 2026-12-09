@@ -26,7 +26,7 @@ instantly, and is controlled from the keyboard through one plain text config fil
 | Platform | State |
 | --- | --- |
 | macOS (Apple silicon and Intel) | v1 target |
-| Linux (Ubuntu Desktop) | planned after v1 |
+| Linux (Ubuntu Desktop, GNOME on Wayland) | planned, see [Linux](linux.md) |
 
 On macOS, UDSpace needs the **Accessibility** permission to move and resize windows. It does not
 require disabling System Integrity Protection.

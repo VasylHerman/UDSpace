@@ -21,6 +21,16 @@ platform.
 └────────────────────────────────────────────────────┘
 ```
 
+## Backends
+
+- **macOS** runs inside the UDSpace process and drives windows through the Accessibility API.
+- **Linux** is split: a GNOME Shell extension reports events and applies effects, and talks to the
+  UDSpace process over a local connection. See [Linux](linux.md).
+
+Because one backend lives in another process, events and effects are plain serializable data, and
+effects say what should happen (hide this window), never how. Each backend also declares what it
+can do, such as classifying windows itself, and the core adapts.
+
 ## Rules the code follows
 
 1. **The core is pure.** It takes an event and the current state and returns the new state plus a
