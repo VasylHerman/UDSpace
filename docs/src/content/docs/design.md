@@ -83,6 +83,14 @@ The same threads carry out what the core decides:
 - **Focus goes both ways.** The worker of the application in front reports its focused window
   whenever the application announces a change. To focus a window, its worker brings the
   application to the front, makes the window the main one and raises it.
+- **A window the system set aside leaves the layout and returns to its place.** A minimized
+  window, a window in the fullscreen of macOS and the windows of a hidden application are not
+  tiled. The core remembers the container, position and share of space each had and puts it
+  back there; when that container is gone, the window goes to the end of its workspace.
+- **A window on another desktop is not closed.** An application lists only the windows of the
+  desktop that is shown. A window that drops off the list is closed only when it stays missing
+  for 0.7 seconds and no other desktop came into view since it was last listed. See
+  [decision 28](../decisions/0028-a-window-missing-from-the-list-is-not-always-closed/).
 - **A focus order is not undone by a late report.** macOS may still report the window that had
   focus before. After an order, reports about other windows are held back until macOS reports
   the ordered window, or for half a second. If the ordered window never gets focus, the last

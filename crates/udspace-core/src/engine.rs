@@ -20,7 +20,7 @@ use crate::layout::{LayoutInput, Rect, layout};
 use crate::monitors::{Monitor, MonitorId, Monitors};
 use crate::rules::{Rules, WindowFacts};
 use crate::tree::{
-    Location, Normalization, Orientation, Slot, Target, Tree, WindowId, WorkspaceId,
+    Location, NodeId, Normalization, Orientation, Slot, Target, Tree, WindowId, WorkspaceId,
 };
 use crate::workspaces::{Refusal, Workspaces};
 
@@ -38,6 +38,31 @@ pub enum WindowKind {
     Normal,
     /// A dialog, panel or other window that should not be tiled: it floats.
     Dialog,
+}
+
+/// What the system did to a window that takes it out of the layout.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum WindowState {
+    /// Nothing: the window is where the layout puts it.
+    #[default]
+    Normal,
+    /// The window is minimized.
+    Minimized,
+    /// The window is in the fullscreen of the operating system.
+    NativeFullscreen,
+}
+
+/// Where a window was before the system took it out of the layout.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Home {
+    /// Among the floating windows.
+    Floating,
+    /// In a container, at this position and with this share of the space.
+    Tiled {
+        parent: NodeId,
+        index: usize,
+        weight: Option<f64>,
+    },
 }
 
 /// What a backend knows about a window.
@@ -102,6 +127,13 @@ pub enum Event {
         window: WindowId,
         /// Its new frame.
         frame: Rect,
+    },
+    /// The system minimized a window, put it in its own fullscreen, or undid that.
+    WindowState {
+        /// The window.
+        window: WindowId,
+        /// What is true about it now.
+        state: WindowState,
     },
     /// A window got keyboard focus.
     WindowFocused(WindowId),
@@ -186,6 +218,12 @@ pub struct Engine {
     /// Frames of floating windows from before they went fullscreen.
     restore: BTreeMap<WindowId, Rect>,
     hidden: BTreeSet<WindowId>,
+    /// Windows the system minimized or put in its own fullscreen.
+    states: BTreeMap<WindowId, WindowState>,
+    /// Applications the system has hidden.
+    hidden_apps: BTreeSet<String>,
+    /// Where each window was before the system took it out of the layout.
+    homes: BTreeMap<WindowId, Home>,
     /// The window the backend has focused, as far as the engine knows.
     backend_focus: Option<WindowId>,
     started: bool,
@@ -223,6 +261,9 @@ impl Engine {
             requested: BTreeMap::new(),
             restore: BTreeMap::new(),
             hidden: BTreeSet::new(),
+            states: BTreeMap::new(),
+            hidden_apps: BTreeSet::new(),
+            homes: BTreeMap::new(),
             backend_focus: None,
             started: false,
             focused_monitor: None,
@@ -287,9 +328,20 @@ impl Engine {
                     info.frame = frame;
                 }
             }
+            Event::WindowState { window, state } => {
+                if state == WindowState::Normal {
+                    self.states.remove(&window);
+                } else {
+                    self.states.insert(window.clone(), state);
+                }
+                self.place_by_state(&window);
+                self.normalize();
+                self.fullscreen.forget_stale(&self.tree);
+            }
             Event::WindowFocused(window) => self.backend_focused(&window),
             Event::AppLaunched { .. } => {}
             Event::AppQuit { app_id } => {
+                self.hidden_apps.remove(&app_id);
                 for window in self.windows_of(&app_id) {
                     self.gone(&window);
                 }
@@ -541,6 +593,8 @@ impl Engine {
         self.requested.remove(window);
         self.restore.remove(window);
         self.hidden.remove(window);
+        self.states.remove(window);
+        self.homes.remove(window);
         if self.backend_focus.as_ref() == Some(window) {
             self.backend_focus = None;
         }
@@ -562,32 +616,102 @@ impl Engine {
     }
 
     fn app_hidden(&mut self, app_id: &str, hidden: bool) {
+        if hidden {
+            self.hidden_apps.insert(app_id.to_owned());
+        } else {
+            self.hidden_apps.remove(app_id);
+        }
         for window in self.windows_of(app_id) {
-            let Some(node) = self.tree.node_of(&window) else {
-                continue;
-            };
-            let Some(workspace) = self.tree.workspace_of(node) else {
-                continue;
-            };
-            let is_hidden = matches!(
-                self.tree.location(node),
-                Some(Location::Slot(_, Slot::HiddenApp))
-            );
-            let target = match (hidden, is_hidden) {
-                (true, false) => Target::Slot(workspace, Slot::HiddenApp),
-                (false, true) => match self.windows.get(&window).map(|info| info.kind) {
-                    Some(WindowKind::Dialog) => Target::Slot(workspace, Slot::Floating),
-                    _ => self
-                        .tree
-                        .root(workspace)
-                        .map_or(Target::Slot(workspace, Slot::Floating), Target::end_of),
-                },
-                _ => continue,
-            };
-            let _ = self.tree.move_node(node, target);
+            self.place_by_state(&window);
         }
         self.normalize();
         self.fullscreen.forget_stale(&self.tree);
+    }
+
+    /// Takes a window out of the layout when the system minimized it, put it in its own
+    /// fullscreen or hid its application, and returns it to where it was when that is over.
+    fn place_by_state(&mut self, window: &WindowId) {
+        let Some(node) = self.tree.node_of(window) else {
+            return;
+        };
+        let Some(workspace) = self.tree.workspace_of(node) else {
+            return;
+        };
+        let info = self.windows.get(window);
+        let app_is_hidden = info.is_some_and(|info| self.hidden_apps.contains(&info.app_id));
+        let wanted = match self.states.get(window) {
+            Some(WindowState::Minimized) => Some(Slot::Minimized),
+            Some(WindowState::NativeFullscreen) => Some(Slot::NativeFullscreen),
+            _ if app_is_hidden => Some(Slot::HiddenApp),
+            _ => None,
+        };
+        let location = self.tree.location(node);
+        let aside = match location {
+            Some(Location::Slot(
+                _,
+                slot @ (Slot::Minimized | Slot::NativeFullscreen | Slot::HiddenApp),
+            )) => Some(slot),
+            _ => None,
+        };
+        if wanted == aside {
+            return;
+        }
+        let Some(slot) = wanted else {
+            self.return_home(window, node, workspace);
+            return;
+        };
+        // Only the place in the layout is remembered, not a place in another of these sets.
+        if aside.is_none() {
+            let home = match location {
+                Some(Location::Container(parent)) => Home::Tiled {
+                    parent,
+                    index: self
+                        .tree
+                        .children(parent)
+                        .iter()
+                        .position(|child| *child == node)
+                        .unwrap_or(usize::MAX),
+                    weight: self.tree.weight(node),
+                },
+                _ => Home::Floating,
+            };
+            self.homes.insert(window.clone(), home);
+        }
+        let _ = self.tree.move_node(node, Target::Slot(workspace, slot));
+    }
+
+    /// Puts a window back where it was before the system took it out of the layout. When that
+    /// place is gone, a tiled window goes to the end of its workspace.
+    fn return_home(&mut self, window: &WindowId, node: NodeId, workspace: WorkspaceId) {
+        let floating = Target::Slot(workspace, Slot::Floating);
+        let end_of_workspace = self.tree.root(workspace).map_or(floating, Target::end_of);
+        let home = self.homes.remove(window);
+        let target = match home {
+            Some(Home::Tiled { parent, index, .. })
+                if self.tree.is_container(parent)
+                    && self.tree.workspace_of(parent) == Some(workspace) =>
+            {
+                Target::Container { parent, index }
+            }
+            Some(Home::Floating) => floating,
+            Some(Home::Tiled { .. }) => end_of_workspace,
+            None => match self.windows.get(window).map(|info| info.kind) {
+                Some(WindowKind::Dialog) => floating,
+                _ => end_of_workspace,
+            },
+        };
+        if self.tree.move_node(node, target).is_ok()
+            && let (
+                Some(Home::Tiled {
+                    weight: Some(weight),
+                    ..
+                }),
+                Target::Container { index, .. },
+            ) = (home, target)
+            && index != usize::MAX
+        {
+            let _ = self.tree.set_weight(node, weight);
+        }
     }
 
     // Commands.
