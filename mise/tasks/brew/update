@@ -1,42 +1,26 @@
 #!/usr/bin/env bash
-#MISE description="Point the Homebrew formula at the release of the current version"
+#MISE description="Point the Homebrew cask at the release of the current version"
 . "$(dirname "$0")/../../lib/common.sh"
 
 version="$(workspace_version)"
 asset="udspace-$version-macos-universal.tar.gz"
-url="https://github.com/$REPO_SLUG/releases/download/v$version/$asset"
 sha="$(gh release download "v$version" -R "$REPO_SLUG" --pattern "$asset.sha256" --output - | cut -d' ' -f1)"
 [[ "$sha" =~ ^[0-9a-f]{64}$ ]] || die "cannot read the checksum of $asset from release v$version"
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 gh repo clone "$TAP_SLUG" "$work" -- --quiet --depth 1
-mkdir -p "$work/Formula"
-cat > "$work/Formula/udspace.rb" <<RUBY
-class Udspace < Formula
-  desc "Keyboard-driven tiling window manager"
-  homepage "https://vasylherman.github.io/udspace/"
-  url "$url"
-  sha256 "$sha"
-  license "MIT"
+mkdir -p "$work/Casks"
+"$ROOT/mise/tasks/brew/cask" "$version" "$sha" > "$work/Casks/udspace.rb"
+# UDSpace was first published as a formula; a cask of the same name replaces it.
+git -C "$work" rm --quiet --ignore-unmatch Formula/udspace.rb
 
-  depends_on :macos
-
-  def install
-    bin.install "udspace"
-  end
-
-  test do
-    assert_match version.to_s, shell_output("#{bin}/udspace --version")
-  end
-end
-RUBY
+git -C "$work" add Casks/udspace.rb
 if [[ -z "$(git -C "$work" status --porcelain)" ]]; then
-  say "formula already at $version"
+  say "cask already at $version"
   exit 0
 fi
-git -C "$work" add Formula/udspace.rb
 git -C "$work" -c user.name="$(git -C "$ROOT" config user.name)" -c user.email="$(git -C "$ROOT" config user.email)" \
-  commit --quiet --message "fix(formula): update udspace to $version"
+  commit --quiet --message "fix(cask): update udspace to $version"
 git -C "$work" push --quiet
-say "formula updated to $version in $TAP_SLUG"
+say "cask updated to $version in $TAP_SLUG"

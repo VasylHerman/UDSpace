@@ -12,7 +12,7 @@ it.
 
 Every iteration starts from an issue and ends with `mise run cicd`: run all checks, squash-merge
 the pull request that closes the issue, bump the version, tag, publish a GitHub release with the
-built binary, republish the docs, and update the Homebrew formula. Tags and releases exist from
+built binary, republish the docs, and update the Homebrew cask. Tags and releases exist from
 the first version.
 
 There is no hand-written `CHANGELOG.md`. Release notes are generated from the pull requests merged
@@ -25,5 +25,7 @@ since the previous release and grouped by label.
   release notes.
 - Before 1.0 an iteration is a patch release; a minor release marks a finished milestone.
 - Until an Apple Developer ID exists, released binaries carry an ad-hoc signature.
+- UDSpace is published as a cask, not a formula. A formula without prebuilt bottles counts as a
+  source build, and Homebrew refuses it on a Mac whose developer tools are outdated.
 - The steps are plain scripts, so moving them into a CI service later changes where they run, not
   what they do.

@@ -32,7 +32,7 @@ UDSpace is in early development. This page is the source of truth for what works
 | Reload config on file change | ⬜ |
 | Start at login | ⬜ |
 | Command-line client | ⬜ |
-| Homebrew formula for the command-line binary | ✅ |
+| Homebrew cask for the command-line binary | ✅ |
 | Homebrew install of the full app | ⬜ |
 
 ## Linux (Ubuntu Desktop)

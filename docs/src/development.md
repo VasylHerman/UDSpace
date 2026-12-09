@@ -22,7 +22,8 @@ mise tasks          # list every task
 | `mise run ship` | Run `ci`, open a pull request that closes the issue, squash-merge it. |
 | `mise run dist` | Build the macOS universal binary and package it into `target/dist`. |
 | `mise run release [patch\|minor\|major]` | Bump the version, tag, publish a GitHub release. |
-| `mise run brew:update` | Point the Homebrew formula at the release of the current version. |
+| `mise run brew:update` | Point the Homebrew cask at the release of the current version. |
+| `mise run brew:cask <version> <sha256>` | Print the cask for a version, for testing it before a release. |
 | `mise run pr:check <number>` | Check someone else's pull request locally in a separate checkout. |
 | `mise run cicd [patch\|minor\|major]` | Finish an iteration: `ship`, `release`, `docs:deploy`, `brew:update`. |
 
@@ -45,7 +46,7 @@ mise run cicd            # or: mise run cicd minor
 2. **release**: bumps the version (patch by default), runs `ci` again on `main`, tags `vX.Y.Z`,
    builds the macOS universal binary and publishes a GitHub release with it.
 3. **docs:deploy**: republishes this site.
-4. **brew:update**: points the Homebrew formula at the new release.
+4. **brew:update**: points the Homebrew cask at the new release.
 
 Each step is also a task of its own, and each refuses to run from the wrong state (uncommitted
 changes, wrong branch, nothing to release) before changing anything.
@@ -67,6 +68,7 @@ scripts), and asks before running anything. Read the diff before you answer yes.
 
 ### Versions and release notes
 
+- A release is named after its tag, `vX.Y.Z`.
 - Versions follow `MAJOR.MINOR.PATCH`. Before 1.0, an iteration is a patch release, and a minor
   release marks a finished milestone.
 - There is no hand-written changelog file. The
