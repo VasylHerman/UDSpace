@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+#MISE description="Print the Homebrew cask for a version (usage: mise run brew:cask <version> <sha256>)"
+. "$(dirname "$0")/../../lib/common.sh"
+
+version="${1:-}"; sha="${2:-}"
+[[ -n "$version" && "$sha" =~ ^[0-9a-f]{64}$ ]] || die "usage: mise run brew:cask <version> <sha256>"
+
+cat <<RUBY
+cask "udspace" do
+  version "$version"
+  sha256 "$sha"
+
+  url "https://github.com/$REPO_SLUG/releases/download/v#{version}/udspace-#{version}-macos-universal.tar.gz"
+  name "UDSpace"
+  desc "Keyboard-driven tiling window manager"
+  homepage "https://vasylherman.github.io/udspace/"
+
+  binary "udspace-#{version}-macos-universal/udspace"
+
+  # Not notarized yet: clear the download mark so macOS does not block the first run.
+  postflight_steps do
+    run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{staged_path}}"]
+  end
+
+  zap trash: "~/.config/udspace"
+end
+RUBY

@@ -6,13 +6,14 @@
 ## Homebrew (macOS)
 
 ```sh
-brew install vasylherman/tap/udspace
+brew install --cask vasylherman/tap/udspace
 ```
 
-This installs a universal binary (Apple silicon and Intel). To update:
+This installs a prebuilt universal binary (Apple silicon and Intel). Nothing is compiled, so it
+does not need Xcode or the Command Line Tools. To update:
 
 ```sh
-brew upgrade udspace
+brew upgrade --cask udspace
 ```
 
 Check what you have:
@@ -46,5 +47,5 @@ The binary is written to `target/release/udspace`.
 ## Uninstall
 
 ```sh
-brew uninstall udspace
+brew uninstall --cask udspace
 ```

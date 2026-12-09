@@ -32,5 +32,5 @@ artifact="$ROOT/target/dist/udspace-$new-macos-universal.tar.gz"
 
 git -C "$ROOT" tag --annotate "v$new" --message "UDSpace $new"
 git -C "$ROOT" push --quiet origin main "v$new"
-gh release create "v$new" -R "$REPO_SLUG" --title "UDSpace $new" --generate-notes "$artifact" "$artifact.sha256" >/dev/null
+gh release create "v$new" -R "$REPO_SLUG" --title "v$new" --generate-notes "$artifact" "$artifact.sha256" >/dev/null
 say "released v$new: https://github.com/$REPO_SLUG/releases/tag/v$new"

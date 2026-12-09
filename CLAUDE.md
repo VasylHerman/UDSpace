@@ -28,7 +28,7 @@ All tools are pinned in `mise.toml`. Run `mise install` once.
   issues current: re-scope or add issues as the plan changes.
 - An iteration starts with `mise run start <issue>` and ends with `mise run cicd [patch|minor|major]`,
   which runs ci, squash-merges the pull request that closes the issue, tags, publishes a GitHub
-  release, republishes the docs and updates the Homebrew formula. Run it only when the user asks to
+  release, republishes the docs and updates the Homebrew cask. Run it only when the user asks to
   finish the iteration.
 - The first commit subject on the branch becomes the pull-request title and a release-note line.
   There is no CHANGELOG.md: GitHub releases are the changelog.
