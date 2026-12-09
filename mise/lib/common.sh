@@ -18,3 +18,31 @@ current_branch() { git -C "$ROOT" branch --show-current; }
 workspace_version() {
   sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' "$ROOT/Cargo.toml"
 }
+
+# Identity of the macOS application. The Accessibility permission is tied to the bundle
+# identifier and the signing certificate: changing either makes every user grant it again.
+BUNDLE_ID="io.github.vasylherman.UDSpace"
+MIN_MACOS="26.0"
+SIGN_IDENTITY_NAME="UDSpace Self-Signed"
+SIGN_KEYCHAIN="$HOME/Library/Keychains/udspace-signing.keychain-db"
+SIGN_SECRET_SERVICE="udspace-signing-keychain"
+
+# Prints the identity to sign with. Order: $UDSPACE_SIGN_IDENTITY, the self-signed certificate
+# made by `mise run sign:setup`, then "-" (ad hoc: the permission is lost on every build).
+signing_identity() {
+  if [[ -n "${UDSPACE_SIGN_IDENTITY:-}" ]]; then
+    echo "$UDSPACE_SIGN_IDENTITY"
+  elif [[ -f "$SIGN_KEYCHAIN" ]] && security find-certificate -c "$SIGN_IDENTITY_NAME" "$SIGN_KEYCHAIN" >/dev/null 2>&1; then
+    echo "$SIGN_IDENTITY_NAME"
+  else
+    echo "-"
+  fi
+}
+
+# Unlocks the signing keychain with the password kept in the login keychain.
+unlock_signing_keychain() {
+  local password
+  password="$(security find-generic-password -s "$SIGN_SECRET_SERVICE" -w 2>/dev/null)" \
+    || die "the password of the signing keychain is missing; run: mise run sign:setup"
+  security unlock-keychain -p "$password" "$SIGN_KEYCHAIN"
+}

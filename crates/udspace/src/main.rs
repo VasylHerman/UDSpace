@@ -13,10 +13,13 @@ use udspace_core::config_path;
 const HELP: &str = "\
 UDSpace: a keyboard-driven tiling window manager
 
-USAGE: udspace [OPTION]
+USAGE: udspace                    Start UDSpace
+       udspace [OPTION]
        udspace <COMMAND> --help
 
 OPTIONS:
+  --check-permission
+                   Say whether UDSpace may control windows, and exit with 0 if so
   --config-path    Print the config file path UDSpace reads and exit
   --check-config [FILE]
                    Check a config file and print every problem with its line and
@@ -27,7 +30,9 @@ OPTIONS:
 
 `udspace <COMMAND> --help` describes one command, for example `udspace resize --help`.
 
-UDSpace is in early development: the window manager itself is not implemented yet.
+UDSpace is in early development: it asks for the permission it needs, but does not
+arrange windows yet. Start it with `open -a UDSpace`, so macOS asks for UDSpace and
+not for your terminal.
 Docs: https://vasylherman.github.io/UDSpace/";
 
 fn main() -> ExitCode {
@@ -38,7 +43,9 @@ fn main() -> ExitCode {
         .collect::<Vec<_>>()
         .as_slice()
     {
-        [] | ["-h" | "--help"] => {
+        [] => start(),
+        ["--check-permission"] => check_permission(),
+        ["-h" | "--help"] => {
             println!("{HELP}");
             ExitCode::SUCCESS
         }
@@ -74,6 +81,40 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
     }
+}
+
+/// Starts the window manager.
+#[cfg(target_os = "macos")]
+fn start() -> ExitCode {
+    udspace_macos::app::run()
+}
+
+/// Starts the window manager.
+#[cfg(not(target_os = "macos"))]
+fn start() -> ExitCode {
+    eprintln!("udspace: this system is not supported yet; see `udspace --help`");
+    ExitCode::from(2)
+}
+
+/// Prints whether UDSpace may control the windows of other applications.
+#[cfg(target_os = "macos")]
+fn check_permission() -> ExitCode {
+    if udspace_macos::permission::is_granted() {
+        println!("accessibility: granted");
+        ExitCode::SUCCESS
+    } else {
+        println!(
+            "accessibility: not granted\nStart UDSpace with `open -a UDSpace` and follow the dialog."
+        );
+        ExitCode::FAILURE
+    }
+}
+
+/// Prints whether UDSpace may control the windows of other applications.
+#[cfg(not(target_os = "macos"))]
+fn check_permission() -> ExitCode {
+    println!("accessibility: no permission is needed on this system");
+    ExitCode::SUCCESS
 }
 
 /// The config file UDSpace reads, when the environment says where the config directory is.

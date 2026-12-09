@@ -44,7 +44,7 @@ UDSpace is in early development. This page is the source of truth for what works
 | Start at login | ⬜ |
 | Command-line client | ⬜ |
 | Homebrew cask for the command-line binary | ✅ |
-| Homebrew install of the full app | ⬜ |
+| Homebrew install of the signed app; Accessibility permission flow | ✅ |
 
 ## Linux (Ubuntu Desktop)
 

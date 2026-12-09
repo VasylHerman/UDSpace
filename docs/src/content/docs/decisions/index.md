@@ -31,3 +31,5 @@ When one is settled it becomes a page here and the issue is closed with a link t
 | [17](0017-the-window-tree-is-an-arena-that-can-repair-itself/) | The window tree is an arena that can repair itself | Accepted |
 | [18](0018-a-workspace-belongs-to-the-monitor-it-was-last-put-on/) | A workspace belongs to the monitor it was last put on | Accepted |
 | [19](0019-the-core-is-an-engine-that-turns-events-into-effects/) | The core is an engine that turns events into effects | Accepted |
+| [20](0020-the-macos-backend-uses-generated-framework-bindings/) | The macOS backend uses generated framework bindings | Accepted |
+| [21](0021-releases-are-signed-with-a-self-signed-certificate/) | Releases are signed with a self-signed certificate | Accepted |

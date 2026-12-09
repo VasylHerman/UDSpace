@@ -14,6 +14,8 @@ mise tasks          # list every task
 | `mise run build` | Build all crates in release mode. |
 | `mise run test` | Run all tests. |
 | `mise run test:linux` | Lint and test the core in a Linux container. |
+| `mise run sign:setup` | Create the certificate macOS builds are signed with, once per machine. |
+| `mise run dist` | Build, sign and package the universal `UDSpace.app`. |
 | `mise run lint` | Check formatting and run clippy with warnings as errors. |
 | `mise run fmt` | Format all Rust code. |
 | `mise run audit` | Check dependencies for security advisories, banned licenses and unknown sources. |
@@ -123,6 +125,31 @@ notice.
 - To add a language, add it to `locales` in `docs/astro.config.mjs` and to `languages` in
   `mise/tasks/docs/check`, then translate the user guide into `docs/src/content/docs/<code>/`.
 
+## Signing the macOS app
+
+macOS ties the Accessibility permission to the bundle identifier and the certificate an
+application is signed with. A build signed with another certificate, or with none, is a
+different application to macOS and has to be approved again.
+
+```sh
+mise run sign:setup   # once per machine
+mise run dist         # builds and signs target/dist/.../UDSpace.app
+```
+
+- `sign:setup` creates a self-signed code-signing certificate named `UDSpace Self-Signed`, valid
+  for ten years, in a keychain of its own (`~/Library/Keychains/udspace-signing.keychain-db`).
+  The password of that keychain is stored in your login keychain. Signing therefore never shows
+  a dialog and never needs your login password.
+- `dist` signs with that certificate. Set `UDSPACE_SIGN_IDENTITY` to sign with another identity,
+  for example a Developer ID.
+- Without a certificate, `dist` signs ad hoc and warns: such a build loses the permission on
+  every rebuild.
+- Releases must be made on the machine that holds the certificate. To release from another
+  machine, copy the keychain file and its password there; a new certificate would make every
+  user approve UDSpace again.
+- The bundle identifier, the minimum macOS version and the certificate name are set in
+  `mise/lib/common.sh`.
+
 ## The Linux check
 
 The core must not depend on macOS, long before a Linux backend exists. `mise run test:linux` runs
@@ -170,7 +197,9 @@ use the one-line tree notation in `tests/support`, for example `h[a v[b c]]`.
 | Path | Contents |
 | --- | --- |
 | `crates/udspace-core` | Platform-neutral core: config, window tree, layout, commands, the engine and a simulated backend. |
+| `crates/udspace-macos` | The macOS backend: the only crate that calls macOS and uses `unsafe`. |
 | `crates/udspace` | The `udspace` binary. |
+| `packaging` | The `Info.plist` template of the app bundle. |
 | `docs` | This site: pages in `docs/src/content/docs`, translations in a folder per language. |
 | `mise/tasks` | Build, test and release scripts. |
 | `mise/lib` | Helpers shared by the task scripts. |
