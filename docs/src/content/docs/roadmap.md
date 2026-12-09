@@ -19,7 +19,7 @@ UDSpace is in early development. This page is the source of truth for what works
 | Config file location | ✅ |
 | Config parsing with error messages, `udspace --check-config` | ✅ |
 | Key names and commands checked in the config; `udspace <command> --help` | ✅ |
-| Window tree and normalization | ⬜ |
+| Window tree, normalization and self-repair | ✅ |
 | Tiles and accordion layout, gaps | ⬜ |
 | Commands (see [Commands](../commands/)) | ⬜ |
 | macOS backend: window discovery, move, resize, focus | ⬜ |

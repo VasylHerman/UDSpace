@@ -33,6 +33,40 @@ Because one backend lives in another process, events and effects are plain seria
 effects say what should happen (hide this window), never how. Each backend also declares what it
 can do, such as classifying windows itself, and the core adapts.
 
+## The window tree
+
+Everything UDSpace arranges is in one tree.
+
+```text
+workspace 1
+  tiles horizontal            the tiling root: always a container
+    window a
+    accordion vertical        a nested container
+      window b
+      window c
+  floating: d                 windows that are not tiled
+```
+
+- **Workspace.** Has one tiling root and four sets of windows that are not tiled: floating, in the
+  system's own fullscreen, minimized, and belonging to a hidden application.
+- **Container.** Has a layout (`tiles` or `accordion`), an orientation, its children in layout
+  order, and the same children in most-recently-used order.
+- **Window.** A leaf. The core knows it only by the identifier the backend gave it.
+- **Weight.** Each child has a weight; its share of the container is its weight divided by the sum
+  of its siblings' weights.
+
+Nodes live in one arena and refer to each other by handles. A handle of a removed node is never
+valid again, so a stale reference is detected, not followed.
+
+After every change the tree is **normalized**: empty containers are removed, a container with one
+child is replaced by that child, and a nested container gets the opposite orientation of its
+parent. The last two follow the `enable-normalization-*` settings. Normalizing twice gives the same
+tree as normalizing once.
+
+The tree can also **check and repair itself**. If a bug ever leaves it damaged (a child listed
+twice, a window nothing lists, a loop), the repair keeps every window it can still find, puts
+orphans back into their workspace, and reports what it found.
+
 ## Rules the code follows
 
 1. **The core is pure.** It takes an event and the current state and returns the new state plus a

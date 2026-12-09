@@ -8,3 +8,4 @@ pub mod command;
 pub mod config;
 pub mod config_path;
 pub mod keys;
+pub mod tree;
