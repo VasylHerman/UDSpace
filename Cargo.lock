@@ -225,7 +225,7 @@ dependencies = [
 
 [[package]]
 name = "udspace"
-version = "0.0.29"
+version = "0.0.30"
 dependencies = [
  "udspace-core",
  "udspace-macos",
@@ -233,7 +233,7 @@ dependencies = [
 
 [[package]]
 name = "udspace-core"
-version = "0.0.29"
+version = "0.0.30"
 dependencies = [
  "regex-lite",
  "serde",
@@ -243,7 +243,7 @@ dependencies = [
 
 [[package]]
 name = "udspace-macos"
-version = "0.0.29"
+version = "0.0.30"
 dependencies = [
  "block2",
  "libc",
