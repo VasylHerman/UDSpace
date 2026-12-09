@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
-#MISE description="Build the documentation site into docs/book"
-set -euo pipefail
-root="$(cd "$(dirname "$0")/../../.." && pwd)"
-mdbook build "$root/docs"
+#MISE description="Build the documentation site (English and translations) into docs/book"
+. "$(dirname "$0")/../../lib/common.sh"
+
+"$ROOT/mise/tasks/docs/check"
+mdbook build "$ROOT/docs" # English first: it clears docs/book
+for book in "$ROOT"/docs/*/book.toml; do
+  mdbook build "$(dirname "$book")"
+done

@@ -39,6 +39,9 @@ All tools are pinned in `mise.toml`. Run `mise install` once.
 
 - `docs/` is the public site. Update the matching page and `docs/src/roadmap.md` in the same change
   that adds or changes a feature. `mise run cicd` republishes the site.
+- English is the default docs language. The user guide also exists in Ukrainian in `docs/uk/src/`:
+  when you change a user-guide page, change the same page there in the same commit. Never translate
+  commands, config keys or code blocks. `mise run docs:check` enforces matching structure.
 - Describe UDSpace on its own terms. Do not name or compare it with other window managers anywhere
   in the repository: code, comments, docs, commit messages or error text.
 

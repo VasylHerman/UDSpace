@@ -6,7 +6,7 @@ remote="${UDSPACE_DOCS_REMOTE:-origin}"
 url="$(git -C "$root" remote get-url "$remote")"
 rev="$(git -C "$root" rev-parse --short HEAD)"
 
-mdbook build "$root/docs"
+"$root/mise/tasks/docs/build"
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT

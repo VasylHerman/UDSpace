@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+#MISE description="Check that every translated user-guide page matches the English page in structure"
+. "$(dirname "$0")/../../lib/common.sh"
+
+en="$ROOT/docs/src"
+status=0
+shape() { # headings, code fences, table rows
+  printf '%s headings, %s code fences, %s table rows' \
+    "$(grep -c '^#' "$1" || true)" "$(grep -c '^```' "$1" || true)" "$(grep -c '^|' "$1" || true)"
+}
+for lang_dir in "$ROOT"/docs/*/src; do
+  lang="$(basename "$(dirname "$lang_dir")")"
+  for page in "$lang_dir"/*.md; do
+    name="$(basename "$page")"
+    [[ "$name" == "SUMMARY.md" ]] && continue
+    if [[ ! -f "$en/$name" ]]; then
+      echo "error: docs/$lang/src/$name has no English page docs/src/$name" >&2; status=1; continue
+    fi
+    if [[ "$(shape "$page")" != "$(shape "$en/$name")" ]]; then
+      echo "error: $name differs between English and '$lang'" >&2
+      echo "  en: $(shape "$en/$name")" >&2
+      echo "  $lang: $(shape "$page")" >&2
+      status=1
+    fi
+  done
+  # Every page of the English user guide must exist in the translation.
+  while read -r name; do
+    [[ -f "$lang_dir/$name" ]] || { echo "error: docs/$lang/src/$name is missing (the English user guide has it)" >&2; status=1; }
+  done < <(sed -n '/^# User guide/,/^# /s/.*](\(.*\.md\)).*/\1/p' "$en/SUMMARY.md"; echo introduction.md)
+done
+[[ $status -eq 0 ]] && say "translations match the English user guide in structure"
+exit $status
