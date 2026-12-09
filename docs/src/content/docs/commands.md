@@ -53,3 +53,23 @@ Commands are what a key binding or a window rule runs. This is the v1 set.
 | `mode <name>` | Activate a binding mode. |
 | `reload-config` | Reload the config file. |
 | `run-callback [--for-every-window] on-window-detected` | Run the window rules again, for the focused window or for every window. |
+
+## How directional commands work
+
+`left` and `right` act in the nearest horizontal container around the focused window; `up` and
+`down` act in the nearest vertical one.
+
+- **`focus`** goes to the neighbour in that direction. Entering a container across its orientation
+  it picks the window used last there. At the edge of the workspace it continues on the monitor in
+  that direction.
+- **`move`** passes a neighbouring window, enters a neighbouring container, or leaves its own
+  container at the end. When no container around the window has that orientation, the rest of the
+  workspace is put in one container and the window gets the side you chose.
+- **`swap`** exchanges the focused window with the one `focus` would reach. Sizes stay with the
+  places.
+- **`join-with`** puts the focused window and its neighbour in a new container, arranged across
+  the direction. A neighbouring container takes the window in.
+- **`split`** gives the focused window a container of its own. It needs
+  `enable-normalization-flatten-containers = false`; otherwise use `join-with`.
+
+These commands work on tiled windows. On a floating window they change nothing and say so.

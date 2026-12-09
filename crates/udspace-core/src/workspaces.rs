@@ -19,6 +19,17 @@ pub enum Refusal {
     NoWindow,
     /// No other workspace was active before.
     NoPreviousWorkspace,
+    /// The focused window floats, and the command works on tiled windows only.
+    Floating {
+        /// Name of the command.
+        command: &'static str,
+    },
+    /// There is no window in that direction.
+    NothingThere,
+    /// The window is at the edge of its workspace and cannot move further.
+    Edge,
+    /// `split` would be undone at once, because single-child containers are flattened.
+    SplitFlattens,
     /// The config pins the workspace to a connected monitor.
     Pinned {
         /// Name of the workspace.
@@ -35,6 +46,16 @@ impl fmt::Display for Refusal {
             Self::NoSuchMonitor => f.write_str("there is no monitor in that direction"),
             Self::NoWindow => f.write_str("no window is focused"),
             Self::NoPreviousWorkspace => f.write_str("there is no previous workspace"),
+            Self::Floating { command } => write!(
+                f,
+                "'{command}' works on tiled windows, and the focused window is floating"
+            ),
+            Self::NothingThere => f.write_str("there is no window in that direction"),
+            Self::Edge => f.write_str("the window is at the edge of its workspace"),
+            Self::SplitFlattens => f.write_str(
+                "'split' has no effect while enable-normalization-flatten-containers is true; \
+                 use 'join-with' or turn the setting off",
+            ),
             Self::Pinned { workspace, monitor } => write!(
                 f,
                 "workspace '{workspace}' is pinned to monitor '{monitor}' by \
