@@ -61,6 +61,26 @@ UDSpace суворий: невідомий ключ або значення не
 | `on-focused-monitor-changed` | список команд | Команди, які виконуються, коли фокус переходить на інший монітор. |
 | `on-mode-changed` | список команд | Команди, які виконуються, коли змінюється режим комбінацій клавіш. |
 
+## Приклад кожного налаштування
+
+Кожне налаштування з прикладом значення. Це типові значення, крім `start-at-login`,
+`after-startup-command` і `persistent-workspaces`.
+
+```toml
+config-version = 2
+start-at-login = true
+after-startup-command = ['workspace 1']
+default-root-container-layout = 'tiles'
+default-root-container-orientation = 'auto'
+accordion-padding = 30
+enable-normalization-flatten-containers = true
+enable-normalization-opposite-orientation-for-nested-containers = true
+persistent-workspaces = ['1', '2', '3', 'mail']
+automatically-unhide-macos-hidden-apps = false
+on-focused-monitor-changed = ['move-mouse monitor-lazy-center']
+on-mode-changed = []
+```
+
 ## Макети
 
 Робочий простір — це дерево контейнерів. Кожен контейнер має макет і орієнтацію, які змінює

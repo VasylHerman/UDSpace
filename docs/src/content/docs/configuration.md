@@ -60,6 +60,26 @@ A setting you leave out keeps its default.
 | `on-focused-monitor-changed` | list of commands | Commands to run when focus moves to another monitor. |
 | `on-mode-changed` | list of commands | Commands to run when the binding mode changes. |
 
+## An example of every setting
+
+Each setting with an example value. These are the defaults, except `start-at-login`,
+`after-startup-command` and `persistent-workspaces`.
+
+```toml
+config-version = 2
+start-at-login = true
+after-startup-command = ['workspace 1']
+default-root-container-layout = 'tiles'
+default-root-container-orientation = 'auto'
+accordion-padding = 30
+enable-normalization-flatten-containers = true
+enable-normalization-opposite-orientation-for-nested-containers = true
+persistent-workspaces = ['1', '2', '3', 'mail']
+automatically-unhide-macos-hidden-apps = false
+on-focused-monitor-changed = ['move-mouse monitor-lazy-center']
+on-mode-changed = []
+```
+
 ## Layouts
 
 A workspace is a tree of containers. Each container has a layout and an orientation, and you
