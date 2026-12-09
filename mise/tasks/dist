@@ -1,25 +1,39 @@
 #!/usr/bin/env bash
-#MISE description="Build the macOS universal binary and package it into target/dist"
+#MISE description="Build the universal UDSpace.app, sign it and package it into target/dist"
 . "$(dirname "$0")/../lib/common.sh"
 
 [[ "$(uname -s)" == "Darwin" ]] || die "dist builds the macOS artifact and must run on macOS"
 version="$(workspace_version)"
 out="$ROOT/target/dist"
 name="udspace-$version-macos-universal"
-identity="${UDSPACE_SIGN_IDENTITY:--}" # "-" is an ad-hoc signature
+app="$out/$name/UDSpace.app"
+identity="$(signing_identity)"
 
-rm -rf "$out" && mkdir -p "$out/$name"
+rm -rf "$out" && mkdir -p "$app/Contents/MacOS"
+export MACOSX_DEPLOYMENT_TARGET="$MIN_MACOS"
 for target in aarch64-apple-darwin x86_64-apple-darwin; do
   say "building $target"
   cargo build --release --locked --target "$target" -p udspace
 done
-lipo -create -output "$out/$name/udspace" \
+lipo -create -output "$app/Contents/MacOS/udspace" \
   "$ROOT/target/aarch64-apple-darwin/release/udspace" \
   "$ROOT/target/x86_64-apple-darwin/release/udspace"
-codesign --force --sign "$identity" "$out/$name/udspace"
+sed -e "s/@BUNDLE_ID@/$BUNDLE_ID/" -e "s/@VERSION@/$version/g" -e "s/@MIN_MACOS@/$MIN_MACOS/" \
+  "$ROOT/packaging/Info.plist" > "$app/Contents/Info.plist"
+plutil -lint "$app/Contents/Info.plist" >/dev/null
+
+if [[ "$identity" == "-" ]]; then
+  say "WARNING: no signing certificate; this build is signed ad hoc and loses the Accessibility"
+  say "         permission on every update. Run: mise run sign:setup"
+elif [[ "$identity" == "$SIGN_IDENTITY_NAME" ]]; then
+  unlock_signing_keychain
+fi
+codesign --force --sign "$identity" --identifier "$BUNDLE_ID" "$app"
+codesign --verify --strict "$app"
 cp "$ROOT/LICENSE" "$ROOT/README.md" "$out/$name/"
 
-[[ "$("$out/$name/udspace" --version)" == "udspace $version" ]] || die "built binary does not report version $version"
+[[ "$("$app/Contents/MacOS/udspace" --version)" == "udspace $version" ]] || die "built binary does not report version $version"
 tar -C "$out" -czf "$out/$name.tar.gz" "$name"
 (cd "$out" && shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256")
+say "signed as: $(codesign -d -r- "$app" 2>&1 | sed -n 's/^designated => //p')"
 say "wrote $out/$name.tar.gz"

@@ -15,12 +15,23 @@ cask "udspace" do
   desc "Keyboard-driven tiling window manager"
   homepage "https://vasylherman.github.io/UDSpace/"
 
-  binary "udspace-#{version}-macos-universal/udspace"
+  depends_on macos: ">= :tahoe"
 
-  # Not notarized yet: clear the download mark so macOS does not block the first run.
+  app "udspace-#{version}-macos-universal/UDSpace.app"
+  binary "#{appdir}/UDSpace.app/Contents/MacOS/udspace"
+
+  # Not notarized: clear the download mark so macOS does not block the first run.
   postflight_steps do
-    run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{staged_path}}"]
+    run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{appdir}/UDSpace.app"]
   end
+
+  uninstall quit: "$BUNDLE_ID"
+
+  caveats <<~EOS
+    Start UDSpace with:
+      open -a UDSpace
+    On the first start it asks for the Accessibility permission and waits until you grant it.
+  EOS
 
   zap trash: "~/.config/udspace"
 end
