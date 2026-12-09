@@ -1,0 +1,368 @@
+//! A simulated backend: fake monitors and windows that obey the effects of an [`Engine`].
+//!
+//! It exists for scenario tests, which read like a session: open windows, press keys, look at
+//! the frames. It behaves like a well-mannered system: a new window gets focus, a window asked
+//! to close does close, and every frame that is set is taken.
+
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+
+use crate::command::Command;
+use crate::config::Config;
+use crate::engine::{Capabilities, Effect, Engine, Event, WindowInfo, WindowKind};
+use crate::keys::KeyCombo;
+use crate::layout::Rect;
+use crate::monitors::{Monitor, MonitorId};
+use crate::tree::WindowId;
+
+/// A fake window.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct SimWindow {
+    info: WindowInfo,
+    hidden: bool,
+}
+
+/// A simulated session.
+#[derive(Debug, Clone)]
+pub struct Sim {
+    /// The window manager under test.
+    pub engine: Engine,
+    monitors: Vec<Monitor>,
+    windows: BTreeMap<WindowId, SimWindow>,
+    focused: Option<WindowId>,
+    pointer: (i32, i32),
+    hotkeys: Vec<KeyCombo>,
+    messages: Vec<String>,
+    effects: Vec<Effect>,
+    reloads: usize,
+}
+
+/// A monitor of the given size whose left edge is at `x`. The first one made at `x = 0` is main.
+#[must_use]
+pub fn monitor(id: &str, x: i32, width: i32, height: i32) -> Monitor {
+    let frame = Rect::new(x, 0, width, height);
+    Monitor {
+        id: MonitorId::new(id),
+        name: id.to_owned(),
+        frame,
+        visible: frame,
+        is_main: x == 0,
+        is_built_in: x == 0,
+    }
+}
+
+impl Sim {
+    /// Starts a session with a config and monitors, and performs the first scan.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the config is not valid: a scenario must start from a config that loads.
+    #[must_use]
+    pub fn new(config: &str, monitors: Vec<Monitor>) -> Self {
+        let config = match Config::parse(config) {
+            Ok(config) => config,
+            Err(errors) => panic!("the scenario config is not valid: {errors:?}"),
+        };
+        let mut sim = Self {
+            engine: Engine::new(config, Capabilities::default()),
+            monitors,
+            windows: BTreeMap::new(),
+            focused: None,
+            pointer: (0, 0),
+            hotkeys: Vec::new(),
+            messages: Vec::new(),
+            effects: Vec::new(),
+            reloads: 0,
+        };
+        sim.scan();
+        sim
+    }
+
+    /// One monitor of 1200 by 900 points, which divides evenly in tests.
+    #[must_use]
+    pub fn single(config: &str) -> Self {
+        Self::new(config, vec![monitor("main", 0, 1200, 900)])
+    }
+
+    /// Sends everything the fake system holds as a scan.
+    pub fn scan(&mut self) {
+        let event = Event::Scan {
+            monitors: self.monitors.clone(),
+            windows: self.windows.values().map(|w| w.info.clone()).collect(),
+            focused: self.focused.clone(),
+        };
+        self.send(event);
+    }
+
+    /// Sends an event and carries out the effects, including the events they cause in turn.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the engine and the fake system keep answering each other without end.
+    pub fn send(&mut self, event: Event) {
+        let mut pending = vec![event];
+        // A well-behaved engine settles quickly; the bound turns a loop into a test failure.
+        for _ in 0..1000 {
+            let Some(event) = pending.pop() else {
+                return;
+            };
+            for effect in self.engine.handle(event) {
+                pending.extend(self.obey(&effect));
+                self.effects.push(effect);
+            }
+        }
+        panic!("the engine and the simulated backend did not settle");
+    }
+
+    /// Carries out one effect and returns the event the system would report back, if any.
+    fn obey(&mut self, effect: &Effect) -> Option<Event> {
+        match effect {
+            Effect::SetFrame { window, frame } => {
+                if let Some(window) = self.windows.get_mut(window) {
+                    window.info.frame = *frame;
+                }
+            }
+            Effect::Focus(window) => self.focused = Some(window.clone()),
+            Effect::Hide(window) => {
+                if let Some(window) = self.windows.get_mut(window) {
+                    window.hidden = true;
+                }
+            }
+            Effect::Show(window) => {
+                if let Some(window) = self.windows.get_mut(window) {
+                    window.hidden = false;
+                }
+            }
+            Effect::Close(window) => {
+                if self.windows.remove(window).is_some() {
+                    if self.focused.as_ref() == Some(window) {
+                        self.focused = None;
+                    }
+                    return Some(Event::WindowGone(window.clone()));
+                }
+            }
+            Effect::MovePointer {
+                x,
+                y,
+                unless_within,
+            } => {
+                let (px, py) = self.pointer;
+                let inside = unless_within.is_some_and(|area| {
+                    px >= area.x && px < area.right() && py >= area.y && py < area.bottom()
+                });
+                if !inside {
+                    self.pointer = (*x, *y);
+                }
+            }
+            Effect::RegisterHotkeys(combos) => self.hotkeys.clone_from(combos),
+            Effect::ShowMessage(message) => self.messages.push(message.clone()),
+            Effect::ReloadConfig => self.reloads += 1,
+        }
+        None
+    }
+
+    /// Opens a tiled window. Its identifier, application and title are all `name`.
+    pub fn open(&mut self, name: &str) {
+        self.open_window(name, name, name, WindowKind::Normal);
+    }
+
+    /// Opens a window that floats, such as a dialog.
+    pub fn open_dialog(&mut self, name: &str) {
+        self.open_window(name, name, name, WindowKind::Dialog);
+    }
+
+    /// Opens a window with every detail given. The system focuses it, unless a window rule
+    /// sent it to a workspace that is not shown.
+    pub fn open_window(&mut self, id: &str, app_id: &str, title: &str, kind: WindowKind) {
+        let info = WindowInfo {
+            id: WindowId::new(id),
+            app_id: app_id.to_owned(),
+            app_name: app_id.to_owned(),
+            title: title.to_owned(),
+            frame: Rect::new(100, 100, 400, 300),
+            kind,
+        };
+        let id = info.id.clone();
+        self.windows.insert(
+            id.clone(),
+            SimWindow {
+                info: info.clone(),
+                hidden: false,
+            },
+        );
+        self.send(Event::WindowAppeared(info));
+        if self.windows.get(&id).is_some_and(|window| !window.hidden) {
+            self.focused = Some(id.clone());
+            self.send(Event::WindowFocused(id));
+        }
+    }
+
+    /// The user closes a window.
+    pub fn close(&mut self, name: &str) {
+        let id = WindowId::new(name);
+        self.windows.remove(&id);
+        if self.focused.as_ref() == Some(&id) {
+            self.focused = None;
+        }
+        self.send(Event::WindowGone(id));
+    }
+
+    /// The user clicks a window.
+    pub fn click(&mut self, name: &str) {
+        let id = WindowId::new(name);
+        self.focused = Some(id.clone());
+        self.send(Event::WindowFocused(id));
+    }
+
+    /// The user drags or resizes a window to a frame.
+    pub fn drag(&mut self, name: &str, frame: Rect) {
+        let id = WindowId::new(name);
+        if let Some(window) = self.windows.get_mut(&id) {
+            window.info.frame = frame;
+        }
+        self.send(Event::WindowMoved { window: id, frame });
+    }
+
+    /// Presses a key combination such as `alt-h`.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the combination is not valid or not registered in the active mode: the real
+    /// system would not deliver it.
+    pub fn press(&mut self, keys: &str) {
+        let combo = match KeyCombo::parse(keys) {
+            Ok(combo) => combo,
+            Err(error) => panic!("'{keys}' is not a key combination: {error:?}"),
+        };
+        assert!(
+            self.hotkeys.contains(&combo),
+            "'{keys}' is not bound in mode '{}'",
+            self.engine.mode()
+        );
+        self.send(Event::HotkeyPressed(combo));
+    }
+
+    /// Runs a command as the command line would send it.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the text is not a valid command.
+    pub fn command(&mut self, text: &str) {
+        match Command::parse(text) {
+            Ok(command) => self.send(Event::Command(command)),
+            Err(error) => panic!("'{text}' is not a command: {error:?}"),
+        }
+    }
+
+    /// Replaces the connected monitors.
+    pub fn connect(&mut self, monitors: Vec<Monitor>) {
+        self.monitors.clone_from(&monitors);
+        self.send(Event::MonitorsChanged(monitors));
+    }
+
+    /// Loads another config, as after `reload-config`.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the config is not valid.
+    pub fn load_config(&mut self, config: &str) {
+        match Config::parse(config) {
+            Ok(config) => self.send(Event::ConfigChanged(Box::new(config))),
+            Err(errors) => panic!("the scenario config is not valid: {errors:?}"),
+        }
+    }
+
+    /// Every visible window with its frame, one per line: `name x,y widthxheight`, in the order
+    /// of their names.
+    #[must_use]
+    pub fn frames(&self) -> String {
+        let mut text = String::new();
+        for (id, window) in &self.windows {
+            if !window.hidden {
+                let Rect {
+                    x,
+                    y,
+                    width,
+                    height,
+                } = window.info.frame;
+                let _ = writeln!(text, "{id} {x},{y} {width}x{height}");
+            }
+        }
+        text
+    }
+
+    /// The names of the hidden windows, separated by spaces.
+    #[must_use]
+    pub fn hidden(&self) -> String {
+        let names: Vec<&str> = self
+            .windows
+            .iter()
+            .filter(|(_, window)| window.hidden)
+            .map(|(id, _)| id.as_str())
+            .collect();
+        names.join(" ")
+    }
+
+    /// The name of the window the fake system has focused, or `-`.
+    #[must_use]
+    pub fn focused(&self) -> &str {
+        self.focused.as_ref().map_or("-", WindowId::as_str)
+    }
+
+    /// The window tree as text.
+    #[must_use]
+    pub fn tree(&self) -> String {
+        self.engine.tree().to_string()
+    }
+
+    /// Each monitor with the workspace it shows: `main:1 side:2`.
+    #[must_use]
+    pub fn workspaces(&self) -> String {
+        let engine = &self.engine;
+        let shown: Vec<String> = engine
+            .monitors()
+            .list()
+            .iter()
+            .map(|monitor| {
+                let name = engine
+                    .monitors()
+                    .shown_on(&monitor.id)
+                    .and_then(|workspace| engine.tree().workspace_name(workspace))
+                    .unwrap_or("-");
+                format!("{}:{name}", monitor.id.as_str())
+            })
+            .collect();
+        shown.join(" ")
+    }
+
+    /// Where the pointer is.
+    #[must_use]
+    pub fn pointer(&self) -> (i32, i32) {
+        self.pointer
+    }
+
+    /// The registered key combinations as text, sorted.
+    #[must_use]
+    pub fn hotkeys(&self) -> Vec<String> {
+        let mut keys: Vec<String> = self.hotkeys.iter().map(ToString::to_string).collect();
+        keys.sort();
+        keys
+    }
+
+    /// Messages shown to the user so far.
+    #[must_use]
+    pub fn messages(&self) -> &[String] {
+        &self.messages
+    }
+
+    /// How often the engine asked for the config to be read again.
+    #[must_use]
+    pub fn reloads(&self) -> usize {
+        self.reloads
+    }
+
+    /// The effects emitted since the last call, in order.
+    pub fn take_effects(&mut self) -> Vec<Effect> {
+        std::mem::take(&mut self.effects)
+    }
+}

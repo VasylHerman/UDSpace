@@ -122,11 +122,42 @@ notice.
 - To add a language, add it to `locales` in `docs/astro.config.mjs` and to `languages` in
   `mise/tasks/docs/check`, then translate the user guide into `docs/src/content/docs/<code>/`.
 
+## Writing a scenario test
+
+A scenario test drives the whole core through a simulated backend: fake monitors and windows
+that obey the effects. It reads like a session.
+
+```rust
+use udspace_core::sim::Sim;
+
+#[test]
+fn when_a_window_is_moved_left_then_frames_follow() {
+    let mut sim = Sim::single("[mode.main.binding]\nalt-shift-h = 'move left'\n");
+    sim.open("a");
+    sim.open("b");
+
+    sim.press("alt-shift-h");
+
+    assert_eq!(sim.frames(), "a 600,0 600x900\nb 0,0 600x900\n");
+}
+```
+
+- `Sim::single(config)` gives one monitor of 1200 by 900; `Sim::new(config, monitors)` any set.
+- Act with `open`, `open_dialog`, `close`, `click`, `drag`, `press`, `command`, `connect` and
+  `load_config`, or `send` any event.
+- Look with `frames`, `hidden`, `focused`, `workspaces`, `tree`, `hotkeys`, `pointer`,
+  `messages` and `take_effects`.
+- `press` fails the test when the key is not bound in the active mode, as the real system would
+  not deliver it.
+
+Scenario tests live in `crates/udspace-core/tests/scenario.rs`. Tests of one command on one tree
+use the one-line tree notation in `tests/support`, for example `h[a v[b c]]`.
+
 ## Layout of the repository
 
 | Path | Contents |
 | --- | --- |
-| `crates/udspace-core` | Platform-neutral core: config, window tree, layout, commands. |
+| `crates/udspace-core` | Platform-neutral core: config, window tree, layout, commands, the engine and a simulated backend. |
 | `crates/udspace` | The `udspace` binary. |
 | `docs` | This site: pages in `docs/src/content/docs`, translations in a folder per language. |
 | `mise/tasks` | Build, test and release scripts. |

@@ -33,6 +33,31 @@ Because one backend lives in another process, events and effects are plain seria
 effects say what should happen (hide this window), never how. Each backend also declares what it
 can do, such as classifying windows itself, and the core adapts.
 
+## Events and effects
+
+The core is one object, the engine. A backend sends it an event; it answers with a list of
+effects. Nothing else crosses the boundary.
+
+| Events (what happened) | Effects (what must be true) |
+| --- | --- |
+| Scan of all monitors and windows | Set the frame of a window |
+| Window appeared, gone, moved, resized, focused | Focus a window |
+| Application launched, quit, hidden, shown | Hide or show a window |
+| Monitors changed | Close a window |
+| Hotkey pressed | Move the pointer |
+| Command received | Register exactly these hotkeys |
+| Config changed | Show a message, reload the config |
+
+- The first scan starts the window manager. Later scans correct anything single events missed.
+- The engine remembers what it asked for and what the backend reported, and emits only the
+  difference. An event that changes nothing produces no effects.
+- A tiled window that leaves its frame is put back. A window that keeps refusing its frame is
+  asked twice and then left alone, so a stubborn application cannot cause a loop.
+- Identifiers of windows, applications and monitors are strings chosen by the backend.
+  Coordinates are logical points with the origin at the top-left corner of the main monitor.
+- A backend says at start what it can do. One that cannot report closed windows is scanned
+  from time to time.
+
 ## The window tree
 
 Everything UDSpace arranges is in one tree.
