@@ -58,6 +58,27 @@ A setting you leave out keeps its default.
 | `on-focused-monitor-changed` | list of commands | Commands to run when focus moves to another monitor. |
 | `on-mode-changed` | list of commands | Commands to run when the binding mode changes. |
 
+## Layouts
+
+A workspace is a tree of containers. Each container has a layout and an orientation, and you
+change them with the `layout` command.
+
+| Layout | How windows are arranged |
+| --- | --- |
+| `tiles` | Side by side, each with its own share of the space. |
+| `accordion` | Stacked on top of each other, each filling the container. Neighbours of the window on top peek out by `accordion-padding`. |
+
+| Orientation | Direction |
+| --- | --- |
+| `horizontal` | Left to right. |
+| `vertical` | Top to bottom. |
+
+- Windows in a `tiles` container never overlap, and together with the gaps they fill the
+  container to the last pixel.
+- A new window takes an equal share. `resize` changes shares, not fixed sizes, so a layout keeps
+  its proportions when the monitor changes.
+- `fullscreen` makes one window cover the whole monitor area, ignoring the outer gaps.
+
 ## Gaps
 
 ```toml
@@ -71,7 +92,8 @@ A setting you leave out keeps its default.
 ```
 
 `inner` gaps are between windows; `outer` gaps are between windows and the monitor edge. All values
-are in pixels.
+are in pixels. A gap can also be a list that gives one value per monitor; see
+[Multiple monitors](../monitors/).
 
 ## Key mapping
 
