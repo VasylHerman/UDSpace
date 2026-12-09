@@ -10,6 +10,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+mod persist;
+
 use crate::arrange::{Arrange, Fullscreen};
 use crate::command::{Command, MouseTarget};
 use crate::config::Config;
@@ -227,6 +229,8 @@ pub struct Engine {
     /// The window the backend has focused, as far as the engine knows.
     backend_focus: Option<WindowId>,
     started: bool,
+    /// A saved layout to build at the first scan.
+    to_restore: Option<crate::saved::Saved>,
     /// The monitor that showed the focused workspace after the last event.
     focused_monitor: Option<MonitorId>,
     /// Set while `on-mode-changed` runs, so it cannot start itself again.
@@ -266,6 +270,7 @@ impl Engine {
             homes: BTreeMap::new(),
             backend_focus: None,
             started: false,
+            to_restore: None,
             focused_monitor: None,
             in_mode_callback: false,
             effects: Vec::new(),
@@ -451,6 +456,9 @@ impl Engine {
             self.gone(&window);
         }
         let during_startup = !self.started;
+        if during_startup {
+            self.build_saved(&windows);
+        }
         for info in windows {
             self.appear(info, during_startup);
         }

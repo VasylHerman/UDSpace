@@ -45,7 +45,7 @@ UDSpace is in early development. This page is the source of truth for what works
 | Menu-bar icon: workspace and mode, messages, switch off and on, quit | ✅ |
 | Windows come back into sight on quit, on a termination signal, when switched off and after a fault | ✅ |
 | Layout kept across display sleep, computer sleep and screen lock | ✅ |
-| Layout kept across restart | ⬜ |
+| Layout kept across restart | ✅ |
 | Reload config on file change | ✅ |
 | Start at login | ✅ |
 | Command-line client: every command, and queries with JSON output | ✅ |

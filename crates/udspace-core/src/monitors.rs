@@ -240,6 +240,17 @@ impl Monitors {
         self.list = monitors;
     }
 
+    /// The monitor the user last put a workspace on. It may not be connected now.
+    #[must_use]
+    pub fn home_of(&self, workspace: WorkspaceId) -> Option<&MonitorId> {
+        self.home.get(&workspace)
+    }
+
+    /// Records that a workspace belongs on a monitor, without showing it.
+    pub fn set_home(&mut self, workspace: WorkspaceId, monitor: &MonitorId) {
+        self.home.insert(workspace, monitor.clone());
+    }
+
     /// Shows a workspace on a monitor and records that the user put it there.
     pub fn place(&mut self, workspace: WorkspaceId, monitor: &MonitorId) {
         self.shown.retain(|_, shown| *shown != workspace);

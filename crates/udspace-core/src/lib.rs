@@ -18,6 +18,7 @@ pub mod monitors;
 pub mod pattern;
 pub mod query;
 pub mod rules;
+pub mod saved;
 pub mod sim;
 pub mod tree;
 pub mod workspaces;

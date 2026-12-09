@@ -84,6 +84,56 @@ impl Sim {
         Self::new(config, vec![monitor("main", 0, 1200, 900)])
     }
 
+    /// UDSpace ends and starts again on the same system: the monitors and windows stay, the
+    /// window manager is new and is given `saved` to build. Every window is in sight again,
+    /// as after UDSpace ended, and gets the identifier `new_id` makes from its old one.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the config is not valid.
+    #[must_use]
+    pub fn restart(
+        &self,
+        config: &str,
+        saved: Option<crate::saved::Saved>,
+        new_id: impl Fn(&str) -> String,
+    ) -> Self {
+        let config = match Config::parse(config) {
+            Ok(config) => config,
+            Err(errors) => panic!("the scenario config is not valid: {errors:?}"),
+        };
+        let renamed = |id: &WindowId| WindowId::new(new_id(id.as_str()));
+        let windows = self
+            .windows
+            .iter()
+            .map(|(id, window)| {
+                let mut info = window.info.clone();
+                info.id = renamed(id);
+                let window = SimWindow {
+                    info,
+                    hidden: false,
+                };
+                (renamed(id), window)
+            })
+            .collect();
+        let mut sim = Self {
+            engine: Engine::new(config, Capabilities::default()),
+            monitors: self.monitors.clone(),
+            windows,
+            focused: self.focused.as_ref().map(renamed),
+            pointer: self.pointer,
+            hotkeys: Vec::new(),
+            messages: Vec::new(),
+            effects: Vec::new(),
+            reloads: 0,
+        };
+        if let Some(saved) = saved {
+            sim.engine.restore(saved);
+        }
+        sim.scan();
+        sim
+    }
+
     /// Sends everything the fake system holds as a scan.
     pub fn scan(&mut self) {
         let event = Event::Scan {
