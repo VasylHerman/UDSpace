@@ -69,7 +69,10 @@ pkill -x udspace
 ```
 
 UDSpace first brings back every window it had put out of sight, then ends. Uninstalling or
-updating through Homebrew does the same.
+updating through Homebrew does the same, and so does UDSpace itself when a part of it fails.
+
+Only a forced end leaves windows out of sight: `kill -9`, or the computer losing power. Start
+UDSpace again and it takes those windows back into the layout.
 
 ## Download
 

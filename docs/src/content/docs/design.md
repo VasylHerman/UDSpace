@@ -78,8 +78,10 @@ The same threads carry out what the core decides:
   neighbouring monitor. Bringing it back returns it to the frame it had.
 - **Animations are switched off while placing** for applications that an assistive tool
   switched to animated moves.
-- **When UDSpace ends, parked windows come back first.** This covers quitting it and the
-  signals that end it; it does not cover a crash.
+- **When UDSpace ends, parked windows come back first.** This covers quitting it, the signals
+  that end it, and a fault in any of its threads: the thread that failed brings back the
+  windows it knows, the others are asked to, and then UDSpace ends. It does not cover a
+  forced end such as `kill -9`.
 - **Focus goes both ways.** The worker of the application in front reports its focused window
   whenever the application announces a change. To focus a window, its worker brings the
   application to the front, makes the window the main one and raises it.
