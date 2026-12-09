@@ -190,7 +190,7 @@ dependencies = [
 
 [[package]]
 name = "udspace"
-version = "0.0.21"
+version = "0.0.22"
 dependencies = [
  "udspace-core",
  "udspace-macos",
@@ -198,7 +198,7 @@ dependencies = [
 
 [[package]]
 name = "udspace-core"
-version = "0.0.21"
+version = "0.0.22"
 dependencies = [
  "regex-lite",
  "toml",
@@ -206,7 +206,7 @@ dependencies = [
 
 [[package]]
 name = "udspace-macos"
-version = "0.0.21"
+version = "0.0.22"
 dependencies = [
  "block2",
  "objc2",
