@@ -36,7 +36,7 @@ UDSpace is in early development. This page is the source of truth for what works
 | macOS backend: close a window, move the pointer, reload the config | ✅ |
 | macOS backend: minimized windows, the fullscreen of macOS, hidden applications, other desktops | ✅ |
 | Workspaces: hide and show windows | ✅ |
-| Multiple monitors, pinning, per-monitor gaps | ⬜ |
+| Multiple monitors, pinning, per-monitor gaps; plugging, unplugging and rearranging | ✅ |
 | Hotkeys and binding modes | ✅ |
 | Window rules | ✅ |
 | Floating windows; dialogs float and popups are left alone | ✅ |

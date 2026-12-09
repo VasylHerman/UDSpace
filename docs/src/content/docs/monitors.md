@@ -47,4 +47,5 @@ looking at moves there right away. When the monitor is plugged back in, its work
 it, and it shows the workspace it showed before.
 
 Monitors are recognized by an identifier from the system, not by position, so rearranging them
-moves no workspace.
+moves no workspace. Two monitors of the same model have different identifiers.
+`udspace list-monitors --json` shows the identifier of each monitor.

@@ -1,10 +1,46 @@
 //! The monitors, as macOS reports them.
 
+use std::ptr::NonNull;
+
 use objc2::MainThreadMarker;
 use objc2_app_kit::NSScreen;
-use objc2_foundation::NSRect;
+use objc2_core_foundation::{CFRetained, CFUUID};
+use objc2_foundation::{NSNumber, NSRect, NSString};
 use udspace_core::layout::Rect;
 use udspace_core::monitors::{Monitor, MonitorId};
+
+#[link(name = "ApplicationServices", kind = "framework")]
+unsafe extern "C" {
+    fn CGDisplayIsBuiltin(display: u32) -> u32;
+    fn CGDisplayCreateUUIDFromDisplayID(display: u32) -> *mut CFUUID;
+}
+
+/// The number macOS gives a display while it is connected.
+fn display_number(screen: &NSScreen) -> Option<u32> {
+    let key = NSString::from_str("NSScreenNumber");
+    let value = screen.deviceDescription().objectForKey(&key)?;
+    let number = value.downcast::<NSNumber>().ok()?;
+    Some(number.unsignedIntValue())
+}
+
+/// The identifier of a display that stays the same when it is unplugged and plugged in again.
+fn display_uuid(display: u32) -> Option<String> {
+    // SAFETY: plain call with a value; the result is null for a display that is gone.
+    let uuid = NonNull::new(unsafe { CGDisplayCreateUUIDFromDisplayID(display) })?;
+    // SAFETY: the function follows the "create" rule, so the caller owns the object.
+    let uuid = unsafe { CFRetained::from_raw(uuid) };
+    CFUUID::new_string(None, Some(&uuid)).map(|text| text.to_string())
+}
+
+/// The identifier UDSpace uses for a monitor: the one of the display when it has one, else
+/// its name, numbered when `copies` monitors before it have the same name.
+fn identifier(uuid: Option<String>, name: &str, copies: usize) -> String {
+    match uuid {
+        Some(uuid) if !uuid.is_empty() => uuid,
+        _ if copies == 0 => name.to_owned(),
+        _ => format!("{name} ({})", copies + 1),
+    }
+}
 
 /// Every connected monitor. The first one is the main monitor.
 #[must_use]
@@ -28,17 +64,17 @@ pub fn monitors(mtm: MainThreadMarker) -> Vec<Monitor> {
             // Two monitors of the same model have the same name: number the later ones.
             let copies = seen.iter().filter(|other| **other == name).count();
             seen.push(name.clone());
-            let id = if copies == 0 {
-                name.clone()
-            } else {
-                format!("{name} ({})", copies + 1)
-            };
+            let display = display_number(&screen);
+            let id = identifier(display.and_then(display_uuid), &name, copies);
+            // SAFETY: plain call with a value.
+            let is_built_in =
+                display.is_some_and(|display| unsafe { CGDisplayIsBuiltin(display) != 0 });
             Monitor {
                 id: MonitorId::new(id),
                 frame: flip(screen.frame(), main_height),
                 visible: flip(screen.visibleFrame(), main_height),
                 is_main: index == 0,
-                is_built_in: name.starts_with("Built-in"),
+                is_built_in,
                 name,
             }
         })
@@ -76,6 +112,26 @@ fn from_bottom_left(x: f64, y: f64, width: f64, height: f64, main_height: f64) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn when_a_display_has_an_identifier_then_the_monitor_uses_it() {
+        let uuid = "37D8832A-2D66-02CA-B9F7-8F30A301B230".to_owned();
+        assert_eq!(identifier(Some(uuid.clone()), "Studio Display", 1), uuid);
+    }
+
+    #[test]
+    fn when_a_display_has_no_identifier_then_the_monitor_uses_its_name() {
+        assert_eq!(identifier(None, "Studio Display", 0), "Studio Display");
+        assert_eq!(
+            identifier(Some(String::new()), "Studio Display", 0),
+            "Studio Display"
+        );
+    }
+
+    #[test]
+    fn when_two_displays_without_identifier_share_a_name_then_the_later_one_is_numbered() {
+        assert_eq!(identifier(None, "Studio Display", 1), "Studio Display (2)");
+    }
 
     #[test]
     fn when_the_main_screen_is_converted_then_its_origin_stays_at_zero() {
