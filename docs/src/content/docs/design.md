@@ -101,6 +101,13 @@ The same threads carry out what the core decides:
   reload of the config, UDSpace asks macOS whether it is a login item and registers or
   unregisters itself when that differs from the setting. This works only for the application
   bundle, not for the bare program.
+- **While the screen is not in use, UDSpace looks away.** When the displays sleep, the
+  computer sleeps, the screen is locked or another user takes the session, applications stop
+  listing their windows and macOS may move windows around. From the announcement of such a
+  time until two seconds after it ends, no application is asked about its windows, no window
+  is moved and changes of the monitors are only remembered. Afterwards UDSpace takes the
+  monitors as they are, drops the windows that were closed in the meantime and says again
+  where every window belongs.
 - **Monitors are read again whenever macOS announces a change** of the monitors, their
   arrangement or their resolution. A monitor is identified by the identifier of its display,
   which stays the same when it is unplugged and plugged in again. After a change, windows

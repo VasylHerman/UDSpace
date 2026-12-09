@@ -8,6 +8,7 @@
 
 pub mod app;
 pub mod apps;
+pub mod away;
 pub mod ax;
 pub mod classify;
 pub mod focus_gate;

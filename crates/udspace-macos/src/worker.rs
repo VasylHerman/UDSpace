@@ -113,6 +113,8 @@ enum Request {
     Unhide,
     /// Another desktop came into view.
     DesktopChanged,
+    /// The screen went out of use (`true`) or is in use again (`false`).
+    Away(bool),
     /// The monitors changed; these are their frames now.
     Monitors(Arc<[Rect]>),
     /// Bring every parked window back, then answer.
@@ -160,6 +162,7 @@ impl Worker {
                     ignored: Vec::new(),
                     states: BTreeMap::new(),
                     app_hidden: false,
+                    away: false,
                     monitors: Arc::from(Vec::new()),
                 }
                 .run(&inbox, &queued);
@@ -218,6 +221,12 @@ impl Worker {
         let _ = self.requests.send(Request::Monitors(monitors));
     }
 
+    /// Tells the worker that the screen went out of use, or is in use again. In between the
+    /// worker does not look at the windows and moves none; orders wait.
+    pub fn away(&self, away: bool) {
+        let _ = self.requests.send(Request::Away(away));
+    }
+
     /// Tells the worker that another desktop came into view: windows that drop off the list
     /// of the application now are not closed.
     pub fn desktop_changed(&self) {
@@ -272,6 +281,8 @@ struct State {
     states: BTreeMap<WindowId, WindowState>,
     /// Whether the system has hidden the application, as last reported.
     app_hidden: bool,
+    /// The screen is not in use: nothing is looked at and nothing is moved.
+    away: bool,
     /// The frames of the monitors, as last told.
     monitors: Arc<[Rect]>,
 }
@@ -302,6 +313,33 @@ impl State {
                 inbox.recv().map_err(|_| RecvTimeoutError::Disconnected)
             };
             match request {
+                Ok(Request::Away(true)) => {
+                    self.away = true;
+                    // Windows that drop off the list of the application from now on are
+                    // not closed, like those of a desktop that went out of view.
+                    self.known.desktop_changed(Instant::now());
+                }
+                Ok(Request::Away(false)) => {
+                    self.away = false;
+                    // The announcement of a window closed in the meantime was not heard.
+                    self.forget_destroyed();
+                    self.listen();
+                    self.scan();
+                    self.check_states();
+                    self.carry_out_orders();
+                }
+                Ok(Request::Scan) if self.away => scan_queued.store(false, Ordering::Release),
+                // While the screen is not in use, what applications say about their windows
+                // is not about the user, and orders wait.
+                Ok(
+                    Request::Notice(_)
+                    | Request::Orders
+                    | Request::Focus(_)
+                    | Request::Monitors(_)
+                    | Request::DesktopChanged,
+                )
+                | Err(RecvTimeoutError::Timeout)
+                    if self.away => {}
                 Ok(Request::Notice(notice)) => self.notice(&notice),
                 Ok(Request::Scan) => {
                     scan_queued.store(false, Ordering::Release);
@@ -494,6 +532,22 @@ impl State {
         self.known
             .forget_put_away_where(|window| window.string("AXRole") == Err(Failure::Gone));
         self.report_focus(false);
+    }
+
+    /// Reports as gone every known window that does not exist any more.
+    fn forget_destroyed(&mut self) {
+        let destroyed: Vec<Element> = self
+            .known
+            .iter()
+            .filter(|(_, window)| window.string("AXRole") == Err(Failure::Gone))
+            .map(|(_, window)| window.clone())
+            .collect();
+        for window in destroyed {
+            if let Some(id) = self.known.forget(&window) {
+                self.parked.remove(&id);
+                (self.report)(Report::Gone(id));
+            }
+        }
     }
 
     /// Reports the focused window when this application is in front. `again` reports it also
