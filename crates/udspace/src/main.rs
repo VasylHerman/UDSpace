@@ -9,13 +9,18 @@ use std::process::ExitCode;
 use udspace_core::command::{self, Command};
 use udspace_core::config::Config;
 use udspace_core::config_path;
+use udspace_core::query;
+
+mod socket;
 
 const HELP: &str = "\
 UDSpace: a keyboard-driven tiling window manager
 
 USAGE: udspace                    Start UDSpace
        udspace [OPTION]
+       udspace <COMMAND>          Send a command to the running UDSpace
        udspace <COMMAND> --help
+       udspace list-windows | list-workspaces | list-monitors [--json]
 
 OPTIONS:
   --check-permission
@@ -30,9 +35,10 @@ OPTIONS:
 
 `udspace <COMMAND> --help` describes one command, for example `udspace resize --help`.
 
-UDSpace is in early development: it tiles your windows, but has no keyboard
-shortcuts yet. Start it with `open -a UDSpace`, so macOS asks for UDSpace and
-not for your terminal. Stop it with `pkill -x udspace`.
+UDSpace is in early development: it tiles your windows and takes commands from
+this program, but has no keyboard shortcuts yet. Start it with `open -a UDSpace`,
+so macOS asks for UDSpace and not for your terminal. Stop it with
+`pkill -x udspace`.
 Docs: https://vasylherman.github.io/UDSpace/";
 
 fn main() -> ExitCode {
@@ -72,7 +78,9 @@ fn main() -> ExitCode {
             }
             ExitCode::SUCCESS
         }
-        [name, rest @ ..] if command::spec_of(name).is_some() => run_command(&args, rest),
+        [name, rest @ ..] if command::spec_of(name).is_some() || is_query(name) => {
+            run_command(&args, rest)
+        }
         other => {
             eprintln!(
                 "udspace: unrecognized arguments: {}\n\n{HELP}",
@@ -86,7 +94,62 @@ fn main() -> ExitCode {
 /// Starts the window manager.
 #[cfg(target_os = "macos")]
 fn start() -> ExitCode {
-    udspace_macos::app::run(load_config())
+    use std::time::Duration;
+    use udspace_core::engine::{Effect, Event};
+    use udspace_core::ipc::Answer;
+
+    /// How long a command waits for the window manager.
+    const WAIT: Duration = Duration::from_secs(3);
+
+    let path = socket::path();
+    if socket::is_served(&path) {
+        eprintln!("udspace: UDSpace is already running");
+        return ExitCode::FAILURE;
+    }
+    udspace_macos::app::run(load_config(), move |handle| {
+        let busy = || Answer::failed("UDSpace is starting or busy; try again".to_owned());
+        let serve = move |words: Vec<String>| match query::parse(&words) {
+            Some(Err(problem)) => Answer::usage(problem),
+            Some(Ok((query, as_json))) => handle
+                .ask(WAIT, move |engine| {
+                    (query::answer(engine, query, as_json), Vec::new())
+                })
+                .map_or_else(busy, Answer::ok),
+            None => match Command::parse(&words.join(" ")) {
+                Err(error) => Answer::usage(error.to_string()),
+                Ok(command) => handle
+                    .ask(WAIT, move |engine| {
+                        // What the window manager would tell the user goes back to the
+                        // command line that sent the command.
+                        let (said, effects): (Vec<Effect>, Vec<Effect>) = engine
+                            .handle(Event::Command(command))
+                            .into_iter()
+                            .partition(|effect| matches!(effect, Effect::ShowMessage(_)));
+                        let said: Vec<String> = said
+                            .into_iter()
+                            .filter_map(|effect| match effect {
+                                Effect::ShowMessage(text) => Some(text),
+                                _ => None,
+                            })
+                            .collect();
+                        (said, effects)
+                    })
+                    .map_or_else(busy, |said| {
+                        if said.is_empty() {
+                            Answer::ok(String::new())
+                        } else {
+                            Answer::failed(said.join("\n"))
+                        }
+                    }),
+            },
+        };
+        if let Err(error) = socket::serve(&path, serve) {
+            eprintln!(
+                "udspace: cannot listen on {}: {error}; the udspace command will not work",
+                path.display()
+            );
+        }
+    })
 }
 
 /// The config UDSpace runs with: the file it reads, or the built-in one when there is no file
@@ -202,25 +265,42 @@ fn check_config(path: &Path, is_default_path: bool) -> ExitCode {
     }
 }
 
-/// Handles `udspace <command> ...`: prints the command's help, or checks the command.
-///
-/// Sending a command needs the running window manager, which does not exist yet.
+fn is_query(name: &str) -> bool {
+    query::QUERIES.iter().any(|spec| spec.name == name)
+}
+
+/// Handles `udspace <command> ...`: prints the command's help, or sends the command to the
+/// running UDSpace and prints its answer.
 fn run_command(words: &[String], rest: &[&str]) -> ExitCode {
     if rest.iter().any(|word| matches!(*word, "-h" | "--help")) {
         if let Some(spec) = command::spec_of(&words[0]) {
             println!("{}", spec.help());
+        } else if let Some(spec) = query::QUERIES.iter().find(|spec| spec.name == words[0]) {
+            println!("udspace {}\n\n{}", spec.usage, spec.summary);
         }
         return ExitCode::SUCCESS;
     }
-    match Command::parse(&words.join(" ")) {
-        Ok(command) => {
-            eprintln!(
-                "udspace: `{command}` is a valid command, but the window manager is not implemented yet, so it cannot run"
-            );
-            ExitCode::from(2)
+    // Mistakes are reported here, without needing a running UDSpace.
+    let problem = match query::parse(words) {
+        Some(parsed) => parsed.err(),
+        None => Command::parse(&words.join(" "))
+            .err()
+            .map(|error| error.to_string()),
+    };
+    if let Some(problem) = problem {
+        eprintln!("udspace: {problem}");
+        return ExitCode::from(2);
+    }
+    match socket::send(&socket::path(), words.to_vec()) {
+        Ok(answer) => {
+            print!("{}", answer.stdout);
+            if !answer.stderr.is_empty() {
+                eprintln!("udspace: {}", answer.stderr);
+            }
+            ExitCode::from(u8::try_from(answer.exit).unwrap_or(1))
         }
-        Err(error) => {
-            eprintln!("udspace: {error}");
+        Err(problem) => {
+            eprintln!("udspace: {problem}");
             ExitCode::from(2)
         }
     }

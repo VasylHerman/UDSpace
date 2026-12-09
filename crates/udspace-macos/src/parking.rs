@@ -24,22 +24,37 @@ pub fn spot(monitors: &[Rect], window: Rect) -> (i32, i32) {
         .saturating_add(home.height)
         .saturating_sub(window.height);
     let beside = window.y.min(lowest).max(home.y);
+    // macOS does not always let a window go as low as asked: it may keep it higher on the
+    // same side. A corner is therefore free only when nothing is beside the monitor on that
+    // side at any height, and nothing below it.
+    let whole_side = home.height.saturating_add(window.height);
     let candidates = [
-        (right, bottom),
-        (left, bottom),
-        (right, beside),
-        (left, beside),
+        (
+            (right, bottom),
+            Rect::new(right, home.y, window.width, whole_side),
+        ),
+        (
+            (left, bottom),
+            Rect::new(left, home.y, window.width, whole_side),
+        ),
+        (
+            (right, beside),
+            Rect::new(right, beside, window.width, window.height),
+        ),
+        (
+            (left, beside),
+            Rect::new(left, beside, window.width, window.height),
+        ),
     ];
     candidates
         .into_iter()
-        .find(|(x, y)| {
-            let parked = Rect::new(*x, *y, window.width, window.height);
+        .find(|(_, reach)| {
             monitors
                 .iter()
                 .filter(|monitor| **monitor != home)
-                .all(|monitor| !overlap(parked, *monitor))
+                .all(|monitor| !overlap(*reach, *monitor))
         })
-        .unwrap_or(candidates[0])
+        .map_or(candidates[0].0, |(spot, _)| spot)
 }
 
 /// Whether a parked window shows on a monitor by at most a line one point wide.
@@ -109,9 +124,19 @@ mod tests {
             is_out_of_sight(monitors, parked),
             "{parked:?} shows on one of {monitors:?}"
         );
-        for other in monitors {
-            if *other != home_of(monitors, window).unwrap() {
-                assert!(!overlap(parked, *other), "{parked:?} shows on {other:?}");
+        let home = home_of(monitors, window).unwrap();
+        // Wherever on that side macOS keeps the window, it must not show on another monitor.
+        for raised_to in [parked.y, home.y, home.y + home.height / 2] {
+            let raised = Rect::new(
+                parked.x,
+                raised_to.min(parked.y),
+                parked.width,
+                parked.height,
+            );
+            for other in monitors {
+                if *other != home {
+                    assert!(!overlap(raised, *other), "{raised:?} shows on {other:?}");
+                }
             }
         }
     }
@@ -155,6 +180,16 @@ mod tests {
         let monitors = [LEFT, right, below];
         let window = Rect::new(100, 100, 400, 300);
         assert_eq!(spot(&monitors, window), (-399, 100));
+        assert_hidden_everywhere(&monitors, window);
+    }
+
+    #[test]
+    fn when_a_taller_monitor_is_beside_then_a_window_kept_higher_still_does_not_show_on_it() {
+        // The right monitor is taller than the window's own, so it is beside every height.
+        let tall = Rect::new(1000, -200, 1000, 1400);
+        let monitors = [LEFT, tall];
+        let window = Rect::new(100, 100, 400, 300);
+        assert_eq!(spot(&monitors, window), (-399, 799));
         assert_hidden_everywhere(&monitors, window);
     }
 

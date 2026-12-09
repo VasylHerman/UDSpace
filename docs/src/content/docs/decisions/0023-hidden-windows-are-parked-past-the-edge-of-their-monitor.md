@@ -11,7 +11,8 @@ UDSpace has its own workspaces, and the windows of a workspace that is not shown
 ## Decision
 
 - A hidden window is **parked**: moved almost completely past an edge of the monitor it is on, with one point left on that monitor.
-- The spot is the first of these where the window does not overlap another monitor: past the bottom-right corner, past the bottom-left corner, beside the right edge, beside the left edge. Beside an edge the window is raised so that it does not reach below its monitor.
+- The spot is the first of these that is free: past the bottom-right corner, past the bottom-left corner, beside the right edge, beside the left edge. Beside an edge the window is raised so that it does not reach below its monitor.
+- macOS does not always let a window go as low as asked and may keep it higher on the same side. A corner therefore counts as free only when no other monitor is beside that side at any height, and none is below.
 - The backend remembers the frame the window had. Showing it again returns it there, unless the core orders another frame at the same time.
 - While a window is parked, the backend does not report where it is.
 - Before UDSpace ends, by quitting or by a signal, every parked window is brought back. UDSpace waits at most 1.5 seconds for applications to do so.

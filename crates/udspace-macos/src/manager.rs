@@ -6,8 +6,9 @@
 //! - the main thread receives what macOS announces and only passes it on;
 //! - one worker per application asks that application about its windows and moves them
 //!   ([`crate::worker`]);
-//! - one manager thread owns the list of applications and windows. It gives every change to
-//!   the *brain* as an [`Event`], in order, and carries out the [`Effect`]s the brain answers.
+//! - one manager thread owns the window manager itself, the [`Engine`], and the list of
+//!   applications and windows. It gives every change to the engine as an [`Event`], in order,
+//!   and carries out the [`Effect`]s the engine answers.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ptr::NonNull;
@@ -25,7 +26,7 @@ use objc2_app_kit::{
     NSWorkspaceDidTerminateApplicationNotification, NSWorkspaceWillLaunchApplicationNotification,
 };
 use objc2_foundation::{NSNotification, NSOperationQueue};
-use udspace_core::engine::{Effect, Event, WindowInfo};
+use udspace_core::engine::{Effect, Engine, Event, WindowInfo};
 use udspace_core::layout::Rect;
 use udspace_core::monitors::Monitor;
 use udspace_core::tree::WindowId;
@@ -52,7 +53,11 @@ enum Message {
     Event(Event),
     /// Bring every parked window back, then answer.
     BringBack(Sender<()>),
+    /// Something to do with the window manager on its own thread.
+    Call(Call),
 }
+
+type Call = Box<dyn FnOnce(&mut Engine) -> Vec<Effect> + Send>;
 
 /// A way to reach the manager from any thread.
 #[derive(Clone)]
@@ -64,6 +69,26 @@ impl Handle {
     /// Gives the window manager an event that did not come from a window, such as a command.
     pub fn send(&self, event: Event) {
         let _ = self.inbox.send(Message::Event(event));
+    }
+
+    /// Runs `work` with the window manager on its own thread and returns what it returns. The
+    /// effects `work` returns are carried out.
+    ///
+    /// Returns `None` when the window manager has not started yet or did not get to it within
+    /// `wait`.
+    pub fn ask<R: Send + 'static>(
+        &self,
+        wait: Duration,
+        work: impl FnOnce(&mut Engine) -> (R, Vec<Effect>) + Send + 'static,
+    ) -> Option<R> {
+        let (answer, answered) = mpsc::channel();
+        let call: Call = Box::new(move |engine| {
+            let (result, effects) = work(engine);
+            let _ = answer.send(result);
+            effects
+        });
+        self.inbox.send(Message::Call(call)).ok()?;
+        answered.recv_timeout(wait).ok()
     }
 
     /// Brings every window that is out of sight back to where it was, and waits for that for
@@ -102,14 +127,11 @@ impl Drop for Running {
 
 /// Starts the manager.
 ///
-/// `brain` receives every event, in order, on the manager thread, and answers with what to do.
-/// The first event is a [`Event::Scan`] with the monitors and the windows that exist already.
-/// The main thread must keep running its run loop for anything to arrive.
+/// `engine` receives every event, in order, on the manager thread. The first event is a
+/// [`Event::Scan`] with the monitors and the windows that exist already. The main thread must
+/// keep running its run loop for anything to arrive.
 #[must_use]
-pub fn start(
-    mtm: MainThreadMarker,
-    brain: impl FnMut(Event) -> Vec<Effect> + Send + 'static,
-) -> Option<Running> {
+pub fn start(mtm: MainThreadMarker, engine: Engine) -> Option<Running> {
     let (to_manager, inbox) = mpsc::channel();
 
     let from_main = to_manager.clone();
@@ -121,7 +143,7 @@ pub fn start(
     let manager = Manager {
         inbox: to_manager.clone(),
         route,
-        brain: Box::new(brain),
+        engine,
         monitor_frames: monitors.iter().map(|monitor| monitor.frame).collect(),
         apps: BTreeMap::new(),
         workers: BTreeMap::new(),
@@ -188,7 +210,7 @@ struct Manager {
     /// Where workers send what they find.
     inbox: Sender<Message>,
     route: &'static Route,
-    brain: Box<dyn FnMut(Event) -> Vec<Effect> + Send>,
+    engine: Engine,
     /// The frames of all monitors, for choosing where to park a window.
     monitor_frames: Arc<[Rect]>,
     apps: BTreeMap<i32, AppInfo>,
@@ -217,6 +239,15 @@ impl Manager {
                 Ok(Message::Report { pid, report }) => self.apply(pid, report),
                 Ok(Message::Event(event)) => self.tell(event),
                 Ok(Message::BringBack(done)) => self.bring_windows_back(&done),
+                // Before the window manager has started the call is dropped, which tells the
+                // caller that there is no answer.
+                Ok(Message::Call(call)) => {
+                    if self.first_look.is_none() {
+                        for effect in call(&mut self.engine) {
+                            self.carry_out(effect);
+                        }
+                    }
+                }
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return,
             }
@@ -247,7 +278,7 @@ impl Manager {
         }
     }
 
-    /// Gives an event to the brain and carries out what it answers. Before the window manager
+    /// Gives an event to the engine and carries out what it answers. Before the window manager
     /// has started, events about single windows are kept for its first scan.
     fn tell(&mut self, event: Event) {
         if let Some(look) = &mut self.first_look {
@@ -263,7 +294,7 @@ impl Manager {
             }
             return;
         }
-        for effect in (self.brain)(event) {
+        for effect in self.engine.handle(event) {
             self.carry_out(effect);
         }
     }

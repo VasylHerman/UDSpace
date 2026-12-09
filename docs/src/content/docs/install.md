@@ -4,7 +4,8 @@ title: "Install"
 
 :::caution
 UDSpace is in early development. It tiles your windows and applies your window rules, but it has
-no keyboard shortcuts yet, so you cannot switch workspaces. See [Status and roadmap](../roadmap/).
+no keyboard shortcuts yet. Until then you control it from a terminal, for example
+`udspace workspace 2`; see [Command line](../cli/) and [Status and roadmap](../roadmap/).
 :::
 
 ## Homebrew (macOS)

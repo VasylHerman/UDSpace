@@ -44,7 +44,7 @@ UDSpace is in early development. This page is the source of truth for what works
 | Layout kept across restart and screen lock | ⬜ |
 | Reload config on file change | ⬜ |
 | Start at login | ⬜ |
-| Command-line client | ⬜ |
+| Command-line client: every command, and queries with JSON output | ✅ |
 | Homebrew cask for the command-line binary | ✅ |
 | Homebrew install of the signed app; Accessibility permission flow | ✅ |
 
