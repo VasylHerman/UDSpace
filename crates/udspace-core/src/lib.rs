@@ -10,4 +10,7 @@ pub mod config_path;
 pub mod focus;
 pub mod keys;
 pub mod layout;
+pub mod monitors;
+pub mod pattern;
 pub mod tree;
+pub mod workspaces;

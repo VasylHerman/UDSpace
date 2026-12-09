@@ -22,6 +22,7 @@ UDSpace is in early development. This page is the source of truth for what works
 | Window tree, normalization and self-repair | ✅ |
 | Tiles and accordion layout, gaps: the computation | ✅ |
 | Focus model and most-recently-used order | ✅ |
+| Workspaces on monitors, pinning, unplug and replug: the logic | ✅ |
 | Commands (see [Commands](../commands/)) | ⬜ |
 | macOS backend: window discovery, move, resize, focus | ⬜ |
 | Workspaces: hide and show windows | ⬜ |
