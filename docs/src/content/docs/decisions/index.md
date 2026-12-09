@@ -36,3 +36,4 @@ When one is settled it becomes a page here and the issue is closed with a link t
 | [22](0022-each-application-is-asked-from-its-own-thread/) | Each application is asked from its own thread | Accepted |
 | [23](0023-hidden-windows-are-parked-past-the-edge-of-their-monitor/) | Hidden windows are parked past the edge of their monitor | Accepted |
 | [24](0024-the-command-line-talks-to-udspace-over-a-socket-file/) | The command line talks to UDSpace over a socket file | Accepted |
+| [25](0025-key-bindings-use-the-hotkey-service-of-macos/) | Key bindings use the hotkey service of macOS | Accepted |

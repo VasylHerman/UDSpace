@@ -35,10 +35,10 @@ OPTIONS:
 
 `udspace <COMMAND> --help` describes one command, for example `udspace resize --help`.
 
-UDSpace is in early development: it tiles your windows and takes commands from
-this program, but has no keyboard shortcuts yet. Start it with `open -a UDSpace`,
-so macOS asks for UDSpace and not for your terminal. Stop it with
-`pkill -x udspace`.
+UDSpace is in early development: it tiles your windows and runs your key
+bindings, but does not yet move the focus of macOS. Start it with
+`open -a UDSpace`, so macOS asks for UDSpace and not for your terminal. Stop it
+with `pkill -x udspace`.
 Docs: https://vasylherman.github.io/UDSpace/";
 
 fn main() -> ExitCode {

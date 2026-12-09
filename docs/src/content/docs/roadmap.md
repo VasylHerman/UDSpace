@@ -35,7 +35,7 @@ UDSpace is in early development. This page is the source of truth for what works
 | macOS backend: focus | ⬜ |
 | Workspaces: hide and show windows | ⬜ |
 | Multiple monitors, pinning, per-monitor gaps | ⬜ |
-| Hotkeys and binding modes | ⬜ |
+| Hotkeys and binding modes | ✅ |
 | Window rules | ⬜ |
 | Floating windows and dialog detection | ⬜ |
 | Dragging and resizing tiled windows with the pointer | ⬜ |

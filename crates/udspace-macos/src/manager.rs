@@ -33,8 +33,8 @@ use udspace_core::tree::WindowId;
 
 use crate::apps::{self, AppInfo};
 use crate::ax::{Notice, Route};
-use crate::screens;
 use crate::worker::{Report, Worker};
+use crate::{hotkeys, screens};
 
 /// How often everything is compared with reality, to correct whatever an announcement missed.
 const RESCAN_EVERY: Duration = Duration::from_secs(5);
@@ -144,6 +144,7 @@ pub fn start(mtm: MainThreadMarker, engine: Engine) -> Option<Running> {
         inbox: to_manager.clone(),
         route,
         engine,
+        keyboard_locked: false,
         monitor_frames: monitors.iter().map(|monitor| monitor.frame).collect(),
         apps: BTreeMap::new(),
         workers: BTreeMap::new(),
@@ -211,6 +212,8 @@ struct Manager {
     inbox: Sender<Message>,
     route: &'static Route,
     engine: Engine,
+    /// Whether an application had locked keyboard input at the last check.
+    keyboard_locked: bool,
     /// The frames of all monitors, for choosing where to park a window.
     monitor_frames: Arc<[Rect]>,
     apps: BTreeMap<i32, AppInfo>,
@@ -257,6 +260,7 @@ impl Manager {
                 for worker in self.workers.values() {
                     worker.scan();
                 }
+                self.notice_keyboard_lock();
                 next_rescan = Instant::now() + RESCAN_EVERY;
             }
         }
@@ -275,6 +279,22 @@ impl Manager {
                 windows: look.windows,
                 focused: None,
             });
+        }
+    }
+
+    /// Says so once when an application locks keyboard input, and once when it lets go.
+    fn notice_keyboard_lock(&mut self) {
+        let locked = hotkeys::keyboard_is_locked();
+        if locked != self.keyboard_locked {
+            self.keyboard_locked = locked;
+            if locked {
+                eprintln!(
+                    "udspace: an application has locked keyboard input, as password fields do; \
+                     key bindings do not work until it lets go"
+                );
+            } else {
+                eprintln!("udspace: keyboard input is no longer locked; key bindings work again");
+            }
         }
     }
 
@@ -322,12 +342,17 @@ impl Manager {
                 }
             }
             Effect::ShowMessage(text) => eprintln!("udspace: {text}"),
-            // Focus, closing windows, the pointer, hotkeys and reloading the config are not
-            // connected to macOS yet.
+            Effect::RegisterHotkeys(combos) => {
+                let handle = Handle {
+                    inbox: self.inbox.clone(),
+                };
+                hotkeys::register(combos, handle);
+            }
+            // Focus, closing windows, the pointer and reloading the config are not connected
+            // to macOS yet.
             Effect::Focus(_)
             | Effect::Close(_)
             | Effect::MovePointer { .. }
-            | Effect::RegisterHotkeys(_)
             | Effect::ReloadConfig => {}
         }
     }
