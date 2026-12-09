@@ -3,9 +3,8 @@ title: "Install"
 ---
 
 :::caution
-UDSpace is in early development. It tiles your windows, applies your window rules and
-runs your key bindings, but dragging or resizing a tiled window with the mouse does not change
-the layout yet. See [Status and roadmap](../roadmap/).
+UDSpace is in early development and has not reached version 1 yet. See
+[Status and roadmap](../roadmap/) for what works and what is still planned.
 :::
 
 ## Homebrew (macOS)

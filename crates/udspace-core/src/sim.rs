@@ -273,6 +273,19 @@ impl Sim {
         self.send(Event::WindowMoved { window: id, frame });
     }
 
+    /// The user presses the button on a window, to drag it or to pull an edge.
+    pub fn grab(&mut self, name: &str) {
+        self.send(Event::WindowGrabbed(WindowId::new(name)));
+    }
+
+    /// The user lets go of a window with the pointer at this point.
+    pub fn release(&mut self, name: &str, x: i32, y: i32) {
+        self.send(Event::WindowReleased {
+            window: WindowId::new(name),
+            pointer: (x, y),
+        });
+    }
+
     /// Presses a key combination such as `alt-h`.
     ///
     /// # Panics

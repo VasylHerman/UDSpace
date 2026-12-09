@@ -52,6 +52,12 @@ use crate::{hotkeys, login_item, menu_bar, pointer, screens};
 /// How often everything is compared with reality, to correct whatever an announcement missed.
 const RESCAN_EVERY: Duration = Duration::from_secs(5);
 
+/// How often the button is looked at while the user holds a window.
+const HELD_STEP: Duration = Duration::from_millis(30);
+
+/// How long after the button is up the last news about the window may still arrive.
+const AFTER_RELEASE: Duration = Duration::from_millis(80);
+
 /// How long after a change the layout is written down. Changes in that time are written
 /// together.
 const SAVE_AFTER: Duration = Duration::from_secs(3);
@@ -218,6 +224,7 @@ pub fn start(
         problems: BTreeMap::new(),
         shown_status: None,
         away: Away::new(SETTLE_AFTER_AWAY),
+        held: None,
         late_monitors: None,
         start_at_login: None,
         focus_gate: FocusGate::default(),
@@ -429,6 +436,8 @@ struct Manager {
     problems: BTreeMap<&'static str, String>,
     /// The status last given to the menu bar.
     shown_status: Option<Status>,
+    /// The window the user holds with the pointer, and since when the button is up again.
+    held: Option<(WindowId, Option<Instant>)>,
     /// Whether the screen is in use.
     away: Away,
     /// The monitors as last announced while the screen was not in use.
@@ -488,6 +497,11 @@ impl Manager {
                 .deadline()
                 .map_or(next, |deadline| deadline.min(next));
             let next = self.save_at.map_or(next, |at| at.min(next));
+            let next = if self.held.is_some() {
+                next.min(Instant::now() + HELD_STEP)
+            } else {
+                next
+            };
             match inbox.recv_timeout(next.saturating_duration_since(Instant::now())) {
                 Ok(Message::AppsChanged) => self.sync_apps(),
                 // While the screen is not in use, displays come and go; only what is there
@@ -549,6 +563,7 @@ impl Manager {
             if let Some(window) = self.focus_gate.expire(Instant::now()) {
                 self.tell(Event::WindowFocused(window));
             }
+            self.check_held();
             self.show_status();
             self.keep_layout(false);
             if self.away.returned(Instant::now()) {
@@ -603,6 +618,37 @@ impl Manager {
             for effect in self.engine.resync() {
                 self.carry_out(effect);
             }
+        }
+    }
+
+    /// Takes note when the user takes a window with the pointer: a window that moves or
+    /// changes size while the button is down.
+    fn notice_grab(&mut self, window: &WindowId) {
+        if self.held.is_none() && pointer::button_is_down() {
+            self.held = Some((window.clone(), None));
+            self.tell(Event::WindowGrabbed(window.clone()));
+        }
+    }
+
+    /// Tells the engine when the user let go of the window. The last news about where the
+    /// window is can arrive a moment after the button is up, so that moment is waited for.
+    fn check_held(&mut self) {
+        let Some((window, up_since)) = &mut self.held else {
+            return;
+        };
+        let now = Instant::now();
+        if pointer::button_is_down() {
+            *up_since = None;
+            return;
+        }
+        let since = *up_since.get_or_insert(now);
+        if now.saturating_duration_since(since) < AFTER_RELEASE {
+            return;
+        }
+        let window = window.clone();
+        self.held = None;
+        if let Some(pointer) = pointer::position() {
+            self.tell(Event::WindowReleased { window, pointer });
         }
     }
 
@@ -930,8 +976,14 @@ impl Manager {
                 }
                 Event::WindowGone(id)
             }
-            Report::Moved { window, frame } => Event::WindowMoved { window, frame },
-            Report::Resized { window, frame } => Event::WindowResized { window, frame },
+            Report::Moved { window, frame } => {
+                self.notice_grab(&window);
+                Event::WindowMoved { window, frame }
+            }
+            Report::Resized { window, frame } => {
+                self.notice_grab(&window);
+                Event::WindowResized { window, frame }
+            }
             Report::State { window, state } => Event::WindowState { window, state },
             Report::AppHidden(hidden) => {
                 if hidden && self.engine.config().automatically_unhide_macos_hidden_apps {
