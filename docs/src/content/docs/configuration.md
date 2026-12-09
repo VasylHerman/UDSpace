@@ -16,7 +16,9 @@ udspace --config-path
 ```
 
 The file may be a symlink, so you can keep it in a dotfiles repository. UDSpace reloads the config
-when the file changes, and the `reload-config` command reloads it on demand.
+within about a second of every save, and the `reload-config` command reloads it on demand. When
+the saved file has problems, the running config stays and the
+[menu-bar icon](../menu-bar/) shows `!` until the file is fixed.
 
 ## Check your config
 

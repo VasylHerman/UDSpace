@@ -12,6 +12,7 @@ use udspace_core::config_path;
 use udspace_core::query;
 
 mod socket;
+mod watch;
 
 const HELP: &str = "\
 UDSpace: a keyboard-driven tiling window manager
@@ -111,6 +112,7 @@ fn start() -> ExitCode {
         default_config_path(),
         read_config,
         move |handle| {
+            let watching = handle.clone();
             let busy = || Answer::failed("UDSpace is starting or busy; try again".to_owned());
             let serve = move |words: Vec<String>| match query::parse(&words) {
                 _ if words.first().is_some_and(|word| word == DUMP_WINDOWS) => {
@@ -171,6 +173,15 @@ fn start() -> ExitCode {
                         }),
                 },
             };
+            // An edit of the config file applies by itself, like the `reload-config` command.
+            if let (Some(config), Ok(reload)) =
+                (default_config_path(), Command::parse("reload-config"))
+            {
+                let handle = watching.clone();
+                watch::start(config, move || {
+                    handle.send(Event::Command(reload.clone()));
+                });
+            }
             if let Err(error) = socket::serve(&path, serve) {
                 eprintln!(
                     "udspace: cannot listen on {}: {error}; the udspace command will not work",

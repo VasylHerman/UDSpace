@@ -41,3 +41,4 @@ When one is settled it becomes a page here and the issue is closed with a link t
 | [27](0027-windows-are-classified-from-recorded-attributes/) | Windows are classified from what their application says, checked against recordings | Accepted |
 | [28](0028-a-window-missing-from-the-list-is-not-always-closed/) | A window missing from the list of its application is not always closed | Accepted |
 | [29](0029-a-monitor-is-identified-by-its-display/) | A monitor is identified by its display, not by its name | Accepted |
+| [30](0030-the-config-file-is-looked-at-once-a-second/) | The config file is looked at once a second | Accepted |
