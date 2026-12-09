@@ -533,3 +533,170 @@ fn when_a_second_monitor_is_used_then_each_shows_its_own_workspace() {
     assert_eq!(sim.workspaces(), "main:1 side:2");
     assert_eq!(sim.frames(), "a 0,0 1200x900\nb 1200,0 1000x800\n");
 }
+
+// Modes and callbacks.
+
+const MODES: &str = "
+[mode.main.binding]
+alt-s = 'mode service'
+alt-h = 'focus left'
+
+[mode.service.binding]
+esc = 'mode main'
+r = ['flatten-workspace-tree', 'mode main']
+s = 'mode service'
+";
+
+fn pointer_moves(effects: &[Effect]) -> usize {
+    effects
+        .iter()
+        .filter(|effect| matches!(effect, Effect::MovePointer { .. }))
+        .count()
+}
+
+fn registrations(effects: &[Effect]) -> usize {
+    effects
+        .iter()
+        .filter(|effect| matches!(effect, Effect::RegisterHotkeys(_)))
+        .count()
+}
+
+#[test]
+fn when_switching_to_a_mode_and_back_then_exactly_its_bindings_are_registered() {
+    let mut sim = Sim::single(MODES);
+    assert_eq!(sim.engine.mode(), "main");
+    assert_eq!(sim.hotkeys(), ["alt-h", "alt-s"]);
+
+    sim.press("alt-s");
+    assert_eq!(sim.hotkeys(), ["esc", "r", "s"]);
+
+    sim.press("r");
+    assert_eq!(sim.engine.mode(), "main");
+    assert_eq!(sim.hotkeys(), ["alt-h", "alt-s"]);
+}
+
+#[test]
+fn when_the_active_mode_is_chosen_again_then_nothing_is_registered() {
+    let mut sim = Sim::single(MODES);
+    sim.press("alt-s");
+    sim.take_effects();
+
+    sim.press("s");
+
+    assert_eq!(sim.take_effects(), []);
+}
+
+#[test]
+fn when_the_mode_changes_then_its_callback_runs_once_per_change() {
+    let config = format!("on-mode-changed = ['move-mouse monitor-force-center']\n{MODES}");
+    let mut sim = Sim::single(&config);
+    sim.take_effects();
+
+    sim.press("alt-s");
+    let effects = sim.take_effects();
+    assert_eq!((registrations(&effects), pointer_moves(&effects)), (1, 1));
+
+    sim.press("s");
+    assert_eq!(sim.take_effects(), []);
+
+    sim.press("esc");
+    let effects = sim.take_effects();
+    assert_eq!((registrations(&effects), pointer_moves(&effects)), (1, 1));
+}
+
+#[test]
+fn when_the_mode_callback_changes_the_mode_then_it_does_not_run_for_ever() {
+    let config = format!("on-mode-changed = ['mode service', 'mode main']\n{MODES}");
+    let mut sim = Sim::single(&config);
+
+    sim.press("alt-s");
+
+    assert_eq!(sim.engine.mode(), "main");
+    assert_eq!(sim.hotkeys(), ["alt-h", "alt-s"]);
+    assert_eq!(
+        sim.messages(),
+        ["on-mode-changed changed the mode to 'main'; it was not run again for that change"]
+    );
+}
+
+#[test]
+fn when_focus_moves_to_another_monitor_then_the_callback_runs_once_per_change() {
+    let config =
+        format!("on-focused-monitor-changed = ['move-mouse monitor-lazy-center']\n{MODES}");
+    let two = vec![
+        monitor("main", 0, 1200, 900),
+        monitor("side", 1200, 1000, 800),
+    ];
+    let mut sim = Sim::new(&config, two);
+    sim.open("a");
+    sim.open("b");
+    assert_eq!(
+        pointer_moves(&sim.take_effects()),
+        0,
+        "starting is not a change"
+    );
+
+    sim.press("alt-h");
+    assert_eq!(pointer_moves(&sim.take_effects()), 0, "the same monitor");
+
+    sim.command("focus-monitor right");
+    assert_eq!(pointer_moves(&sim.take_effects()), 1);
+    assert_eq!(sim.pointer(), (1700, 400));
+
+    sim.command("workspace 9");
+    assert_eq!(
+        pointer_moves(&sim.take_effects()),
+        0,
+        "another workspace, the same monitor"
+    );
+
+    sim.command("workspace 1");
+    assert_eq!(pointer_moves(&sim.take_effects()), 1);
+    assert_eq!(sim.pointer(), (600, 450));
+}
+
+#[test]
+fn when_the_monitor_callback_moves_focus_then_it_does_not_run_for_ever() {
+    let config = format!("on-focused-monitor-changed = ['focus-monitor prev']\n{MODES}");
+    let two = vec![
+        monitor("main", 0, 1200, 900),
+        monitor("side", 1200, 1000, 800),
+    ];
+    let mut sim = Sim::new(&config, two);
+    let focused_workspace = |sim: &Sim| {
+        let engine = &sim.engine;
+        engine
+            .tree()
+            .workspace_name(engine.focus().workspace())
+            .map(str::to_owned)
+    };
+
+    sim.command("focus-monitor right");
+
+    assert_eq!(
+        focused_workspace(&sim).as_deref(),
+        Some("1"),
+        "the callback sent focus back once and was not run for its own change"
+    );
+    assert_eq!(sim.messages(), [""; 0]);
+}
+
+#[test]
+fn when_udspace_has_started_then_the_startup_commands_run_once() {
+    let config = format!("after-startup-command = ['workspace 5', 'mode service']\n{MODES}");
+    let mut sim = Sim::single(&config);
+
+    assert_eq!(sim.workspaces(), "main:5");
+    assert_eq!(sim.engine.mode(), "service");
+    assert_eq!(sim.hotkeys(), ["esc", "r", "s"]);
+
+    sim.press("esc");
+    sim.command("workspace 1");
+    sim.scan();
+    assert_eq!(
+        sim.workspaces(),
+        "main:1",
+        "a later scan does not start again"
+    );
+    assert_eq!(sim.engine.mode(), "main");
+}
