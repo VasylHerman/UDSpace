@@ -54,6 +54,53 @@ title: "Команди"
 | `reload-config` | Перечитує файл конфігурації. Файл із помилками не завантажується, і чинна конфігурація лишається. |
 | `run-callback [--for-every-window] on-window-detected` | Знову застосовує правила для вікон: до активного вікна або до всіх вікон. |
 
+## Приклад кожної команди
+
+Комбінація для кожної команди. Клавіші — лише приклад.
+
+```toml
+[mode.main.binding]
+    # Focus and movement
+    alt-h = 'focus left'
+    alt-shift-h = 'move left'
+    alt-ctrl-h = 'swap left'
+    alt-shift-ctrl-h = 'join-with left'
+    alt-v = 'split vertical'
+    alt-period = 'focus-monitor next'
+    alt-m = 'move-mouse window-lazy-center'
+
+    # Size and layout
+    alt-equal = 'resize smart +50'
+    alt-minus = 'resize width -50'
+    alt-0 = 'resize height 400'
+    alt-b = 'balance-sizes'
+    alt-slash = 'layout tiles horizontal vertical'
+    alt-t = 'layout floating tiling'
+    alt-f = 'fullscreen'
+    alt-r = 'flatten-workspace-tree'
+
+    # Workspaces and monitors
+    alt-1 = 'workspace 1'
+    alt-tab = 'workspace-back-and-forth'
+    alt-shift-1 = 'move-node-to-workspace 1'
+    alt-shift-period = 'move-node-to-monitor --wrap-around next'
+    alt-shift-tab = 'move-workspace-to-monitor --wrap-around next'
+    alt-s = 'summon-workspace mail'
+
+    # Windows
+    alt-q = 'close'
+    alt-shift-q = 'close-all-windows-but-current'
+
+    # UDSpace itself
+    alt-shift-semicolon = 'mode service'
+    alt-shift-r = 'reload-config'
+    alt-ctrl-r = 'run-callback --for-every-window on-window-detected'
+
+[mode.service.binding]
+    # Several commands in one binding run in order.
+    esc = ['reload-config', 'mode main']
+```
+
 ## Як працюють команди з напрямком
 
 `left` і `right` діють у найближчому горизонтальному контейнері навколо активного вікна; `up` і

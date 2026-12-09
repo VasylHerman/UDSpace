@@ -54,6 +54,53 @@ Commands are what a key binding or a window rule runs. This is the v1 set.
 | `reload-config` | Reload the config file. A file with problems is not loaded and the running config stays. |
 | `run-callback [--for-every-window] on-window-detected` | Run the window rules again, for the focused window or for every window. |
 
+## An example of every command
+
+A binding for each command. The keys are only examples.
+
+```toml
+[mode.main.binding]
+    # Focus and movement
+    alt-h = 'focus left'
+    alt-shift-h = 'move left'
+    alt-ctrl-h = 'swap left'
+    alt-shift-ctrl-h = 'join-with left'
+    alt-v = 'split vertical'
+    alt-period = 'focus-monitor next'
+    alt-m = 'move-mouse window-lazy-center'
+
+    # Size and layout
+    alt-equal = 'resize smart +50'
+    alt-minus = 'resize width -50'
+    alt-0 = 'resize height 400'
+    alt-b = 'balance-sizes'
+    alt-slash = 'layout tiles horizontal vertical'
+    alt-t = 'layout floating tiling'
+    alt-f = 'fullscreen'
+    alt-r = 'flatten-workspace-tree'
+
+    # Workspaces and monitors
+    alt-1 = 'workspace 1'
+    alt-tab = 'workspace-back-and-forth'
+    alt-shift-1 = 'move-node-to-workspace 1'
+    alt-shift-period = 'move-node-to-monitor --wrap-around next'
+    alt-shift-tab = 'move-workspace-to-monitor --wrap-around next'
+    alt-s = 'summon-workspace mail'
+
+    # Windows
+    alt-q = 'close'
+    alt-shift-q = 'close-all-windows-but-current'
+
+    # UDSpace itself
+    alt-shift-semicolon = 'mode service'
+    alt-shift-r = 'reload-config'
+    alt-ctrl-r = 'run-callback --for-every-window on-window-detected'
+
+[mode.service.binding]
+    # Several commands in one binding run in order.
+    esc = ['reload-config', 'mode main']
+```
+
 ## How directional commands work
 
 `left` and `right` act in the nearest horizontal container around the focused window; `up` and

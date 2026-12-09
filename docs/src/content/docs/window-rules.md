@@ -33,6 +33,45 @@ All conditions in one rule must match.
 | `if.workspace` | The window appeared on this workspace. |
 | `if.during-startup` | `true`: only while UDSpace is starting. `false`: only after. |
 
+## An example of every condition
+
+A rule for each condition, and one that combines them.
+
+```toml
+# By the identifier of the application.
+[[on-window-detected]]
+if.app-id = 'com.apple.mail'
+run = 'move-node-to-workspace mail'
+
+# By a part of the name of the application.
+[[on-window-detected]]
+if.app-name-regex-substring = 'calendar|reminders'
+run = 'move-node-to-workspace plan'
+
+# By a part of the title of the window.
+[[on-window-detected]]
+if.window-title-regex-substring = '^Picture in Picture$'
+run = 'layout floating'
+
+# By the workspace the window appeared on.
+[[on-window-detected]]
+if.workspace = 'scratch'
+run = 'layout floating'
+
+# Only for windows that were open before UDSpace started.
+[[on-window-detected]]
+if.during-startup = true
+if.app-id = 'com.apple.Notes'
+run = 'move-node-to-workspace notes'
+
+# Several conditions, several commands, and the rules after this one are checked too.
+[[on-window-detected]]
+if.app-id = 'com.apple.Terminal'
+if.window-title-regex-substring = 'ssh'
+check-further-callbacks = true
+run = ['layout tiling', 'move-node-to-workspace 2']
+```
+
 ## Finding an application's identifier on macOS
 
 ```sh

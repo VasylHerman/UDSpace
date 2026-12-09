@@ -29,7 +29,7 @@ UDSpace is in early development. This page is the source of truth for what works
 | Engine: events in, effects out; simulated backend for scenario tests | ✅ |
 | Binding modes and callbacks: the logic | ✅ |
 | The core is linted and tested on Linux in every `ci` run | ✅ |
-| Commands (see [Commands](../commands/)) | ⬜ |
+| Commands (see [Commands](../commands/)) | ✅ |
 | macOS backend: knows every application and window, and each change | ✅ |
 | macOS backend: tiles windows, parks the ones of workspaces not shown | ✅ |
 | macOS backend: focus | ✅ |
@@ -51,6 +51,7 @@ UDSpace is in early development. This page is the source of truth for what works
 | Command-line client: every command, and queries with JSON output | ✅ |
 | Homebrew cask for the command-line binary | ✅ |
 | Homebrew install of the signed app; Accessibility permission flow | ✅ |
+| User guide: getting started, an example of every setting, command and rule condition, troubleshooting | ✅ |
 
 ## Linux (Ubuntu Desktop)
 

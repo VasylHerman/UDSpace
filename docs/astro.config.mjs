@@ -33,7 +33,7 @@ export default defineConfig({
 				{
 					label: 'User guide',
 					translations: { uk: 'Посібник користувача' },
-					items: ['install', 'configuration', 'commands', 'cli', 'menu-bar', 'window-rules', 'monitors', 'files', 'linux'],
+					items: ['install', 'getting-started', 'configuration', 'commands', 'cli', 'menu-bar', 'window-rules', 'monitors', 'files', 'troubleshooting', 'linux'],
 				},
 				{
 					label: 'Project',
