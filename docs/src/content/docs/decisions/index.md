@@ -40,3 +40,4 @@ When one is settled it becomes a page here and the issue is closed with a link t
 | [26](0026-a-focus-order-holds-back-late-focus-reports/) | A focus order holds back late focus reports | Accepted |
 | [27](0027-windows-are-classified-from-recorded-attributes/) | Windows are classified from what their application says, checked against recordings | Accepted |
 | [28](0028-a-window-missing-from-the-list-is-not-always-closed/) | A window missing from the list of its application is not always closed | Accepted |
+| [29](0029-a-monitor-is-identified-by-its-display/) | A monitor is identified by its display, not by its name | Accepted |

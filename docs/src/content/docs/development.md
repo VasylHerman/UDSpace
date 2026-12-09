@@ -160,6 +160,7 @@ SSH, with tools macOS already has:
 | Read where every window is | `osascript` with System Events |
 | Press keys | `osascript` with System Events |
 | Move, click and drag the pointer | `cliclick` |
+| Rearrange the monitors, or mirror them to stand in for unplugging one | `displayplacer` |
 | See the result | `screencapture` |
 
 - The first `osascript` call that uses System Events asks once, on the screen of the test

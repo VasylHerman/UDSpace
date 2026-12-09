@@ -22,11 +22,11 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2::runtime::{NSObjectProtocol, ProtocolObject};
 use objc2_app_kit::{
-    NSWorkspace, NSWorkspaceActiveSpaceDidChangeNotification,
-    NSWorkspaceDidLaunchApplicationNotification, NSWorkspaceDidTerminateApplicationNotification,
-    NSWorkspaceWillLaunchApplicationNotification,
+    NSApplicationDidChangeScreenParametersNotification, NSWorkspace,
+    NSWorkspaceActiveSpaceDidChangeNotification, NSWorkspaceDidLaunchApplicationNotification,
+    NSWorkspaceDidTerminateApplicationNotification, NSWorkspaceWillLaunchApplicationNotification,
 };
-use objc2_foundation::{NSNotification, NSOperationQueue};
+use objc2_foundation::{NSNotification, NSNotificationCenter, NSOperationQueue};
 use udspace_core::config::Config;
 use udspace_core::engine::{Effect, Engine, Event, WindowInfo};
 use udspace_core::layout::Rect;
@@ -62,6 +62,8 @@ enum Message {
     Dump(Sender<String>),
     /// Another desktop came into view.
     DesktopChanged,
+    /// The monitors may have changed; these are the ones connected now.
+    Monitors(Vec<Monitor>),
 }
 
 type Call = Box<dyn FnOnce(&mut Engine) -> Vec<Effect> + Send>;
@@ -171,6 +173,7 @@ pub fn start(
         focus_gate: FocusGate::default(),
         system_focus: None,
         monitor_frames: monitors.iter().map(|monitor| monitor.frame).collect(),
+        monitors: monitors.clone(),
         apps: BTreeMap::new(),
         workers: BTreeMap::new(),
         windows: BTreeMap::new(),
@@ -223,6 +226,28 @@ pub fn start(
                 )
             }
         })
+        .collect::<Vec<_>>();
+
+    // macOS announces every change of the monitors, their arrangement or their resolution.
+    let on_monitors = to_manager.clone();
+    let block = RcBlock::new(move |_: NonNull<NSNotification>| {
+        if let Some(mtm) = MainThreadMarker::new() {
+            let _ = on_monitors.send(Message::Monitors(screens::monitors(mtm)));
+        }
+    });
+    // SAFETY: the name is a valid static provided by AppKit; the block runs on the main
+    // queue, where the screens may be read, and sends on a channel.
+    let monitors_observer = unsafe {
+        NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
+            Some(NSApplicationDidChangeScreenParametersNotification),
+            None,
+            Some(&queue),
+            &block,
+        )
+    };
+    let workspace_observers = workspace_observers
+        .into_iter()
+        .chain([monitors_observer])
         .collect();
 
     let _ = to_manager.send(Message::AppsChanged);
@@ -258,6 +283,8 @@ struct Manager {
     system_focus: Option<WindowId>,
     /// The frames of all monitors, for choosing where to park a window.
     monitor_frames: Arc<[Rect]>,
+    /// The monitors as last told to the window manager.
+    monitors: Vec<Monitor>,
     apps: BTreeMap<i32, AppInfo>,
     workers: BTreeMap<i32, Worker>,
     /// Every known window and the application it belongs to.
@@ -280,6 +307,7 @@ impl Manager {
                 .map_or(next, |deadline| deadline.min(next));
             match inbox.recv_timeout(next.saturating_duration_since(Instant::now())) {
                 Ok(Message::AppsChanged) => self.sync_apps(),
+                Ok(Message::Monitors(monitors)) => self.monitors_changed(monitors),
                 Ok(Message::DesktopChanged) => {
                     for worker in self.workers.values() {
                         worker.desktop_changed();
@@ -347,6 +375,25 @@ impl Manager {
             for event in look.later {
                 self.tell(event);
             }
+        }
+    }
+
+    /// Takes a new list of monitors. macOS announces a change several times; a list equal to
+    /// the one before changes nothing.
+    fn monitors_changed(&mut self, monitors: Vec<Monitor>) {
+        if monitors == self.monitors || monitors.is_empty() {
+            return;
+        }
+        self.monitors.clone_from(&monitors);
+        self.monitor_frames = monitors.iter().map(|monitor| monitor.frame).collect();
+        if let Some(look) = &mut self.first_look {
+            look.monitors = monitors;
+            return;
+        }
+        self.tell(Event::MonitorsChanged(monitors));
+        // After the orders the change caused, so that each worker parks what is still parked.
+        for worker in self.workers.values() {
+            worker.monitors_changed(Arc::clone(&self.monitor_frames));
         }
     }
 

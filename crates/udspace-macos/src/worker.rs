@@ -112,6 +112,8 @@ enum Request {
     Unhide,
     /// Another desktop came into view.
     DesktopChanged,
+    /// The monitors changed; these are their frames now.
+    Monitors(Arc<[Rect]>),
     /// Bring every parked window back, then answer.
     BringBack(Sender<()>),
     Stop,
@@ -157,6 +159,7 @@ impl Worker {
                     ignored: Vec::new(),
                     states: BTreeMap::new(),
                     app_hidden: false,
+                    monitors: Arc::from(Vec::new()),
                 }
                 .run(&inbox, &queued);
             })
@@ -206,6 +209,12 @@ impl Worker {
     /// Orders a window to the front with the keyboard focus.
     pub fn focus(&self, window: WindowId) {
         let _ = self.requests.send(Request::Focus(window));
+    }
+
+    /// Tells the worker that the monitors changed: parked windows are parked again where no
+    /// monitor shows them.
+    pub fn monitors_changed(&self, monitors: Arc<[Rect]>) {
+        let _ = self.requests.send(Request::Monitors(monitors));
     }
 
     /// Tells the worker that another desktop came into view: windows that drop off the list
@@ -262,6 +271,8 @@ struct State {
     states: BTreeMap<WindowId, WindowState>,
     /// Whether the system has hidden the application, as last reported.
     app_hidden: bool,
+    /// The frames of the monitors, as last told.
+    monitors: Arc<[Rect]>,
 }
 
 impl State {
@@ -287,6 +298,11 @@ impl State {
                     self.scan();
                     // An announcement can be missed; this look is the safety net.
                     self.check_states();
+                }
+                Ok(Request::Monitors(monitors)) => {
+                    // Orders that came with the change are carried out first.
+                    self.carry_out_orders();
+                    self.park_again(&monitors);
                 }
                 Ok(Request::DesktopChanged) => {
                     self.known.desktop_changed(Instant::now());
@@ -353,6 +369,7 @@ impl State {
                 let Ok(now) = window.frame() else {
                     return;
                 };
+                self.monitors = Arc::clone(monitors);
                 let (x, y) = parking::spot(monitors, now);
                 if window.set_position(x, y).is_ok() {
                     self.parked.insert(id.clone(), order.frame.unwrap_or(now));
@@ -361,7 +378,7 @@ impl State {
             Some(Sight::Back) => {
                 let was_at = self.parked.remove(id);
                 if let Some(frame) = order.frame.or(was_at) {
-                    self.put(id, &window, frame);
+                    self.put(id, &window, parking::on_a_monitor(&self.monitors, frame));
                 }
             }
             None => {
@@ -398,7 +415,20 @@ impl State {
     fn bring_all_back(&mut self) {
         for (id, frame) in std::mem::take(&mut self.parked) {
             if let Some(window) = self.known.handle_of(&id).cloned() {
-                self.put(&id, &window, frame);
+                self.put(&id, &window, parking::on_a_monitor(&self.monitors, frame));
+            }
+        }
+    }
+
+    /// Parks every parked window again, for monitors that changed: the spot it was at may
+    /// show on a monitor now.
+    fn park_again(&mut self, monitors: &Arc<[Rect]>) {
+        self.monitors = Arc::clone(monitors);
+        for (id, back_to) in &self.parked {
+            if let Some(window) = self.known.handle_of(id) {
+                // The monitor the window returns to decides where it is parked.
+                let (x, y) = parking::spot(monitors, parking::on_a_monitor(monitors, *back_to));
+                let _ = window.set_position(x, y);
             }
         }
     }

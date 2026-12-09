@@ -87,6 +87,11 @@ The same threads carry out what the core decides:
   window, a window in the fullscreen of macOS and the windows of a hidden application are not
   tiled. The core remembers the container, position and share of space each had and puts it
   back there; when that container is gone, the window goes to the end of its workspace.
+- **Monitors are read again whenever macOS announces a change** of the monitors, their
+  arrangement or their resolution. A monitor is identified by the identifier of its display,
+  which stays the same when it is unplugged and plugged in again. After a change, windows
+  that are parked are parked again, because the old spot may show on a monitor now, and a
+  window that would return to a monitor that is gone returns to the first monitor.
 - **A window on another desktop is not closed.** An application lists only the windows of the
   desktop that is shown. A window that drops off the list is closed only when it stays missing
   for 0.7 seconds and no other desktop came into view since it was last listed. See

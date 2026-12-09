@@ -102,9 +102,43 @@ fn overlap(a: Rect, b: Rect) -> bool {
     width > 0 && height > 0
 }
 
+/// Where a window returning to `frame` should go: `frame` itself when part of it is on a
+/// monitor, else the same size at the top left of the first monitor, so that a window does
+/// not return to a monitor that was unplugged.
+#[must_use]
+pub fn on_a_monitor(monitors: &[Rect], frame: Rect) -> Rect {
+    match monitors.first() {
+        Some(first) if !monitors.iter().any(|monitor| overlap(frame, *monitor)) => Rect {
+            x: first.x,
+            y: first.y,
+            ..frame
+        },
+        _ => frame,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn when_a_window_returns_to_a_monitor_that_is_connected_then_its_frame_is_kept() {
+        let frame = Rect::new(1100, 50, 400, 300);
+        let right = Rect::new(1000, 0, 1000, 1000);
+        assert_eq!(on_a_monitor(&[LEFT, right], frame), frame);
+    }
+
+    #[test]
+    fn when_a_window_returns_to_a_monitor_that_is_gone_then_it_goes_to_the_first_one() {
+        let frame = Rect::new(1100, 50, 400, 300);
+        assert_eq!(on_a_monitor(&[LEFT], frame), Rect::new(0, 0, 400, 300));
+    }
+
+    #[test]
+    fn when_no_monitor_is_known_then_the_frame_is_kept() {
+        let frame = Rect::new(1100, 50, 400, 300);
+        assert_eq!(on_a_monitor(&[], frame), frame);
+    }
 
     const LEFT: Rect = Rect {
         x: 0,
