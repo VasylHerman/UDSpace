@@ -96,6 +96,9 @@ and is needed only for the docs, never for UDSpace itself.
   `docs/src/styles/custom.css`.
 - A page named `.mdx` can use components such as cards and tabs; a `:::note` or `:::caution` block
   in any page becomes a callout.
+- Plain-text copies of the English pages for AI agents are generated at build time:
+  [`llms.txt`](https://vasylherman.github.io/UDSpace/llms.txt) (index), `llms-full.txt` (every
+  page) and `llms-small.txt` (shortened).
 - Link to another page with a relative address that ends in a slash, such as `../install/`.
   `mise run docs:links` fails the build when a link inside the site leads nowhere.
 
