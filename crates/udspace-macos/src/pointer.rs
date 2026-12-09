@@ -12,6 +12,7 @@ unsafe extern "C" {
     fn CGWarpMouseCursorPosition(position: CGPoint) -> i32;
     fn CGAssociateMouseAndMouseCursorPosition(connected: u32) -> i32;
     fn CFRelease(object: *mut c_void);
+    fn CGEventSourceButtonState(state: i32, button: u32) -> bool;
 }
 
 /// Where the pointer is, in screen coordinates with the origin at the top left of the main
@@ -30,6 +31,16 @@ pub fn position() -> Option<(i32, i32)> {
         point
     };
     Some((round(point.x), round(point.y)))
+}
+
+/// Whether the main button of the mouse or trackpad is held down.
+#[must_use]
+pub fn button_is_down() -> bool {
+    // What every input device together says, for the left button.
+    const ALL_DEVICES: i32 = 0;
+    const LEFT: u32 = 0;
+    // SAFETY: a plain call with two constants that only reads the state of the button.
+    unsafe { CGEventSourceButtonState(ALL_DEVICES, LEFT) }
 }
 
 /// Whether the pointer should be moved: always, or only when it is outside `unless_within`.

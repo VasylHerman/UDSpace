@@ -44,3 +44,4 @@ When one is settled it becomes a page here and the issue is closed with a link t
 | [30](0030-the-config-file-is-looked-at-once-a-second/) | The config file is looked at once a second | Accepted |
 | [31](0031-udspace-looks-away-while-the-screen-is-not-in-use/) | UDSpace looks away while the screen is not in use | Accepted |
 | [32](0032-the-layout-is-kept-in-a-file-and-windows-are-found-by-application-and-title/) | The layout is kept in a file and windows are found by application and title | Accepted |
+| [33](0033-a-drag-is-read-when-the-button-is-let-go/) | A drag is read when the button is let go | Accepted |

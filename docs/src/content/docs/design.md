@@ -114,6 +114,13 @@ The same threads carry out what the core decides:
   a file three seconds after it changed, and when UDSpace ends. At the next start the engine
   is given the description and, at its first scan, pairs the saved windows with the windows
   that exist and builds the tree out of them. See [Files](../files/).
+- **A window the user holds is left alone.** When a window moves or changes size while the
+  button of the mouse is down, the backend tells the engine that the window was taken, and
+  looks at the button thirty times a second until it is up. In between the engine does not
+  ask the window back into its frame. When the button is up, the engine compares where the
+  window was taken with where it was left and changes the tree: an edge that was pulled
+  moves room between the window and its neighbour, a drop on another tiled window swaps the
+  two, a drop on another monitor moves the window to the workspace there.
 - **Monitors are read again whenever macOS announces a change** of the monitors, their
   arrangement or their resolution. A monitor is identified by the identifier of its display,
   which stays the same when it is unplugged and plugged in again. After a change, windows

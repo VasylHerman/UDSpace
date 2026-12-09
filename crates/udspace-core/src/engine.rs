@@ -10,6 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+mod grab;
 mod persist;
 
 use crate::arrange::{Arrange, Fullscreen};
@@ -130,6 +131,18 @@ pub enum Event {
         /// Its new frame.
         frame: Rect,
     },
+    /// The user took a window with the pointer, to drag it or to pull one of its edges. Until
+    /// [`Event::WindowReleased`] the window is left where the user puts it.
+    WindowGrabbed(WindowId),
+    /// The user let go of the window. Where it was left decides what changes: pulled by an
+    /// edge, it takes room from its neighbour on that side; dropped on another tiled window,
+    /// the two change places; dropped on another monitor, it moves to the workspace there.
+    WindowReleased {
+        /// The window.
+        window: WindowId,
+        /// Where the pointer was when the button was let go.
+        pointer: (i32, i32),
+    },
     /// The system minimized a window, put it in its own fullscreen, or undid that.
     WindowState {
         /// The window.
@@ -229,6 +242,8 @@ pub struct Engine {
     /// The window the backend has focused, as far as the engine knows.
     backend_focus: Option<WindowId>,
     started: bool,
+    /// The window the user holds with the pointer.
+    held: Option<grab::Held>,
     /// A saved layout to build at the first scan.
     to_restore: Option<crate::saved::Saved>,
     /// The monitor that showed the focused workspace after the last event.
@@ -271,6 +286,7 @@ impl Engine {
             backend_focus: None,
             started: false,
             to_restore: None,
+            held: None,
             focused_monitor: None,
             in_mode_callback: false,
             effects: Vec::new(),
@@ -343,6 +359,8 @@ impl Engine {
                 self.normalize();
                 self.fullscreen.forget_stale(&self.tree);
             }
+            Event::WindowGrabbed(window) => self.grabbed(&window),
+            Event::WindowReleased { window, pointer } => self.released(&window, pointer),
             Event::WindowFocused(window) => self.backend_focused(&window),
             Event::AppLaunched { .. } => {}
             Event::AppQuit { app_id } => {
@@ -608,6 +626,9 @@ impl Engine {
     }
 
     fn gone(&mut self, window: &WindowId) {
+        if self.held_window() == Some(window) {
+            self.held = None;
+        }
         let _ = self.tree.remove_window(window);
         self.windows.remove(window);
         self.requested.remove(window);
@@ -958,7 +979,12 @@ impl Engine {
         }
 
         let placed: BTreeSet<WindowId> = frames.iter().map(|(window, ..)| window.clone()).collect();
+        let held = self.held_window().cloned();
         for (window, frame, tiled) in frames {
+            // A window the user holds is where the user wants it for now.
+            if held.as_ref() == Some(&window) {
+                continue;
+            }
             let Some(info) = self.windows.get_mut(&window) else {
                 continue;
             };
