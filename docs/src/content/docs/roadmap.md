@@ -21,6 +21,7 @@ UDSpace is in early development. This page is the source of truth for what works
 | Key names and commands checked in the config; `udspace <command> --help` | ✅ |
 | Window tree, normalization and self-repair | ✅ |
 | Tiles and accordion layout, gaps: the computation | ✅ |
+| Focus model and most-recently-used order | ✅ |
 | Commands (see [Commands](../commands/)) | ⬜ |
 | macOS backend: window discovery, move, resize, focus | ⬜ |
 | Workspaces: hide and show windows | ⬜ |

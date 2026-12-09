@@ -67,6 +67,18 @@ The tree can also **check and repair itself**. If a bug ever leaves it damaged (
 twice, a window nothing lists, a loop), the repair keeps every window it can still find, puts
 orphans back into their workspace, and reports what it found.
 
+## Focus
+
+Focus is a workspace and, unless that workspace has no window that can take it, a window. It is
+stored as identifiers and looked up in the tree every time it is read, so it can never point at a
+window that is gone.
+
+- The core remembers the order in which windows had focus. When the focused window closes, the
+  window focused before it on the same workspace takes over; an empty workspace is focused itself.
+- A workspace returns to the window it last had focused when you switch back to it.
+- Minimized windows and windows of a hidden application cannot take focus.
+- The previously active workspace is remembered for `workspace-back-and-forth`.
+
 ## Rules the code follows
 
 1. **The core is pure.** It takes an event and the current state and returns the new state plus a
