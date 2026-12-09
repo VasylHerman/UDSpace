@@ -25,9 +25,6 @@ OPTIONS:
                    Check a config file and print every problem with its line and
                    column. Without FILE, checks the config UDSpace reads
   --list-commands  Print every command with its arguments and exit
-  --watch-windows  Print every window UDSpace sees, then every change as it
-                   happens, until interrupted. For finding out why a window is
-                   handled the way it is
   -v, --version    Print the version and exit
   -h, --help       Print this help and exit
 
@@ -48,7 +45,6 @@ fn main() -> ExitCode {
     {
         [] => start(),
         ["--check-permission"] => check_permission(),
-        ["--watch-windows"] => watch_windows(),
         ["-h" | "--help"] => {
             println!("{HELP}");
             ExitCode::SUCCESS
@@ -144,69 +140,6 @@ fn check_permission() -> ExitCode {
 fn check_permission() -> ExitCode {
     println!("accessibility: no permission is needed on this system");
     ExitCode::SUCCESS
-}
-
-/// Prints every window, then every change, each with the time since the start.
-#[cfg(target_os = "macos")]
-fn watch_windows() -> ExitCode {
-    use std::time::Instant;
-    use udspace_core::engine::Event;
-
-    let started = Instant::now();
-    udspace_macos::manager::watch(move |event| {
-        let describe = |window: &udspace_core::engine::WindowInfo| {
-            format!(
-                "window appeared  {}  {} ({})  {:?}  {},{} {}x{}  {:?}",
-                window.id.as_str(),
-                window.app_name,
-                window.app_id,
-                window.title,
-                window.frame.x,
-                window.frame.y,
-                window.frame.width,
-                window.frame.height,
-                window.kind
-            )
-        };
-        let now = started.elapsed().as_secs_f64();
-        let text = match event {
-            Event::Scan { windows, .. } => {
-                for window in &windows {
-                    println!("{now:>9.3}  {}", describe(window));
-                }
-                return;
-            }
-            Event::WindowAppeared(window) => describe(&window),
-            Event::WindowGone(window) => format!("window gone      {}", window.as_str()),
-            Event::WindowMoved { window, frame } => format!(
-                "window moved     {}  {},{} {}x{}",
-                window.as_str(),
-                frame.x,
-                frame.y,
-                frame.width,
-                frame.height
-            ),
-            Event::WindowResized { window, frame } => format!(
-                "window resized   {}  {},{} {}x{}",
-                window.as_str(),
-                frame.x,
-                frame.y,
-                frame.width,
-                frame.height
-            ),
-            Event::AppLaunched { app_id } => format!("app launched     {app_id}"),
-            Event::AppQuit { app_id } => format!("app quit         {app_id}"),
-            _ => return,
-        };
-        println!("{now:>9.3}  {text}");
-    })
-}
-
-/// Prints every window, then every change, each with the time since the start.
-#[cfg(not(target_os = "macos"))]
-fn watch_windows() -> ExitCode {
-    eprintln!("udspace: this system is not supported yet; see `udspace --help`");
-    ExitCode::from(2)
 }
 
 /// The config file UDSpace reads, when the environment says where the config directory is.
