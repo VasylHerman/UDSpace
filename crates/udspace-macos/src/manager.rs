@@ -33,6 +33,7 @@ use udspace_core::tree::WindowId;
 
 use crate::apps::{self, AppInfo};
 use crate::ax::{Notice, Route};
+use crate::focus_gate::FocusGate;
 use crate::worker::{Report, Worker};
 use crate::{hotkeys, screens};
 
@@ -145,6 +146,8 @@ pub fn start(mtm: MainThreadMarker, engine: Engine) -> Option<Running> {
         route,
         engine,
         keyboard_locked: false,
+        focus_gate: FocusGate::default(),
+        system_focus: None,
         monitor_frames: monitors.iter().map(|monitor| monitor.frame).collect(),
         apps: BTreeMap::new(),
         workers: BTreeMap::new(),
@@ -214,6 +217,10 @@ struct Manager {
     engine: Engine,
     /// Whether an application had locked keyboard input at the last check.
     keyboard_locked: bool,
+    /// Holds back focus reports that would undo a focus order.
+    focus_gate: FocusGate,
+    /// The window macOS last reported as focused.
+    system_focus: Option<WindowId>,
     /// The frames of all monitors, for choosing where to park a window.
     monitor_frames: Arc<[Rect]>,
     apps: BTreeMap<i32, AppInfo>,
@@ -232,6 +239,10 @@ impl Manager {
                 .first_look
                 .as_ref()
                 .map_or(next_rescan, |look| look.until.min(next_rescan));
+            let next = self
+                .focus_gate
+                .deadline()
+                .map_or(next, |deadline| deadline.min(next));
             match inbox.recv_timeout(next.saturating_duration_since(Instant::now())) {
                 Ok(Message::AppsChanged) => self.sync_apps(),
                 Ok(Message::Notice(notice)) => {
@@ -255,6 +266,9 @@ impl Manager {
                 Err(RecvTimeoutError::Disconnected) => return,
             }
             self.start_when_ready();
+            if let Some(window) = self.focus_gate.expire(Instant::now()) {
+                self.tell(Event::WindowFocused(window));
+            }
             if Instant::now() >= next_rescan {
                 self.sync_apps();
                 for worker in self.workers.values() {
@@ -277,7 +291,7 @@ impl Manager {
             self.tell(Event::Scan {
                 monitors: look.monitors,
                 windows: look.windows,
-                focused: None,
+                focused: self.system_focus.clone(),
             });
         }
     }
@@ -319,7 +333,7 @@ impl Manager {
         }
     }
 
-    fn carry_out(&self, effect: Effect) {
+    fn carry_out(&mut self, effect: Effect) {
         let worker_of = |window: &WindowId| {
             self.windows
                 .get(window)
@@ -348,12 +362,15 @@ impl Manager {
                 };
                 hotkeys::register(combos, handle);
             }
-            // Focus, closing windows, the pointer and reloading the config are not connected
-            // to macOS yet.
-            Effect::Focus(_)
-            | Effect::Close(_)
-            | Effect::MovePointer { .. }
-            | Effect::ReloadConfig => {}
+            Effect::Focus(window) => {
+                let ordered = worker_of(&window).map(|worker| worker.focus(window.clone()));
+                if ordered.is_some() {
+                    self.focus_gate.order(window, Instant::now());
+                }
+            }
+            // Closing windows, the pointer and reloading the config are not connected to
+            // macOS yet.
+            Effect::Close(_) | Effect::MovePointer { .. } | Effect::ReloadConfig => {}
         }
     }
 
@@ -459,6 +476,17 @@ impl Manager {
             }
             Report::Moved { window, frame } => Event::WindowMoved { window, frame },
             Report::Resized { window, frame } => Event::WindowResized { window, frame },
+            Report::Focused(window) => {
+                self.system_focus = Some(window.clone());
+                // Before the window manager has started, the first scan carries the focus.
+                if self.first_look.is_some() {
+                    return;
+                }
+                let Some(window) = self.focus_gate.report(window, Instant::now()) else {
+                    return;
+                };
+                Event::WindowFocused(window)
+            }
             Report::Looked => {
                 if let Some(waiting) = self
                     .first_look

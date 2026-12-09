@@ -70,6 +70,8 @@ pub enum Report {
         /// Its frame now.
         frame: Rect,
     },
+    /// A window has the keyboard focus of the system.
+    Focused(WindowId),
     /// The worker looked for the windows of its application for the first time.
     Looked,
 }
@@ -79,6 +81,8 @@ enum Request {
     Scan,
     /// Orders are waiting.
     Orders,
+    /// Bring this window to the front with the keyboard focus.
+    Focus(WindowId),
     /// Bring every parked window back, then answer.
     BringBack(Sender<()>),
     Stop,
@@ -120,6 +124,7 @@ impl Worker {
                     settling_until: Instant::now() + SETTLING,
                     orders: waiting,
                     parked: BTreeMap::new(),
+                    reported_focus: None,
                 }
                 .run(&inbox, &queued);
             })
@@ -166,6 +171,11 @@ impl Worker {
         self.wake_for_orders(self.orders.bring_back(window));
     }
 
+    /// Orders a window to the front with the keyboard focus.
+    pub fn focus(&self, window: WindowId) {
+        let _ = self.requests.send(Request::Focus(window));
+    }
+
     /// Asks the worker to bring every parked window back. It answers on `done`.
     pub fn bring_all_back(&self, done: Sender<()>) {
         let _ = self.requests.send(Request::BringBack(done));
@@ -190,6 +200,8 @@ struct State {
     orders: Arc<Orders>,
     /// The windows that are parked, each with the frame it returns to.
     parked: BTreeMap<WindowId, Rect>,
+    /// The focused window as last reported, while the application is in front.
+    reported_focus: Option<WindowId>,
 }
 
 impl State {
@@ -218,6 +230,11 @@ impl State {
                     self.scan();
                 }
                 Ok(Request::Orders) => self.carry_out_orders(),
+                Ok(Request::Focus(window)) => {
+                    // A window that is still parked must be back before it is raised.
+                    self.carry_out_orders();
+                    self.focus(&window);
+                }
                 Ok(Request::BringBack(done)) => {
                     // Orders that are still waiting may park more windows: they come first.
                     self.carry_out_orders();
@@ -356,6 +373,40 @@ impl State {
         }
         self.known
             .forget_put_away_where(|window| window.string("AXRole") == Err(Failure::Gone));
+        self.report_focus(false);
+    }
+
+    /// Reports the focused window when this application is in front. `again` reports it also
+    /// when it was reported before.
+    fn report_focus(&mut self, again: bool) {
+        if self.element.flag("AXFrontmost") != Ok(true) {
+            self.reported_focus = None;
+            return;
+        }
+        let focused = self
+            .element
+            .element("AXFocusedWindow")
+            .ok()
+            .and_then(|window| self.known.id_of(&window).cloned());
+        let Some(focused) = focused else {
+            return;
+        };
+        if again || self.reported_focus.as_ref() != Some(&focused) {
+            self.reported_focus = Some(focused.clone());
+            (self.report)(Report::Focused(focused));
+        }
+    }
+
+    /// Brings a window to the front and gives it the keyboard focus.
+    fn focus(&mut self, id: &WindowId) {
+        let Some(window) = self.known.handle_of(id) else {
+            return;
+        };
+        // The application first, so that the window is raised above those of other
+        // applications too.
+        let _ = self.element.set_flag("AXFrontmost", true);
+        let _ = window.set_flag("AXMain", true);
+        let _ = window.perform("AXRaise");
     }
 
     /// Reports a window that was not known, when it really is a window.
@@ -414,8 +465,12 @@ impl State {
             "AXFocusedWindowChanged" | "AXMainWindowChanged" => {
                 self.admit(window);
                 self.scan();
+                self.report_focus(true);
             }
-            "AXApplicationActivated" | "AXApplicationDeactivated" => self.scan(),
+            "AXApplicationActivated" | "AXApplicationDeactivated" => {
+                self.scan();
+                self.report_focus(true);
+            }
             name @ ("AXWindowMoved" | "AXWindowResized") => {
                 let Some(id) = self.known.id_of(window).cloned() else {
                     self.admit(window);

@@ -32,7 +32,7 @@ UDSpace is in early development. This page is the source of truth for what works
 | Commands (see [Commands](../commands/)) | ⬜ |
 | macOS backend: knows every application and window, and each change | ✅ |
 | macOS backend: tiles windows, parks the ones of workspaces not shown | ✅ |
-| macOS backend: focus | ⬜ |
+| macOS backend: focus | ✅ |
 | Workspaces: hide and show windows | ⬜ |
 | Multiple monitors, pinning, per-monitor gaps | ⬜ |
 | Hotkeys and binding modes | ✅ |
