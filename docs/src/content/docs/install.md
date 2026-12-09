@@ -57,9 +57,12 @@ udspace --check-permission
 - The permission survives updates installed through Homebrew, as long as the release is signed
   with the same certificate. UDSpace is signed with its own certificate, not one issued by
   Apple, so Homebrew clears the download mark that would otherwise block the first start.
-- UDSpace has no Dock icon and no menu bar item.
+- UDSpace has no Dock icon. It shows the active workspace in the menu bar; see
+  [Menu-bar icon](../menu-bar/).
 
 ## Stop UDSpace
+
+Choose **Quit UDSpace** in the menu of the menu-bar icon, or run:
 
 ```sh
 pkill -x udspace

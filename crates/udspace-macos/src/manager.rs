@@ -36,8 +36,9 @@ use udspace_core::tree::WindowId;
 use crate::apps::{self, AppInfo};
 use crate::ax::{Notice, Route};
 use crate::focus_gate::FocusGate;
+use crate::menu::Status;
 use crate::worker::{Report, Worker};
-use crate::{hotkeys, pointer, screens};
+use crate::{hotkeys, menu_bar, pointer, screens};
 
 /// How often everything is compared with reality, to correct whatever an announcement missed.
 const RESCAN_EVERY: Duration = Duration::from_secs(5);
@@ -62,6 +63,10 @@ enum Message {
     Dump(Sender<String>),
     /// Another desktop came into view.
     DesktopChanged,
+    /// Something the user should know about started (`Some`) or is over (`None`).
+    Problem(&'static str, Option<String>),
+    /// Start or stop arranging windows.
+    SetEnabled(bool),
     /// The monitors may have changed; these are the ones connected now.
     Monitors(Vec<Monitor>),
 }
@@ -98,6 +103,18 @@ impl Handle {
         });
         self.inbox.send(Message::Call(call)).ok()?;
         answered.recv_timeout(wait).ok()
+    }
+
+    /// Reports something the user should know about, or with `None` that it is over. A new
+    /// report of the same `kind` replaces the one before.
+    pub fn problem(&self, kind: &'static str, text: Option<String>) {
+        let _ = self.inbox.send(Message::Problem(kind, text));
+    }
+
+    /// Starts or stops arranging windows. When stopped, every window comes back into sight,
+    /// key bindings are off and windows are left where the user puts them.
+    pub fn set_enabled(&self, enabled: bool) {
+        let _ = self.inbox.send(Message::SetEnabled(enabled));
     }
 
     /// What the application in front says about each of its windows and how UDSpace treats
@@ -170,6 +187,9 @@ pub fn start(
         engine,
         read_config: Box::new(read_config),
         keyboard_locked: false,
+        enabled: true,
+        problems: BTreeMap::new(),
+        shown_status: None,
         focus_gate: FocusGate::default(),
         system_focus: None,
         monitor_frames: monitors.iter().map(|monitor| monitor.frame).collect(),
@@ -277,6 +297,12 @@ struct Manager {
     read_config: Box<dyn Fn() -> Result<Config, String> + Send>,
     /// Whether an application had locked keyboard input at the last check.
     keyboard_locked: bool,
+    /// Whether UDSpace arranges windows; the user can switch that off.
+    enabled: bool,
+    /// What the user should know about, by kind.
+    problems: BTreeMap<&'static str, String>,
+    /// The status last given to the menu bar.
+    shown_status: Option<Status>,
     /// Holds back focus reports that would undo a focus order.
     focus_gate: FocusGate,
     /// The window macOS last reported as focused.
@@ -308,6 +334,8 @@ impl Manager {
             match inbox.recv_timeout(next.saturating_duration_since(Instant::now())) {
                 Ok(Message::AppsChanged) => self.sync_apps(),
                 Ok(Message::Monitors(monitors)) => self.monitors_changed(monitors),
+                Ok(Message::Problem(kind, text)) => self.note(kind, text),
+                Ok(Message::SetEnabled(enabled)) => self.set_enabled(enabled),
                 Ok(Message::DesktopChanged) => {
                     for worker in self.workers.values() {
                         worker.desktop_changed();
@@ -348,6 +376,7 @@ impl Manager {
             if let Some(window) = self.focus_gate.expire(Instant::now()) {
                 self.tell(Event::WindowFocused(window));
             }
+            self.show_status();
             if Instant::now() >= next_rescan {
                 self.sync_apps();
                 for worker in self.workers.values() {
@@ -378,6 +407,58 @@ impl Manager {
         }
     }
 
+    /// Remembers something the user should know about, or forgets it.
+    fn note(&mut self, kind: &'static str, text: Option<String>) {
+        match text {
+            Some(text) => self.problems.insert(kind, text),
+            None => self.problems.remove(kind),
+        };
+    }
+
+    /// Shows the state in the menu bar when it differs from what is shown.
+    fn show_status(&mut self) {
+        if self.first_look.is_some() {
+            return;
+        }
+        let problems = self.problems.values().cloned().collect();
+        let status = Status::of(&self.engine, self.enabled, problems);
+        if self.shown_status.as_ref() != Some(&status) {
+            self.shown_status = Some(status.clone());
+            menu_bar::show(
+                status,
+                Handle {
+                    inbox: self.inbox.clone(),
+                },
+            );
+        }
+    }
+
+    /// Starts or stops arranging windows.
+    fn set_enabled(&mut self, enabled: bool) {
+        if enabled == self.enabled {
+            return;
+        }
+        self.enabled = enabled;
+        if enabled {
+            // Everything is said again: which windows are out of sight, the frames, the
+            // focus and the key bindings.
+            for effect in self.engine.resync() {
+                self.carry_out(effect);
+            }
+        } else {
+            for worker in self.workers.values() {
+                let (done, _) = mpsc::channel();
+                worker.bring_all_back(done);
+            }
+            hotkeys::register(
+                Vec::new(),
+                Handle {
+                    inbox: self.inbox.clone(),
+                },
+            );
+        }
+    }
+
     /// Takes a new list of monitors. macOS announces a change several times; a list equal to
     /// the one before changes nothing.
     fn monitors_changed(&mut self, monitors: Vec<Monitor>) {
@@ -402,6 +483,14 @@ impl Manager {
         let locked = hotkeys::keyboard_is_locked();
         if locked != self.keyboard_locked {
             self.keyboard_locked = locked;
+            self.note(
+                "keyboard",
+                locked.then(|| {
+                    "An application has locked keyboard input; key bindings do not work until \
+                     it lets go."
+                        .to_owned()
+                }),
+            );
             if locked {
                 eprintln!(
                     "udspace: an application has locked keyboard input, as password fields do; \
@@ -439,6 +528,10 @@ impl Manager {
     }
 
     fn carry_out(&mut self, effect: Effect) {
+        // While switched off, UDSpace keeps track of everything and touches nothing.
+        if !self.enabled && !matches!(effect, Effect::ReloadConfig | Effect::ShowMessage(_)) {
+            return;
+        }
         let worker_of = |window: &WindowId| {
             self.windows
                 .get(window)
@@ -460,7 +553,10 @@ impl Manager {
                     worker.bring_back(window);
                 }
             }
-            Effect::ShowMessage(text) => eprintln!("udspace: {text}"),
+            Effect::ShowMessage(text) => {
+                eprintln!("udspace: {text}");
+                self.note("message", Some(text));
+            }
             Effect::RegisterHotkeys(combos) => {
                 let handle = Handle {
                     inbox: self.inbox.clone(),
@@ -487,11 +583,22 @@ impl Manager {
                 // The new config arrives as an event of its own, after the effects of the
                 // command that asked for it.
                 Ok(config) => {
+                    self.note("config", None);
+                    self.note("message", None);
                     let _ = self
                         .inbox
                         .send(Message::Event(Event::ConfigChanged(Box::new(config))));
                 }
-                Err(problem) => eprintln!("udspace: the config was not reloaded: {problem}"),
+                Err(problem) => {
+                    eprintln!("udspace: the config was not reloaded: {problem}");
+                    self.note(
+                        "config",
+                        Some(format!(
+                            "The config was not reloaded: {problem}. Run `udspace \
+                             --check-config` in a terminal to see why."
+                        )),
+                    );
+                }
             },
         }
     }

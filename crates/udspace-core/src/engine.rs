@@ -377,6 +377,18 @@ impl Engine {
         std::mem::take(&mut self.effects)
     }
 
+    /// Forgets what the backend was told and says all of it again: the key combinations,
+    /// which windows are hidden, the frames that differ and the focus. For a backend that was
+    /// told to leave the windows alone for a while.
+    pub fn resync(&mut self) -> Vec<Effect> {
+        self.hidden.clear();
+        self.requested.clear();
+        self.backend_focus = None;
+        self.register_hotkeys();
+        self.sync();
+        std::mem::take(&mut self.effects)
+    }
+
     // Views for the command modules.
 
     fn workspaces(&mut self) -> Workspaces<'_> {

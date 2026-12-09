@@ -15,6 +15,8 @@ pub mod hotkeys;
 pub mod keycodes;
 pub mod known;
 pub mod manager;
+pub mod menu;
+pub mod menu_bar;
 pub mod orders;
 pub mod parking;
 pub mod permission;
