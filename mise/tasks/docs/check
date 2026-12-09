@@ -4,7 +4,7 @@
 
 en="$ROOT/docs/src/content/docs"
 # Pages that every language must have. Other pages fall back to English on the site.
-guide=(index.mdx install.md configuration.md commands.md cli.md window-rules.md monitors.md linux.md)
+guide=(index.mdx install.md configuration.md commands.md cli.md menu-bar.md window-rules.md monitors.md linux.md)
 languages=(uk)
 status=0
 shape() { # headings, code fences, table rows, callouts

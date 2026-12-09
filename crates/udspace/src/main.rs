@@ -106,73 +106,79 @@ fn start() -> ExitCode {
         eprintln!("udspace: UDSpace is already running");
         return ExitCode::FAILURE;
     }
-    udspace_macos::app::run(load_config(), read_config, move |handle| {
-        let busy = || Answer::failed("UDSpace is starting or busy; try again".to_owned());
-        let serve = move |words: Vec<String>| match query::parse(&words) {
-            _ if words.first().is_some_and(|word| word == DUMP_WINDOWS) => {
-                handle.dump_windows(WAIT).map_or_else(
-                    || {
-                        Answer::failed(
-                            "no window has focus, or its application does not answer; \
+    udspace_macos::app::run(
+        load_config(),
+        default_config_path(),
+        read_config,
+        move |handle| {
+            let busy = || Answer::failed("UDSpace is starting or busy; try again".to_owned());
+            let serve = move |words: Vec<String>| match query::parse(&words) {
+                _ if words.first().is_some_and(|word| word == DUMP_WINDOWS) => {
+                    handle.dump_windows(WAIT).map_or_else(
+                        || {
+                            Answer::failed(
+                                "no window has focus, or its application does not answer; \
                              click the window and try again"
-                                .to_owned(),
-                        )
-                    },
-                    |json| Answer::ok(json + "\n"),
-                )
-            }
-            Some(Err(problem)) => Answer::usage(problem),
-            Some(Ok((query, as_json))) => handle
-                .ask(WAIT, move |engine| {
-                    (query::answer(engine, query, as_json), Vec::new())
-                })
-                .map_or_else(busy, Answer::ok),
-            None => match Command::parse(&words.join(" ")) {
-                Err(error) => Answer::usage(error.to_string()),
-                Ok(command) => handle
+                                    .to_owned(),
+                            )
+                        },
+                        |json| Answer::ok(json + "\n"),
+                    )
+                }
+                Some(Err(problem)) => Answer::usage(problem),
+                Some(Ok((query, as_json))) => handle
                     .ask(WAIT, move |engine| {
-                        // What the window manager would tell the user goes back to the
-                        // command line that sent the command.
-                        let mut said = Vec::new();
-                        let mut effects = Vec::new();
-                        let mut reload = false;
-                        for effect in engine.handle(Event::Command(command)) {
-                            match effect {
-                                Effect::ShowMessage(text) => said.push(text),
-                                Effect::ReloadConfig => reload = true,
-                                other => effects.push(other),
-                            }
-                        }
-                        // The new config comes after everything else the command did, and a
-                        // config that cannot be used is reported to the command line too.
-                        if reload {
-                            match read_config() {
-                                Ok(config) => effects
-                                    .extend(engine.handle(Event::ConfigChanged(Box::new(config)))),
-                                Err(problem) => said.push(format!(
-                                    "the config was not reloaded: {problem}; run `udspace \
-                                     --check-config` to see why"
-                                )),
-                            }
-                        }
-                        (said, effects)
+                        (query::answer(engine, query, as_json), Vec::new())
                     })
-                    .map_or_else(busy, |said| {
-                        if said.is_empty() {
-                            Answer::ok(String::new())
-                        } else {
-                            Answer::failed(said.join("\n"))
-                        }
-                    }),
-            },
-        };
-        if let Err(error) = socket::serve(&path, serve) {
-            eprintln!(
-                "udspace: cannot listen on {}: {error}; the udspace command will not work",
-                path.display()
-            );
-        }
-    })
+                    .map_or_else(busy, Answer::ok),
+                None => match Command::parse(&words.join(" ")) {
+                    Err(error) => Answer::usage(error.to_string()),
+                    Ok(command) => handle
+                        .ask(WAIT, move |engine| {
+                            // What the window manager would tell the user goes back to the
+                            // command line that sent the command.
+                            let mut said = Vec::new();
+                            let mut effects = Vec::new();
+                            let mut reload = false;
+                            for effect in engine.handle(Event::Command(command)) {
+                                match effect {
+                                    Effect::ShowMessage(text) => said.push(text),
+                                    Effect::ReloadConfig => reload = true,
+                                    other => effects.push(other),
+                                }
+                            }
+                            // The new config comes after everything else the command did, and a
+                            // config that cannot be used is reported to the command line too.
+                            if reload {
+                                match read_config() {
+                                    Ok(config) => effects.extend(
+                                        engine.handle(Event::ConfigChanged(Box::new(config))),
+                                    ),
+                                    Err(problem) => said.push(format!(
+                                        "the config was not reloaded: {problem}; run `udspace \
+                                     --check-config` to see why"
+                                    )),
+                                }
+                            }
+                            (said, effects)
+                        })
+                        .map_or_else(busy, |said| {
+                            if said.is_empty() {
+                                Answer::ok(String::new())
+                            } else {
+                                Answer::failed(said.join("\n"))
+                            }
+                        }),
+                },
+            };
+            if let Err(error) = socket::serve(&path, serve) {
+                eprintln!(
+                    "udspace: cannot listen on {}: {error}; the udspace command will not work",
+                    path.display()
+                );
+            }
+        },
+    )
 }
 
 /// The config UDSpace runs with: the file it reads, or the built-in one when there is no file

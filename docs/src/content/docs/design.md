@@ -87,6 +87,14 @@ The same threads carry out what the core decides:
   window, a window in the fullscreen of macOS and the windows of a hidden application are not
   tiled. The core remembers the container, position and share of space each had and puts it
   back there; when that container is gone, the window goes to the end of its workspace.
+- **The menu-bar icon is drawn from a description.** After every event the manager works out
+  what the icon should show: the active workspace, the mode, the workspaces with windows and
+  the messages for the user. That description is plain data with its own tests; the main
+  thread draws it only when it differs from the one before.
+- **Switched off, UDSpace keeps track and touches nothing.** Every window comes back into
+  sight and the key bindings are released. Events still reach the window manager, but what it
+  answers is not carried out. Switched on again, the window manager is asked to say
+  everything again.
 - **Monitors are read again whenever macOS announces a change** of the monitors, their
   arrangement or their resolution. A monitor is identified by the identifier of its display,
   which stays the same when it is unplugged and plugged in again. After a change, windows

@@ -181,14 +181,18 @@ fn register_on_main(combos: &[KeyCombo], handle: &Handle) {
             }
         }
     });
-    if !refused.is_empty() {
+    let problem = (!refused.is_empty()).then(|| {
         let names: Vec<String> = refused.iter().map(ToString::to_string).collect();
-        eprintln!(
-            "udspace: macOS refused these key bindings, usually because another application \
-             holds them: {}",
+        format!(
+            "macOS refused these key bindings, usually because another application holds \
+             them: {}",
             names.join(", ")
-        );
+        )
+    });
+    if let Some(problem) = &problem {
+        eprintln!("udspace: {problem}");
     }
+    handle.problem("bindings", problem);
 }
 
 /// Whether an application has locked keyboard input, as password fields do. While that lasts,

@@ -42,7 +42,7 @@ UDSpace is in early development. This page is the source of truth for what works
 | Floating windows; dialogs float and popups are left alone | ✅ |
 | Dragging and resizing tiled windows with the pointer | ⬜ |
 | Focus follows mouse | ⬜ |
-| Menu-bar icon | ⬜ |
+| Menu-bar icon: workspace and mode, messages, switch off and on, quit | ✅ |
 | Layout kept across restart and screen lock | ⬜ |
 | Reload config on file change | ⬜ |
 | Start at login | ⬜ |

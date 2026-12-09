@@ -1,5 +1,6 @@
 //! The UDSpace application process on macOS.
 
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::ptr::NonNull;
 use std::sync::atomic::{AtomicI32, Ordering};
@@ -16,6 +17,7 @@ use udspace_core::config::Config;
 use udspace_core::engine::{Capabilities, Engine};
 
 use crate::manager::{self, Handle};
+use crate::menu_bar;
 use crate::permission::{self, Outcome};
 
 /// What the user is told once the permission is granted.
@@ -34,12 +36,13 @@ static WAKE: AtomicI32 = AtomicI32::new(-1);
 /// Starts UDSpace: sets up the application, makes sure it has the Accessibility permission,
 /// and runs the window manager with this config until it is ended.
 ///
-/// `read_config` reads the config file again when a command asks for it; its error is a
+/// `config_path` is the file the menu-bar icon opens for editing. `read_config` reads the config file again when a command asks for it; its error is a
 /// sentence for the user. `on_started` is called once the window manager runs, with the way to reach it.
 ///
 /// Must be called on the main thread of the process.
 pub fn run(
     config: Config,
+    config_path: Option<PathBuf>,
     read_config: impl Fn() -> Result<Config, String> + Send + 'static,
     on_started: impl FnOnce(Handle),
 ) -> ExitCode {
@@ -60,6 +63,7 @@ pub fn run(
         Outcome::AlreadyGranted => {}
     }
 
+    menu_bar::install(mtm, config_path);
     let engine = Engine::new(config, Capabilities::default());
     let Some(running) = manager::start(mtm, engine, read_config) else {
         eprintln!("udspace: cannot start a thread");

@@ -624,6 +624,38 @@ fn when_a_minimized_window_of_a_hidden_application_is_shown_then_it_stays_minimi
 }
 
 #[test]
+fn when_the_backend_is_told_everything_again_then_hidden_windows_are_hidden_again() {
+    let mut sim = three_windows();
+    sim.command("move-node-to-workspace 2");
+    sim.take_effects();
+
+    let effects = sim.engine.resync();
+    assert!(
+        effects.contains(&Effect::Hide(WindowId::new("c"))),
+        "{effects:?}"
+    );
+    assert!(
+        effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::RegisterHotkeys(combos) if !combos.is_empty())),
+        "{effects:?}"
+    );
+    assert!(
+        effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Focus(_))),
+        "{effects:?}"
+    );
+    // Windows that are where they belong are not moved again.
+    assert!(
+        !effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::SetFrame { .. })),
+        "{effects:?}"
+    );
+}
+
+#[test]
 fn when_an_application_quits_then_its_windows_are_gone() {
     let mut sim = three_windows();
 
