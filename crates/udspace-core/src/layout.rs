@@ -44,7 +44,8 @@ impl Rect {
     }
 
     /// Start and length along an orientation.
-    fn span(self, orientation: Orientation) -> (i32, i32) {
+    #[must_use]
+    pub fn span(self, orientation: Orientation) -> (i32, i32) {
         match orientation {
             Orientation::Horizontal => (self.x, self.width),
             Orientation::Vertical => (self.y, self.height),
@@ -91,7 +92,9 @@ impl MonitorGaps {
         }
     }
 
-    fn inner(self, orientation: Orientation) -> i32 {
+    /// The gap between neighbours along an orientation, never negative.
+    #[must_use]
+    pub fn inner(self, orientation: Orientation) -> i32 {
         match orientation {
             Orientation::Horizontal => self.inner_horizontal,
             Orientation::Vertical => self.inner_vertical,
@@ -152,6 +155,31 @@ pub struct Placement {
 /// window that is `fullscreen`.
 #[must_use]
 pub fn layout(tree: &Tree, workspace: WorkspaceId, input: &LayoutInput) -> Vec<Placement> {
+    let area = input.area;
+    let mut placements: Vec<Placement> = tiled_rects(tree, workspace, input)
+        .into_iter()
+        .filter(|placement| tree.window(placement.node).is_some())
+        .collect();
+    if let Some(fullscreen) = input.fullscreen
+        && tree.window(fullscreen).is_some()
+        && tree.workspace_of(fullscreen) == Some(workspace)
+    {
+        if let Some(placement) = placements.iter_mut().find(|p| p.node == fullscreen) {
+            placement.rect = area;
+        } else {
+            placements.push(Placement {
+                node: fullscreen,
+                rect: area,
+            });
+        }
+    }
+    placements
+}
+
+/// The rectangle of every tiled node of a workspace, containers included, parents first.
+/// Fullscreen is not applied.
+#[must_use]
+pub fn tiled_rects(tree: &Tree, workspace: WorkspaceId, input: &LayoutInput) -> Vec<Placement> {
     let Some(root) = tree.root(workspace) else {
         return Vec::new();
     };
@@ -166,16 +194,13 @@ pub fn layout(tree: &Tree, workspace: WorkspaceId, input: &LayoutInput) -> Vec<P
     let mut placements = Vec::new();
     // The stack replaces recursion; the budget stops a damaged tree from looping.
     let mut stack = vec![(root, inside)];
-    let mut budget = tree.windows_in(root).len() * 2 + 64;
+    let mut budget = tree.node_limit() + 1;
     while let Some((node, rect)) = stack.pop() {
-        if tree.window(node).is_some() {
-            placements.push(Placement { node, rect });
-            continue;
-        }
         if budget == 0 {
             break;
         }
         budget -= 1;
+        placements.push(Placement { node, rect });
         let Some((kind, orientation)) = tree.layout(node) else {
             continue;
         };
@@ -185,19 +210,6 @@ pub fn layout(tree: &Tree, workspace: WorkspaceId, input: &LayoutInput) -> Vec<P
             Layout::Accordion => accordion(children.len(), rect, orientation, input),
         };
         stack.extend(children.iter().copied().zip(rects).rev());
-    }
-    if let Some(fullscreen) = input.fullscreen
-        && tree.window(fullscreen).is_some()
-        && tree.workspace_of(fullscreen) == Some(workspace)
-    {
-        if let Some(placement) = placements.iter_mut().find(|p| p.node == fullscreen) {
-            placement.rect = area;
-        } else {
-            placements.push(Placement {
-                node: fullscreen,
-                rect: area,
-            });
-        }
     }
     placements
 }
