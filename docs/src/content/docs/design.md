@@ -97,6 +97,10 @@ The same threads carry out what the core decides:
   sight and the key bindings are released. Events still reach the window manager, but what it
   answers is not carried out. Switched on again, the window manager is asked to say
   everything again.
+- **The login items of macOS follow the `start-at-login` setting.** At start and after every
+  reload of the config, UDSpace asks macOS whether it is a login item and registers or
+  unregisters itself when that differs from the setting. This works only for the application
+  bundle, not for the bare program.
 - **Monitors are read again whenever macOS announces a change** of the monitors, their
   arrangement or their resolution. A monitor is identified by the identifier of its display,
   which stays the same when it is unplugged and plugged in again. After a change, windows

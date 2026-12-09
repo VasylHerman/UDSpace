@@ -39,7 +39,7 @@ use crate::ax::{Notice, Route};
 use crate::focus_gate::FocusGate;
 use crate::menu::Status;
 use crate::worker::{Report, Worker};
-use crate::{hotkeys, menu_bar, pointer, screens};
+use crate::{hotkeys, login_item, menu_bar, pointer, screens};
 
 /// How often everything is compared with reality, to correct whatever an announcement missed.
 const RESCAN_EVERY: Duration = Duration::from_secs(5);
@@ -194,6 +194,7 @@ pub fn start(
         enabled: true,
         problems: BTreeMap::new(),
         shown_status: None,
+        start_at_login: None,
         focus_gate: FocusGate::default(),
         system_focus: None,
         monitor_frames: monitors.iter().map(|monitor| monitor.frame).collect(),
@@ -307,6 +308,8 @@ struct Manager {
     problems: BTreeMap<&'static str, String>,
     /// The status last given to the menu bar.
     shown_status: Option<Status>,
+    /// The `start-at-login` setting as last given to macOS.
+    start_at_login: Option<bool>,
     /// Holds back focus reports that would undo a focus order.
     focus_gate: FocusGate,
     /// The window macOS last reported as focused.
@@ -443,6 +446,13 @@ impl Manager {
     fn show_status(&mut self) {
         if self.first_look.is_some() {
             return;
+        }
+        // The setting can change with every reload of the config.
+        let start_at_login = self.engine.config().start_at_login;
+        if self.start_at_login != Some(start_at_login) {
+            self.start_at_login = Some(start_at_login);
+            let problem = login_item::apply(start_at_login);
+            self.note("login", problem);
         }
         let problems = self.problems.values().cloned().collect();
         let status = Status::of(&self.engine, self.enabled, problems);

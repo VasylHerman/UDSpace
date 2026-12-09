@@ -48,7 +48,7 @@ A setting you leave out keeps its default.
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `config-version` | integer | Config format version. Must be `2` when present. |
-| `start-at-login` | boolean | Start UDSpace when you log in. |
+| `start-at-login` | boolean | Start UDSpace when you log in. UDSpace adds itself to, or removes itself from, the login items of macOS when it starts and whenever the config is reloaded. |
 | `after-startup-command` | list of commands | Commands to run once UDSpace has started. |
 | `default-root-container-layout` | `'tiles'` or `'accordion'` | Layout of a new workspace. |
 | `default-root-container-orientation` | `'horizontal'`, `'vertical'` or `'auto'` | Orientation of a new workspace. `'auto'` is horizontal on wide monitors and vertical on tall ones. |
