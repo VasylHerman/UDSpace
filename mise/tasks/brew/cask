@@ -15,14 +15,14 @@ cask "udspace" do
   desc "Keyboard-driven tiling window manager"
   homepage "https://vasylherman.github.io/UDSpace/"
 
-  depends_on macos: ">= :tahoe"
+  depends_on macos: :tahoe
 
   app "udspace-#{version}-macos-universal/UDSpace.app"
   binary "#{appdir}/UDSpace.app/Contents/MacOS/udspace"
 
   # Not notarized: clear the download mark so macOS does not block the first run.
   postflight_steps do
-    run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{appdir}/UDSpace.app"]
+    run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{appdir}}/UDSpace.app"]
   end
 
   uninstall quit: "$BUNDLE_ID"
