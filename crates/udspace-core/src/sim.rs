@@ -273,6 +273,16 @@ impl Sim {
         self.send(Event::WindowMoved { window: id, frame });
     }
 
+    /// The user moves the pointer to this point and leaves it there. What the real backend
+    /// does is done here: the engine is asked which window is under the pointer, and told
+    /// that the pointer is over it.
+    pub fn hover(&mut self, x: i32, y: i32) {
+        self.pointer = (x, y);
+        if let Some(window) = self.engine.window_under((x, y)) {
+            self.send(Event::PointerOver(window));
+        }
+    }
+
     /// The user presses the button on a window, to drag it or to pull an edge.
     pub fn grab(&mut self, name: &str) {
         self.send(Event::WindowGrabbed(WindowId::new(name)));

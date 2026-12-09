@@ -536,3 +536,20 @@ fn when_a_reloaded_config_is_valid_then_it_replaces_the_previous_one() {
     assert_eq!(active.accordion_padding, 40);
     assert_eq!(active.window_rules.len(), 0);
 }
+
+#[test]
+fn when_focus_follows_mouse_is_enabled_then_the_setting_is_read() {
+    assert!(!config("").focus_follows_mouse);
+    assert!(config("[focus-follows-mouse]\nenabled = true\n").focus_follows_mouse);
+    assert!(!config("[focus-follows-mouse]\nenabled = false\n").focus_follows_mouse);
+}
+
+#[test]
+fn when_focus_follows_mouse_has_an_unknown_key_then_it_is_a_problem() {
+    let error = error("[focus-follows-mouse]\nenabld = true\n");
+    assert!(
+        error.message.contains("focus-follows-mouse"),
+        "{}",
+        error.message
+    );
+}

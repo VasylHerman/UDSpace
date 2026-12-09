@@ -47,10 +47,14 @@ use crate::ax::{Notice, Route};
 use crate::focus_gate::FocusGate;
 use crate::menu::Status;
 use crate::worker::{Report, Worker};
-use crate::{hotkeys, login_item, menu_bar, pointer, screens};
+use crate::{hotkeys, login_item, menu_bar, on_top, pointer, screens};
 
 /// How often everything is compared with reality, to correct whatever an announcement missed.
 const RESCAN_EVERY: Duration = Duration::from_secs(5);
+
+/// How often the pointer is looked at for `focus-follows-mouse`. A pointer that is at the
+/// same place twice in a row has come to rest.
+const POINTER_STEP: Duration = Duration::from_millis(40);
 
 /// How often the button is looked at while the user holds a window.
 const HELD_STEP: Duration = Duration::from_millis(30);
@@ -225,6 +229,8 @@ pub fn start(
         shown_status: None,
         away: Away::new(SETTLE_AFTER_AWAY),
         held: None,
+        pointer_was: None,
+        pointer_to_check: false,
         late_monitors: None,
         start_at_login: None,
         focus_gate: FocusGate::default(),
@@ -436,6 +442,10 @@ struct Manager {
     problems: BTreeMap<&'static str, String>,
     /// The status last given to the menu bar.
     shown_status: Option<Status>,
+    /// Where the pointer was when it was last looked at, for `focus-follows-mouse`.
+    pointer_was: Option<(i32, i32)>,
+    /// The pointer moved and what is under it was not looked at yet.
+    pointer_to_check: bool,
     /// The window the user holds with the pointer, and since when the button is up again.
     held: Option<(WindowId, Option<Instant>)>,
     /// Whether the screen is in use.
@@ -497,6 +507,11 @@ impl Manager {
                 .deadline()
                 .map_or(next, |deadline| deadline.min(next));
             let next = self.save_at.map_or(next, |at| at.min(next));
+            let next = if self.engine.config().focus_follows_mouse && !self.away.is_away() {
+                next.min(Instant::now() + POINTER_STEP)
+            } else {
+                next
+            };
             let next = if self.held.is_some() {
                 next.min(Instant::now() + HELD_STEP)
             } else {
@@ -564,6 +579,7 @@ impl Manager {
                 self.tell(Event::WindowFocused(window));
             }
             self.check_held();
+            self.follow_pointer();
             self.show_status();
             self.keep_layout(false);
             if self.away.returned(Instant::now()) {
@@ -618,6 +634,40 @@ impl Manager {
             for effect in self.engine.resync() {
                 self.carry_out(effect);
             }
+        }
+    }
+
+    /// With `focus-follows-mouse`: when the pointer moved, came to rest and is over a window
+    /// that the user sees there, tells the engine.
+    fn follow_pointer(&mut self) {
+        if !self.engine.config().focus_follows_mouse
+            || !self.enabled
+            || self.first_look.is_some()
+            || self.away.is_away()
+        {
+            return;
+        }
+        let Some(now) = pointer::position() else {
+            return;
+        };
+        let moved = self.pointer_was != Some(now);
+        self.pointer_was = Some(now);
+        if moved {
+            // Still moving: wait until it rests.
+            self.pointer_to_check = true;
+            return;
+        }
+        if !std::mem::take(&mut self.pointer_to_check) || pointer::button_is_down() {
+            return;
+        }
+        let Some(window) = self.engine.window_under(now) else {
+            return;
+        };
+        let Some(pid) = self.windows.get(&window).copied() else {
+            return;
+        };
+        if on_top::is_ordinary_window_of(&on_top::covering(now), pid) {
+            self.tell(Event::PointerOver(window));
         }
     }
 

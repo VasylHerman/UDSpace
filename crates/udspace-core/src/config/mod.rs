@@ -31,6 +31,8 @@ const DEFAULT_CONFIG: &str = include_str!("default.toml");
 pub struct Config {
     /// Start UDSpace when the user logs in.
     pub start_at_login: bool,
+    /// Give focus to the window under the pointer, without a click.
+    pub focus_follows_mouse: bool,
     /// Commands run once UDSpace has started.
     pub after_startup_command: Vec<Command>,
     /// Layout of a new workspace.
@@ -212,6 +214,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             start_at_login: false,
+            focus_follows_mouse: false,
             after_startup_command: Vec::new(),
             default_root_container_layout: Layout::Tiles,
             default_root_container_orientation: RootOrientation::Auto,
