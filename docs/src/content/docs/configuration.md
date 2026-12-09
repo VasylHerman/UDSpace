@@ -129,6 +129,26 @@ Only the bindings of the active mode are live: in the `service` mode above, `alt
 and `esc` returns to `main`. If the active mode is gone after `reload-config`, `main` becomes
 active.
 
+### When a binding does not work
+
+- **Another application holds the combination.** macOS gives a combination to one application.
+  UDSpace prints the bindings macOS refused when it starts and when the mode changes. Choose
+  another combination, or free it in the other application.
+- **An application has locked keyboard input.** Password fields do this, and some terminals have
+  a setting for it. While it lasts, no key binding of any application works. Leave the password
+  field, or switch that setting off. This command shows whether input is locked now:
+
+  ```sh
+  ioreg -l -w 0 | grep -c kCGSSessionSecureInputPID
+  ```
+
+  It prints `0` when input is not locked.
+- **A binding without modifiers takes the key away from typing.** In a mode that binds `f`, the
+  key `f` types nothing in any application until you leave that mode. Keep such bindings in a
+  mode you enter and leave, not in `main`.
+
+To see what UDSpace prints, start it from a terminal with `udspace` instead of `open -a UDSpace`.
+
 ## Callbacks
 
 Three settings run commands when something happens.

@@ -20,8 +20,8 @@ use crate::permission::{self, Outcome};
 
 /// What the user is told once the permission is granted.
 const RUNNING: &str = "\
-UDSpace now arranges your windows. Keyboard shortcuts arrive in the next releases. \
-Until then, control it from a terminal, for example `udspace workspace 2`. \
+UDSpace now arranges your windows. Try Option-2 to switch to workspace 2 and Option-1 to come \
+back. \
 To stop UDSpace and get every window back, run `pkill -x udspace`. \
 You do not need to grant the permission again after an update.";
 
