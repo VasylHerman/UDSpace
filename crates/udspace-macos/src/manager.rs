@@ -10,7 +10,6 @@
 //!   the *brain* as an [`Event`], in order, and carries out the [`Effect`]s the brain answers.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::process::ExitCode;
 use std::ptr::NonNull;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -25,7 +24,6 @@ use objc2_app_kit::{
     NSWorkspace, NSWorkspaceDidLaunchApplicationNotification,
     NSWorkspaceDidTerminateApplicationNotification, NSWorkspaceWillLaunchApplicationNotification,
 };
-use objc2_core_foundation::CFRunLoop;
 use objc2_foundation::{NSNotification, NSOperationQueue};
 use udspace_core::engine::{Effect, Event, WindowInfo};
 use udspace_core::layout::Rect;
@@ -34,8 +32,8 @@ use udspace_core::tree::WindowId;
 
 use crate::apps::{self, AppInfo};
 use crate::ax::{Notice, Route};
+use crate::screens;
 use crate::worker::{Report, Worker};
-use crate::{permission, screens};
 
 /// How often everything is compared with reality, to correct whatever an announcement missed.
 const RESCAN_EVERY: Duration = Duration::from_secs(5);
@@ -175,33 +173,6 @@ pub fn start(
         handle: Handle { inbox: to_manager },
         workspace_observers,
     })
-}
-
-/// Only watches: gives every event to `sink` and moves nothing, until the process is ended.
-///
-/// Must be called on the main thread.
-pub fn watch(mut sink: impl FnMut(Event) + Send + 'static) -> ExitCode {
-    let Some(mtm) = MainThreadMarker::new() else {
-        eprintln!("udspace: must be started on the main thread");
-        return ExitCode::FAILURE;
-    };
-    if !permission::is_granted() {
-        eprintln!(
-            "udspace: the Accessibility permission is missing for the application this was \
-             started from"
-        );
-        return ExitCode::FAILURE;
-    }
-    let brain = move |event| {
-        sink(event);
-        Vec::new()
-    };
-    let Some(_running) = start(mtm, brain) else {
-        eprintln!("udspace: cannot start a thread");
-        return ExitCode::FAILURE;
-    };
-    CFRunLoop::run();
-    ExitCode::SUCCESS
 }
 
 /// The time before the window manager starts, while the windows that exist are collected.

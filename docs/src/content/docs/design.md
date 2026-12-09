@@ -81,9 +81,6 @@ The same threads carry out what the core decides:
 - **When UDSpace ends, parked windows come back first.** This covers quitting it and the
   signals that end it; it does not cover a crash.
 
-`udspace --watch-windows` prints what the backend sees; see
-[Development](../development/#watching-what-the-macos-backend-sees).
-
 ## Events and effects
 
 The core is one object, the engine. A backend sends it an event; it answers with a list of

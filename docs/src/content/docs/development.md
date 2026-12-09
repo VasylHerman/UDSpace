@@ -149,27 +149,23 @@ mise run dist         # builds and signs target/dist/.../UDSpace.app
 - The bundle identifier, the minimum macOS version and the certificate name are set in
   `mise/lib/common.sh`.
 
-## Watching what the macOS backend sees
+## Checking the macOS backend on a test machine
 
-```sh
-udspace --watch-windows
-```
+The binary has no testing or probing options. A running UDSpace is checked from outside, over
+SSH, with tools macOS already has:
 
-This prints every window UDSpace knows, then every change as it happens, each with the seconds
-since the start:
+| Need | Tool |
+|---|---|
+| Start and stop UDSpace, open applications | `open`, `pkill` |
+| Read where every window is | `osascript` with System Events |
+| Press keys | `osascript` with System Events |
+| Move, click and drag the pointer | `cliclick` |
+| See the result | `screencapture` |
 
-```
-    0.069  window appeared  13710.1  System Settings (com.apple.systempreferences)  "General"  0,33 740x992  Normal
-   12.402  window moved     13710.1  120,80 740x992
-   15.118  window gone      13710.1
-```
-
-- Use it to find out why a window is handled the way it is, and to check a change to the backend
-  by hand.
-- It needs the Accessibility permission of the application it is started from, usually your
-  terminal.
-- The window identifier is the process identifier of the application and a number UDSpace gave
-  the window.
+- The first `osascript` call that uses System Events asks once, on the screen of the test
+  machine, whether the SSH process may control it.
+- The logic is tested without a machine: the core through the simulated backend, the pure parts
+  of the macOS backend through unit tests.
 
 ## The Homebrew cask
 
