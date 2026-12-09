@@ -1,0 +1,2 @@
+# Product names that clippy must not ask to wrap in backticks.
+doc-valid-idents = ["UDSpace", ".."]

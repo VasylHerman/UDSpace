@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+#MISE description="Build the documentation and publish it to the gh-pages branch"
+set -euo pipefail
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+remote="${UDSPACE_DOCS_REMOTE:-origin}"
+url="$(git -C "$root" remote get-url "$remote")"
+rev="$(git -C "$root" rev-parse --short HEAD)"
+
+mdbook build "$root/docs"
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+cp -R "$root/docs/book/." "$work/"
+touch "$work/.nojekyll"
+
+git -C "$work" init --quiet --initial-branch=gh-pages
+git -C "$work" config user.name "$(git -C "$root" config user.name)"
+git -C "$work" config user.email "$(git -C "$root" config user.email)"
+git -C "$work" add --all
+git -C "$work" commit --quiet --message "docs: publish site from $rev"
+git -C "$work" push --quiet --force "$url" gh-pages
+echo "Published docs from $rev to the gh-pages branch of $url"

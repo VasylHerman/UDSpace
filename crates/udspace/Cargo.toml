@@ -1,0 +1,20 @@
+[package]
+name = "udspace"
+description = "UDSpace: a keyboard-driven tiling window manager"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "udspace"
+path = "src/main.rs"
+
+[dependencies]
+udspace-core = { path = "../udspace-core" }
+
+[lints]
+workspace = true

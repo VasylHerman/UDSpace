@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Check dependencies for security advisories, banned licenses and unknown sources"
+set -euo pipefail
+cargo deny check

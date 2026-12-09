@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Build all crates in release mode"
+set -euo pipefail
+cargo build --workspace --release --locked

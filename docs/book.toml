@@ -1,0 +1,14 @@
+[book]
+title = "UDSpace"
+description = "A keyboard-driven tiling window manager"
+authors = ["Vasyl Herman"]
+language = "en"
+src = "src"
+
+[build]
+build-dir = "book"
+
+[output.html]
+git-repository-url = "https://github.com/vasylherman/udspace"
+edit-url-template = "https://github.com/vasylherman/udspace/edit/main/docs/{path}"
+site-url = "/udspace/"

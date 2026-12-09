@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+#MISE description="Everything a CI run must pass: lint, test, audit, release build, docs build"
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+"$here/lint"
+"$here/test"
+"$here/audit"
+"$here/build"
+"$here/docs/build"
