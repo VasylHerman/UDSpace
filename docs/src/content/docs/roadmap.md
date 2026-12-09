@@ -73,6 +73,23 @@ approach.
 | Per-platform config sections | ⬜ |
 | `.deb` package | ⬜ |
 
+## Windows 11
+
+Planned after Linux, as a third backend that reuses the core. Nothing is built yet; the plan is in
+[issue 108](https://github.com/VasylHerman/UDSpace/issues/108).
+
+| Area | State |
+| --- | --- |
+| Proof of concept on a Windows 11 machine | ⬜ |
+| Backend: knows every window and each change | ⬜ |
+| Backend: moves, resizes, hides and focuses windows | ⬜ |
+| Which windows are tiled; invisible window borders | ⬜ |
+| Key bindings, with the Windows key | ⬜ |
+| Monitors with different scaling | ⬜ |
+| Icon in the notification area | ⬜ |
+| Windows of programs that run as administrator | ⬜ |
+| Installer and code signing | ⬜ |
+
 ## After v1
 
 - Event stream for status bars.
