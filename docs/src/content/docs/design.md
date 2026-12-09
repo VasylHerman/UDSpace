@@ -26,12 +26,48 @@ platform.
 ## Backends
 
 - **macOS** runs inside the UDSpace process and drives windows through the Accessibility API.
+  See [The macOS backend](#the-macos-backend).
 - **Linux** is split: a GNOME Shell extension reports events and applies effects, and talks to the
   UDSpace process over a local connection. See [Linux](../linux/).
 
 Because one backend lives in another process, events and effects are plain serializable data, and
 effects say what should happen (hide this window), never how. Each backend also declares what it
 can do, such as classifying windows itself, and the core adapts.
+
+## The macOS backend
+
+macOS lets one application ask another about its windows, and tells it when something changes.
+Both go through the Accessibility API, and a question waits until the other application answers.
+An application that is busy or frozen answers late or never.
+
+```
+ main thread            receives what macOS announces, passes it on
+      │
+      ▼
+ manager thread         owns the list of applications and windows,
+      │   ▲             sends events to the core in order
+      ▼   │
+ one worker per         the only thread that asks that application
+ application            anything; waits at most one second per question
+```
+
+- **The main thread never asks an application anything.** It receives the announcements of all
+  applications and of macOS itself, and hands them to the manager.
+- **Each application has its own worker thread.** Only that thread waits when the application is
+  slow. Work for a frozen application does not pile up: asking it to look again while it is still
+  looking changes nothing.
+- **The manager is the one thread that owns the state.** It starts a worker when an application
+  starts, ends it when the application quits, and turns what workers report into events.
+- **Announcements are not trusted to be complete.** Every five seconds each worker compares what
+  it knows with the windows its application lists. For five seconds after an application starts,
+  its worker looks every 50 ms, because a starting application may not answer yet.
+- **A window is known by a number UDSpace gives it.** macOS has no public identifier for a
+  window. The identifier is the process identifier and that number, such as `13710.1`.
+- **A window its application no longer lists is closed.** Some applications keep a closed window
+  and show the same one again later; it then comes back under the identifier it had.
+
+`udspace --watch-windows` prints what the backend sees; see
+[Development](../development/#watching-what-the-macos-backend-sees).
 
 ## Events and effects
 

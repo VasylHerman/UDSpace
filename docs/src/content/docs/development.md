@@ -15,7 +15,6 @@ mise tasks          # list every task
 | `mise run test` | Run all tests. |
 | `mise run test:linux` | Lint and test the core in a Linux container. |
 | `mise run sign:setup` | Create the certificate macOS builds are signed with, once per machine. |
-| `mise run dist` | Build, sign and package the universal `UDSpace.app`. |
 | `mise run lint` | Check formatting and run clippy with warnings as errors. |
 | `mise run fmt` | Format all Rust code. |
 | `mise run audit` | Check dependencies for security advisories, banned licenses and unknown sources. |
@@ -27,7 +26,7 @@ mise tasks          # list every task
 | `mise run docs:deploy` | Build this site and publish it to the `gh-pages` branch. |
 | `mise run start <issue>` | Start an iteration: create the branch for an issue. |
 | `mise run ship` | Run `ci`, open a pull request that closes the issue, squash-merge it. |
-| `mise run dist` | Build the macOS universal binary and package it into `target/dist`. |
+| `mise run dist` | Build, sign and package the universal `UDSpace.app` into `target/dist`. |
 | `mise run release [patch\|minor\|major]` | Bump the version, tag, publish a GitHub release. |
 | `mise run brew:update` | Point the Homebrew cask at the release of the current version. |
 | `mise run brew:cask <version> <sha256>` | Print the cask for a version, for testing it before a release. |
@@ -149,6 +148,28 @@ mise run dist         # builds and signs target/dist/.../UDSpace.app
   user approve UDSpace again.
 - The bundle identifier, the minimum macOS version and the certificate name are set in
   `mise/lib/common.sh`.
+
+## Watching what the macOS backend sees
+
+```sh
+udspace --watch-windows
+```
+
+This prints every window UDSpace knows, then every change as it happens, each with the seconds
+since the start:
+
+```
+    0.069  window appeared  13710.1  System Settings (com.apple.systempreferences)  "General"  0,33 740x992  Normal
+   12.402  window moved     13710.1  120,80 740x992
+   15.118  window gone      13710.1
+```
+
+- Use it to find out why a window is handled the way it is, and to check a change to the backend
+  by hand.
+- It needs the Accessibility permission of the application it is started from, usually your
+  terminal.
+- The window identifier is the process identifier of the application and a number UDSpace gave
+  the window.
 
 ## The Homebrew cask
 
