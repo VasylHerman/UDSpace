@@ -10,6 +10,8 @@ use udspace_core::command::{self, Command};
 use udspace_core::config::Config;
 use udspace_core::config_path;
 use udspace_core::query;
+#[cfg(target_os = "macos")]
+use udspace_core::saved::{self, Saved};
 
 mod socket;
 mod watch;
@@ -111,6 +113,8 @@ fn start() -> ExitCode {
         load_config(),
         default_config_path(),
         read_config,
+        read_layout(),
+        write_layout,
         move |handle| {
             let watching = handle.clone();
             let busy = || Answer::failed("UDSpace is starting or busy; try again".to_owned());
@@ -255,6 +259,53 @@ fn check_permission() -> ExitCode {
 }
 
 /// The config file UDSpace reads, when the environment says where the config directory is.
+/// Where the layout is kept across a restart.
+#[cfg(target_os = "macos")]
+fn layout_path() -> Option<PathBuf> {
+    let xdg = env::var("XDG_STATE_HOME").ok();
+    let home = env::var("HOME").ok();
+    saved::path(xdg.as_deref(), home.as_deref())
+}
+
+/// Reads the layout of the last run. A file that cannot be used is left out, with a line
+/// that says why.
+#[cfg(target_os = "macos")]
+fn read_layout() -> Option<Saved> {
+    let path = layout_path()?;
+    let text = fs::read_to_string(&path).ok()?;
+    match Saved::parse(&text) {
+        Ok(layout) => Some(layout),
+        Err(problem) => {
+            eprintln!(
+                "udspace: the saved layout in {} is not used: {problem}",
+                path.display()
+            );
+            None
+        }
+    }
+}
+
+/// Writes the layout down for the next run. The file is replaced in one step, so that it is
+/// never half written.
+#[cfg(target_os = "macos")]
+fn write_layout(layout: &Saved) {
+    let Some(path) = layout_path() else {
+        return;
+    };
+    let draft = path.with_extension("json.new");
+    let written = path
+        .parent()
+        .map_or(Ok(()), fs::create_dir_all)
+        .and_then(|()| fs::write(&draft, layout.to_text()))
+        .and_then(|()| fs::rename(&draft, &path));
+    if let Err(error) = written {
+        eprintln!(
+            "udspace: cannot save the layout to {}: {error}",
+            path.display()
+        );
+    }
+}
+
 fn default_config_path() -> Option<PathBuf> {
     let xdg = env::var("XDG_CONFIG_HOME").ok();
     let home = env::var("HOME").ok();

@@ -1,0 +1,32 @@
+---
+title: "Files"
+---
+
+Every file UDSpace reads or writes.
+
+| File | Read | Written | What it is |
+| --- | --- | --- | --- |
+| `~/.config/udspace/udspace.toml` | at start and after every save | only by **Open config** in the menu-bar icon, when there is no file yet | Your [configuration](../configuration/). |
+| `~/.local/state/udspace/layout.json` | at start | three seconds after the layout changes, and when UDSpace ends | The layout, so that a restart keeps it. |
+| `/tmp/udspace-<uid>.sock` | | while UDSpace runs | The socket the [command line](../cli/) talks to. |
+
+When `XDG_CONFIG_HOME`, `XDG_STATE_HOME` or `XDG_RUNTIME_DIR` is set to an absolute path, the
+config, the layout and the socket are under that directory instead: `udspace/udspace.toml`,
+`udspace/layout.json` and `udspace.sock`.
+
+## The saved layout
+
+When UDSpace starts, it puts every window back where the file says: the workspace, the place
+in the tiling tree, the size, and whether the window floats. Each monitor shows the workspace
+it showed before.
+
+Windows get new identifiers when UDSpace starts, so a window is found again by its
+application and title. A window with a new title takes a free place of its application. A
+window that was opened in the meantime joins the focused workspace, as any new window does.
+
+The layout is rebuilt once, from the windows that exist when UDSpace starts. A window that an
+application opens later is a new window.
+
+To start with a fresh layout, quit UDSpace and delete the file. A file that is damaged or was
+written by an incompatible version is not used; UDSpace says so on its error output and
+starts as if there were no file.

@@ -108,6 +108,12 @@ The same threads carry out what the core decides:
   is moved and changes of the monitors are only remembered. Afterwards UDSpace takes the
   monitors as they are, drops the windows that were closed in the meantime and says again
   where every window belongs.
+- **The layout is written down and built again.** The engine can describe its layout as
+  plain data: workspaces, the tiling tree with its sizes, floating windows, and which monitor
+  shows what. The manager compares that description after every event and has it written to
+  a file three seconds after it changed, and when UDSpace ends. At the next start the engine
+  is given the description and, at its first scan, pairs the saved windows with the windows
+  that exist and builds the tree out of them. See [Files](../files/).
 - **Monitors are read again whenever macOS announces a change** of the monitors, their
   arrangement or their resolution. A monitor is identified by the identifier of its display,
   which stays the same when it is unplugged and plugged in again. After a change, windows

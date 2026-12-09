@@ -38,6 +38,7 @@ use udspace_core::config::Config;
 use udspace_core::engine::{Effect, Engine, Event, WindowInfo};
 use udspace_core::layout::Rect;
 use udspace_core::monitors::Monitor;
+use udspace_core::saved::Saved;
 use udspace_core::tree::WindowId;
 
 use crate::apps::{self, AppInfo};
@@ -50,6 +51,10 @@ use crate::{hotkeys, login_item, menu_bar, pointer, screens};
 
 /// How often everything is compared with reality, to correct whatever an announcement missed.
 const RESCAN_EVERY: Duration = Duration::from_secs(5);
+
+/// How long after a change the layout is written down. Changes in that time are written
+/// together.
+const SAVE_AFTER: Duration = Duration::from_secs(3);
 
 /// How long the displays get to come back, after the screen was out of use, before the
 /// windows are looked at again.
@@ -181,7 +186,8 @@ impl Drop for Running {
 /// Starts the manager.
 ///
 /// `engine` receives every event, in order, on the manager thread. `read_config` reads the
-/// config file when a command asks for it. The first event is a
+/// config file when a command asks for it. `save` writes the layout down, a moment after every
+/// change and when UDSpace ends. The first event is a
 /// [`Event::Scan`] with the monitors and the windows that exist already. The main thread must
 /// keep running its run loop for anything to arrive.
 #[must_use]
@@ -189,6 +195,7 @@ pub fn start(
     mtm: MainThreadMarker,
     engine: Engine,
     read_config: impl Fn() -> Result<Config, String> + Send + 'static,
+    save: impl Fn(&Saved) + Send + 'static,
 ) -> Option<Running> {
     let (to_manager, inbox) = mpsc::channel();
 
@@ -203,6 +210,9 @@ pub fn start(
         route,
         engine,
         read_config: Box::new(read_config),
+        save: Box::new(save),
+        saved: None,
+        save_at: None,
         keyboard_locked: false,
         enabled: true,
         problems: BTreeMap::new(),
@@ -405,6 +415,12 @@ struct Manager {
     engine: Engine,
     /// Reads the config file again, or says why it cannot be used.
     read_config: Box<dyn Fn() -> Result<Config, String> + Send>,
+    /// Writes the layout down, to keep it across a restart.
+    save: Box<dyn Fn(&Saved) + Send>,
+    /// The layout as last looked at.
+    saved: Option<Saved>,
+    /// When to write the layout down, if it changed since it was written.
+    save_at: Option<Instant>,
     /// Whether an application had locked keyboard input at the last check.
     keyboard_locked: bool,
     /// Whether UDSpace arranges windows; the user can switch that off.
@@ -471,6 +487,7 @@ impl Manager {
                 .away
                 .deadline()
                 .map_or(next, |deadline| deadline.min(next));
+            let next = self.save_at.map_or(next, |at| at.min(next));
             match inbox.recv_timeout(next.saturating_duration_since(Instant::now())) {
                 Ok(Message::AppsChanged) => self.sync_apps(),
                 // While the screen is not in use, displays come and go; only what is there
@@ -500,7 +517,11 @@ impl Manager {
                 }
                 Ok(Message::Report { pid, report }) => self.apply(pid, report),
                 Ok(Message::Event(event)) => self.tell(event),
-                Ok(Message::BringBack(done)) => self.bring_windows_back(&done),
+                Ok(Message::BringBack(done)) => {
+                    // UDSpace is about to end: write the layout down as it is now.
+                    self.keep_layout(true);
+                    self.bring_windows_back(&done);
+                }
                 // The worker answers by itself; without one the caller gets no answer.
                 Ok(Message::Dump(answer)) => {
                     let worker = self
@@ -529,6 +550,7 @@ impl Manager {
                 self.tell(Event::WindowFocused(window));
             }
             self.show_status();
+            self.keep_layout(false);
             if self.away.returned(Instant::now()) {
                 self.look_again();
                 next_rescan = Instant::now() + RESCAN_EVERY;
@@ -580,6 +602,27 @@ impl Manager {
         if self.enabled && self.first_look.is_none() {
             for effect in self.engine.resync() {
                 self.carry_out(effect);
+            }
+        }
+    }
+
+    /// Writes the layout down a moment after it changed, or `at_once`.
+    fn keep_layout(&mut self, at_once: bool) {
+        if self.first_look.is_some() {
+            return;
+        }
+        let layout = self.engine.saved();
+        if self.saved.as_ref() != Some(&layout) {
+            self.saved = Some(layout);
+            self.save_at.get_or_insert(Instant::now() + SAVE_AFTER);
+        }
+        if self
+            .save_at
+            .is_some_and(|at| at_once || Instant::now() >= at)
+        {
+            self.save_at = None;
+            if let Some(layout) = &self.saved {
+                (self.save)(layout);
             }
         }
     }

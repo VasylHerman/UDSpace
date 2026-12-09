@@ -16,6 +16,7 @@ use objc2_app_kit::{
 use objc2_foundation::{NSNotification, NSNotificationCenter};
 use udspace_core::config::Config;
 use udspace_core::engine::{Capabilities, Engine};
+use udspace_core::saved::Saved;
 
 use crate::manager::{self, Handle};
 use crate::menu_bar;
@@ -42,6 +43,8 @@ const FAULT: u8 = 2;
 /// Starts UDSpace: sets up the application, makes sure it has the Accessibility permission,
 /// and runs the window manager with this config until it is ended.
 ///
+/// `saved` is the layout of the last run, to build again, and `save` writes the layout down for
+/// the next one.
 /// `config_path` is the file the menu-bar icon opens for editing. `read_config` reads the config file again when a command asks for it; its error is a
 /// sentence for the user. `on_started` is called once the window manager runs, with the way to reach it.
 ///
@@ -50,6 +53,8 @@ pub fn run(
     config: Config,
     config_path: Option<PathBuf>,
     read_config: impl Fn() -> Result<Config, String> + Send + 'static,
+    saved: Option<Saved>,
+    save: impl Fn(&Saved) + Send + 'static,
     on_started: impl FnOnce(Handle),
 ) -> ExitCode {
     let Some(mtm) = MainThreadMarker::new() else {
@@ -70,8 +75,11 @@ pub fn run(
     }
 
     menu_bar::install(mtm, config_path);
-    let engine = Engine::new(config, Capabilities::default());
-    let Some(running) = manager::start(mtm, engine, read_config) else {
+    let mut engine = Engine::new(config, Capabilities::default());
+    if let Some(saved) = saved {
+        engine.restore(saved);
+    }
+    let Some(running) = manager::start(mtm, engine, read_config, save) else {
         eprintln!("udspace: cannot start a thread");
         return ExitCode::FAILURE;
     };
