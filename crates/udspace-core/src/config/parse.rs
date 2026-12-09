@@ -7,6 +7,7 @@ use toml::de::{DeTable, DeValue};
 
 use crate::command::Command;
 use crate::keys::KeyCombo;
+use crate::pattern::Pattern;
 
 use super::{
     Binding, CONFIG_VERSION, Config, ConfigError, ErrorKind, Gap, Gaps, KeyPreset, Layout,
@@ -100,6 +101,22 @@ impl Parser<'_> {
         } else {
             self.wrong_type(path, "a string", value);
             None
+        }
+    }
+
+    /// A string that must be a valid regular expression.
+    fn regex(&mut self, path: &str, value: &Value<'_>) -> Option<String> {
+        let text = self.string(path, value)?;
+        match Pattern::new(&text) {
+            Ok(_) => Some(text),
+            Err(reason) => {
+                self.error(
+                    ErrorKind::InvalidValue,
+                    value.span(),
+                    format!("`{path}` is not a valid regular expression: {reason}"),
+                );
+                None
+            }
         }
     }
 
@@ -443,12 +460,27 @@ impl Parser<'_> {
 
     fn monitor(&mut self, description: &str, span: Range<usize>) -> Option<MonitorPattern> {
         let pattern = MonitorPattern::from_description(description);
-        if pattern.is_none() {
-            self.error(
-                ErrorKind::InvalidValue,
-                span,
-                "a monitor description must not be empty".to_owned(),
-            );
+        match &pattern {
+            None => {
+                self.error(
+                    ErrorKind::InvalidValue,
+                    span,
+                    "a monitor description must not be empty".to_owned(),
+                );
+            }
+            Some(MonitorPattern::Name(name)) => {
+                if let Err(reason) = Pattern::new(name) {
+                    self.error(
+                        ErrorKind::InvalidValue,
+                        span,
+                        format!(
+                            "monitor name '{name}' is not a valid regular expression: {reason}"
+                        ),
+                    );
+                    return None;
+                }
+            }
+            Some(_) => {}
         }
         pattern
     }
@@ -580,9 +612,9 @@ impl Parser<'_> {
             let key_path = join(path, name);
             match name {
                 "app-id" => rule.app_id = self.string(&key_path, value),
-                "app-name-regex-substring" => rule.app_name_regex = self.string(&key_path, value),
+                "app-name-regex-substring" => rule.app_name_regex = self.regex(&key_path, value),
                 "window-title-regex-substring" => {
-                    rule.window_title_regex = self.string(&key_path, value);
+                    rule.window_title_regex = self.regex(&key_path, value);
                 }
                 "workspace" => rule.workspace = self.string(&key_path, value),
                 "during-startup" => rule.during_startup = self.boolean(&key_path, value),

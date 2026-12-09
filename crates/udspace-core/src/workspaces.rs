@@ -6,7 +6,7 @@ use crate::command::{Cycle, MonitorTarget};
 use crate::config::Config;
 use crate::focus::Focus;
 use crate::monitors::{MonitorId, Monitors};
-use crate::tree::{Location, Normalization, Target, Tree, WorkspaceId};
+use crate::tree::{Location, NodeId, Normalization, Target, Tree, WindowId, WorkspaceId};
 
 /// Why a command changed nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -161,6 +161,10 @@ impl Workspaces<'_> {
 
     fn move_window(&mut self, workspace: WorkspaceId) -> Result<(), Refusal> {
         let node = self.focus.window(self.tree).ok_or(Refusal::NoWindow)?;
+        self.move_node(node, workspace)
+    }
+
+    fn move_node(&mut self, node: NodeId, workspace: WorkspaceId) -> Result<(), Refusal> {
         if self.tree.workspace_of(node) == Some(workspace) {
             return Ok(());
         }
@@ -173,6 +177,18 @@ impl Workspaces<'_> {
             .map_err(|_| Refusal::NoWindow)?;
         self.tree.normalize(Normalization::from_config(self.config));
         Ok(())
+    }
+
+    /// Sends a window to a workspace, whether it is focused or not: what
+    /// `move-node-to-workspace` does when a window rule runs it.
+    ///
+    /// # Errors
+    ///
+    /// Refuses a window that is not in the tree.
+    pub fn send_to_workspace(&mut self, window: &WindowId, name: &str) -> Result<(), Refusal> {
+        let node = self.tree.node_of(window).ok_or(Refusal::NoWindow)?;
+        let workspace = self.named(name);
+        self.move_node(node, workspace)
     }
 
     /// `move-node-to-workspace <name>`: sends the focused window to a workspace. Focus stays.
