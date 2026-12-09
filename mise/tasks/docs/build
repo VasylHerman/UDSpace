@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-#MISE description="Build the documentation site (English and translations) into docs/book"
+#MISE description="Build the documentation site (all languages) into docs/dist"
 . "$(dirname "$0")/../../lib/common.sh"
 
 "$ROOT/mise/tasks/docs/check"
-mdbook build "$ROOT/docs" # English first: it clears docs/book
-for book in "$ROOT"/docs/*/book.toml; do
-  mdbook build "$(dirname "$book")"
-done
+"$ROOT/mise/tasks/docs/deps"
+cd "$ROOT/docs"
+ASTRO_TELEMETRY_DISABLED=1 npm run build --silent
+"$ROOT/mise/tasks/docs/links"

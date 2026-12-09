@@ -17,7 +17,7 @@ are bug reports, and fixes for issues that are already open.
 
 1. Install [mise](https://mise.jdx.dev) and run `mise install`. It installs the pinned toolchain.
 2. Create a branch and make your change, with tests.
-3. Update the docs in `docs/src/` in the same change if behaviour, config or commands change.
+3. Update the docs in `docs/src/content/docs/` in the same change if behaviour, config or commands change.
 4. Run `mise run ci`. It must pass: formatting, lints, tests, dependency audit, build, docs build.
 5. Open a pull request. Say which issue it closes (`Closes #123`).
 

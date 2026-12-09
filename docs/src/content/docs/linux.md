@@ -1,0 +1,50 @@
+---
+title: "Linux"
+---
+
+:::caution
+Linux support is planned, not implemented. This page describes the approach and what will differ
+from macOS. It is tracked in
+[milestone M5](https://github.com/VasylHerman/UDSpace/milestones).
+:::
+
+## Target
+
+Ubuntu Desktop with its default GNOME session on Wayland: the current and the previous LTS release.
+
+## How it will work
+
+On Wayland only the desktop shell can move other applications' windows, so UDSpace on Linux has two
+parts:
+
+- the **UDSpace process**, the same Rust core as on macOS, which holds the window tree and makes
+  every decision;
+- a small **GNOME Shell extension**, which tells the process what happens (a window opened, a key
+  was pressed, a monitor was plugged in) and carries out what it is told (put this window here,
+  focus that one, hide these).
+
+The extension contains no tiling logic. This approach is confirmed by a proof of concept before any
+production code is written.
+
+## What will differ from macOS
+
+| Topic | macOS | Linux |
+| --- | --- | --- |
+| `alt` modifier | Option | Alt |
+| `cmd` modifier | Command | Super |
+| `if.app-id` | bundle identifier, for example `com.apple.mail` | application identifier, for example `org.gnome.Nautilus` |
+| Permission | Accessibility | enabling the shell extension |
+| Status icon | menu bar | top bar |
+| Install | Homebrew | `.deb` package |
+
+## One config for both
+
+A window rule whose `if.app-id` does not exist on the current platform never matches, so rules for
+both systems can live in one file. Settings and bindings that must differ go in `[platform.macos]`
+and `[platform.linux]` tables, which override the top level on that platform only.
+
+## Shortcut conflicts
+
+GNOME has its own shortcuts, and some will collide with bindings in your config (for example
+`alt-tab`). UDSpace will report each collision and offer to turn the GNOME shortcut off, restoring
+it if UDSpace is removed.

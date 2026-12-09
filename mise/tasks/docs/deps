@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+#MISE description="Install the docs site's dependencies when package-lock.json changed"
+. "$(dirname "$0")/../../lib/common.sh"
+
+cd "$ROOT/docs"
+stamp="node_modules/.package-lock.json"
+if [[ ! -f "$stamp" || package-lock.json -nt "$stamp" ]]; then
+  say "installing docs dependencies"
+  npm ci --no-audit --no-fund --silent
+  touch "$stamp"
+fi

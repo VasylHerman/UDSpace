@@ -10,7 +10,7 @@ rev="$(git -C "$root" rev-parse --short HEAD)"
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-cp -R "$root/docs/book/." "$work/"
+cp -R "$root/docs/dist/." "$work/"
 touch "$work/.nojekyll"
 
 git -C "$work" init --quiet --initial-branch=gh-pages

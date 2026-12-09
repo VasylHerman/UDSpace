@@ -1,0 +1,28 @@
+---
+title: "Decisions"
+---
+
+Each architecture or technical decision is one short page: the context, what was decided, and what
+follows from it. A decision is added or edited in the same commit as the code that depends on it,
+so the history of this folder is the history of the design.
+
+Questions that are still open are discussed in
+[issues labelled `open-question`](https://github.com/VasylHerman/UDSpace/issues?q=is%3Aissue+label%3Aopen-question).
+When one is settled it becomes a page here and the issue is closed with a link to it.
+
+| # | Decision | Status |
+| --- | --- | --- |
+| [1](0001-the-core-is-pure-and-has-one-owner-of-state/) | The core is pure and has one owner of state | Accepted |
+| [2](0002-platform-backends-sit-behind-one-trait-macos-fir/) | Platform backends sit behind one trait; macOS first | Accepted |
+| [3](0003-on-macos-use-the-accessibility-api-and-emulate-w/) | On macOS, use the Accessibility API and emulate workspaces | Accepted |
+| [4](0004-one-worker-thread-per-application-with-timeouts/) | One worker thread per application, with timeouts, plus periodic reconciliation | Accepted |
+| [5](0005-sizes-are-proportions-and-layout-is-a-pure-funct/) | Sizes are proportions and layout is a pure function | Accepted |
+| [6](0006-config-is-one-toml-file-at-config-udspace-udspac/) | Config is one TOML file at ~/.config/udspace/udspace.toml | Accepted |
+| [7](0007-application-quirks-are-data-not-code/) | Application quirks are data, not code | Accepted |
+| [8](0008-one-binary-one-process-a-unix-socket-for-the-cli/) | One binary, one process, a Unix socket for the CLI | Accepted |
+| [9](0009-the-layout-is-persisted-and-restored/) | The layout is persisted and restored | Accepted |
+| [10](0010-a-broken-invariant-is-repaired-and-logged-never/) | A broken invariant is repaired and logged, never a panic | Accepted |
+| [11](0011-homebrew-tap-and-a-self-signed-app-bundle-for-no/) | Homebrew tap and a self-signed app bundle for now | Accepted |
+| [12](0012-mise-tasks-are-the-build-system/) | Mise tasks are the build system; docs are published to GitHub Pages | Accepted |
+| [13](0013-every-iteration-ships/) | Every iteration ships; release notes are the changelog | Accepted |
+| [14](0014-the-docs-site-is-built-with-starlight/) | The docs site is built with Starlight | Accepted |

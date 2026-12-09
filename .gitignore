@@ -1,4 +1,6 @@
 /target
-/docs/book
+/docs/dist
+/docs/node_modules
+/docs/.astro
 .DS_Store
 .claude/settings.local.json
