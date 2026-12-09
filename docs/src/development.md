@@ -23,6 +23,7 @@ mise tasks          # list every task
 | `mise run dist` | Build the macOS universal binary and package it into `target/dist`. |
 | `mise run release [patch\|minor\|major]` | Bump the version, tag, publish a GitHub release. |
 | `mise run brew:update` | Point the Homebrew formula at the release of the current version. |
+| `mise run pr:check <number>` | Check someone else's pull request locally in a separate checkout. |
 | `mise run cicd [patch\|minor\|major]` | Finish an iteration: `ship`, `release`, `docs:deploy`, `brew:update`. |
 
 Tasks are plain scripts in `mise/tasks/`, so any CI system can call them directly.
@@ -48,6 +49,21 @@ mise run cicd            # or: mise run cicd minor
 
 Each step is also a task of its own, and each refuses to run from the wrong state (uncommitted
 changes, wrong branch, nothing to release) before changing anything.
+
+### Pull requests from other people
+
+There is no hosted CI, so a pull request is checked on a maintainer's machine:
+
+```sh
+gh pr diff 123           # read it first
+mise run pr:check 123    # checks it out separately, lists what changed, asks, then runs ci
+gh pr merge 123 --squash # if it passes
+mise run cicd            # on main: release, docs, Homebrew
+```
+
+Checking a pull request builds and runs its code on your machine. `pr:check` lists the changed
+files, points out any that execute during a build or a task (build scripts, manifests, task
+scripts), and asks before running anything. Read the diff before you answer yes.
 
 ### Versions and release notes
 

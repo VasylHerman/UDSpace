@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+#MISE description="Check a pull request locally in a separate checkout (usage: mise run pr:check <pr-number>)"
+. "$(dirname "$0")/../../lib/common.sh"
+
+pr="${1:-}"
+[[ "$pr" =~ ^[0-9]+$ ]] || die "usage: mise run pr:check <pr-number>"
+
+work="$(mktemp -d)"
+cleanup() { git -C "$ROOT" worktree remove --force "$work" 2>/dev/null || rm -rf "$work"; }
+trap cleanup EXIT
+
+git -C "$ROOT" fetch --quiet origin main "pull/$pr/head"
+head="$(git -C "$ROOT" rev-parse FETCH_HEAD)"
+git -C "$ROOT" worktree add --quiet --detach "$work" "$head"
+
+say "pull request #$pr: $(gh pr view "$pr" -R "$REPO_SLUG" --json title,author -q '.title + " (by " + .author.login + ")"')"
+git -C "$work" diff --stat origin/main...HEAD
+
+# Checking a pull request builds and runs its code on this machine. These files run during a build
+# or a task, so they deserve a read before anything is executed.
+risky="$(git -C "$work" diff --name-only origin/main...HEAD | grep -E '(^|/)build\.rs$|^mise/|^mise\.toml$|(^|/)Cargo\.(toml|lock)$|^\.cargo/|^deny\.toml$' || true)"
+if [[ -n "$risky" ]]; then
+  echo
+  echo "This pull request changes files that execute during a build or a task:"
+  echo "$risky" | sed 's/^/  /'
+fi
+if [[ "${UDSPACE_YES:-}" != "1" ]]; then
+  echo
+  read -r -p "Read the diff first (gh pr diff $pr). Build and test this code on this machine? [y/N] " answer
+  [[ "$answer" == "y" || "$answer" == "Y" ]] || die "stopped before running anything"
+fi
+
+(cd "$work" && ./mise/tasks/ci)
+say "pull request #$pr passes ci"
