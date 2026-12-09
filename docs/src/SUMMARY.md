@@ -28,4 +28,5 @@
   - [10. A broken invariant is repaired and logged, never a panic](decisions/0010-a-broken-invariant-is-repaired-and-logged-never.md)
   - [11. Homebrew tap and a self-signed app bundle for now](decisions/0011-homebrew-tap-and-a-self-signed-app-bundle-for-no.md)
   - [12. Mise tasks are the build system; docs are mdBook on GitHub Pages](decisions/0012-mise-tasks-are-the-build-system-docs-are-mdbook.md)
+  - [13. Every iteration ships; release notes are the changelog](decisions/0013-every-iteration-ships.md)
 - [Development](development.md)

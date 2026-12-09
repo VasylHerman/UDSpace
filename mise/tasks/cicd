@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+#MISE description="Finish an iteration: ship the branch, release, publish docs, update Homebrew (usage: mise run cicd [patch|minor|major])"
+. "$(dirname "$0")/../lib/common.sh"
+
+bump="${1:-patch}"
+[[ "$bump" =~ ^(patch|minor|major)$ ]] || die "usage: mise run cicd [patch|minor|major]"
+tasks="$ROOT/mise/tasks"
+
+if [[ "$(current_branch)" != "main" ]]; then
+  "$tasks/ship"
+else
+  say "already on main: nothing to ship, releasing what is merged"
+fi
+"$tasks/release" "$bump"
+"$tasks/docs/deploy"
+"$tasks/brew/update"
+say "iteration finished: v$(workspace_version) is released, documented and in Homebrew"

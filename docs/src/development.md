@@ -18,8 +18,67 @@ mise tasks          # list every task
 | `mise run docs:build` | Build this site into `docs/book`. |
 | `mise run docs:serve` | Serve this site locally with live reload. |
 | `mise run docs:deploy` | Build this site and publish it to the `gh-pages` branch. |
+| `mise run start <issue>` | Start an iteration: create the branch for an issue. |
+| `mise run ship` | Run `ci`, open a pull request that closes the issue, squash-merge it. |
+| `mise run dist` | Build the macOS universal binary and package it into `target/dist`. |
+| `mise run release [patch\|minor\|major]` | Bump the version, tag, publish a GitHub release. |
+| `mise run brew:update` | Point the Homebrew formula at the release of the current version. |
+| `mise run pr:check <number>` | Check someone else's pull request locally in a separate checkout. |
+| `mise run cicd [patch\|minor\|major]` | Finish an iteration: `ship`, `release`, `docs:deploy`, `brew:update`. |
 
 Tasks are plain scripts in `mise/tasks/`, so any CI system can call them directly.
+
+## An iteration, start to finish
+
+Every change follows the same path.
+
+```sh
+mise run start 15        # branch 15-config-parser-... from an up-to-date main
+# ... write code, tests and docs; commit ...
+mise run cicd            # or: mise run cicd minor
+```
+
+`mise run cicd` does, in order, and stops at the first failure:
+
+1. **ship**: runs `mise run ci`, pushes the branch, opens a pull request that closes the issue, and
+   squash-merges it into `main`.
+2. **release**: bumps the version (patch by default), runs `ci` again on `main`, tags `vX.Y.Z`,
+   builds the macOS universal binary and publishes a GitHub release with it.
+3. **docs:deploy**: republishes this site.
+4. **brew:update**: points the Homebrew formula at the new release.
+
+Each step is also a task of its own, and each refuses to run from the wrong state (uncommitted
+changes, wrong branch, nothing to release) before changing anything.
+
+### Pull requests from other people
+
+There is no hosted CI, so a pull request is checked on a maintainer's machine:
+
+```sh
+gh pr diff 123           # read it first
+mise run pr:check 123    # checks it out separately, lists what changed, asks, then runs ci
+gh pr merge 123 --squash # if it passes
+mise run cicd            # on main: release, docs, Homebrew
+```
+
+Checking a pull request builds and runs its code on your machine. `pr:check` lists the changed
+files, points out any that execute during a build or a task (build scripts, manifests, task
+scripts), and asks before running anything. Read the diff before you answer yes.
+
+### Versions and release notes
+
+- Versions follow `MAJOR.MINOR.PATCH`. Before 1.0, an iteration is a patch release, and a minor
+  release marks a finished milestone.
+- There is no hand-written changelog file. The
+  [GitHub releases](https://github.com/vasylherman/udspace/releases) are the changelog: each
+  release lists the pull requests merged since the previous one, grouped by label
+  (`.github/release.yml`). A pull request takes its title from the commit and its labels from the
+  issue, so a good issue and a good commit subject make a good changelog entry.
+
+### Signing
+
+Release binaries carry an ad-hoc signature. Set `UDSPACE_SIGN_IDENTITY` to a certificate name to
+sign with it instead.
 
 ## Layout of the repository
 
@@ -29,9 +88,13 @@ Tasks are plain scripts in `mise/tasks/`, so any CI system can call them directl
 | `crates/udspace` | The `udspace` binary. |
 | `docs` | This site (mdBook). |
 | `mise/tasks` | Build, test and release scripts. |
+| `mise/lib` | Helpers shared by the task scripts. |
+| `.github/release.yml` | How generated release notes are grouped. |
 
 ## How we work
 
+- **An iteration starts from an issue and ends with a release.** See
+  [An iteration, start to finish](#an-iteration-start-to-finish).
 - **Work is planned in issues.** Every change belongs to an
   [issue](https://github.com/vasylherman/udspace/issues), grouped into milestones. An issue is
   closed by the change that meets its "Done when" list. The pinned **v1 plan** issue is the index.
@@ -39,4 +102,4 @@ Tasks are plain scripts in `mise/tasks/`, so any CI system can call them directl
   issue labelled `open-question` until it is settled.
 - **Docs move with the code.** The user guide, these developer pages and the
   [roadmap](roadmap.md) are updated in the same change as the feature, and the site is republished
-  with `mise run docs:deploy` at the end of each iteration.
+  by `mise run cicd` at the end of each iteration.

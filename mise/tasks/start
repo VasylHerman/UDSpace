@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+#MISE description="Start an iteration: create the branch for an issue (usage: mise run start <issue-number>)"
+. "$(dirname "$0")/../lib/common.sh"
+
+issue="${1:-}"
+[[ "$issue" =~ ^[0-9]+$ ]] || die "usage: mise run start <issue-number>"
+require_clean_tree
+
+title="$(gh issue view "$issue" -R "$REPO_SLUG" --json title,state -q 'select(.state=="OPEN") | .title')" \
+  || die "cannot read issue #$issue"
+[[ -n "$title" ]] || die "issue #$issue is not open"
+slug="$(printf '%s' "$title" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g' | cut -c1-40 | sed -E 's/-+$//')"
+
+git -C "$ROOT" switch --quiet main
+git -C "$ROOT" pull --quiet --ff-only
+git -C "$ROOT" switch --quiet -c "$issue-$slug"
+say "on branch $issue-$slug for #$issue: $title"
