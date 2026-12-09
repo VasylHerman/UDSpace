@@ -11,6 +11,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 mod grab;
+mod hover;
 mod persist;
 
 use crate::arrange::{Arrange, Fullscreen};
@@ -143,6 +144,9 @@ pub enum Event {
         /// Where the pointer was when the button was let go.
         pointer: (i32, i32),
     },
+    /// The pointer came to rest over this window, with no button held and nothing such as a
+    /// menu above it. With `focus-follows-mouse` the window gets focus.
+    PointerOver(WindowId),
     /// The system minimized a window, put it in its own fullscreen, or undid that.
     WindowState {
         /// The window.
@@ -359,6 +363,7 @@ impl Engine {
                 self.normalize();
                 self.fullscreen.forget_stale(&self.tree);
             }
+            Event::PointerOver(window) => self.pointer_over(&window),
             Event::WindowGrabbed(window) => self.grabbed(&window),
             Event::WindowReleased { window, pointer } => self.released(&window, pointer),
             Event::WindowFocused(window) => self.backend_focused(&window),

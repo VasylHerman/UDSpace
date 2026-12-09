@@ -310,6 +310,10 @@ impl Parser<'_> {
                     set(&mut config.on_mode_changed, self.commands(name, value));
                 }
                 "key-mapping" => set(&mut config.key_mapping, self.key_mapping(value)),
+                "focus-follows-mouse" => set(
+                    &mut config.focus_follows_mouse,
+                    self.focus_follows_mouse(value),
+                ),
                 "gaps" => config.gaps = self.gaps(value),
                 "mode" => config.modes = self.modes(key.span(), value),
                 "on-window-detected" => config.window_rules = self.window_rules(value),
@@ -332,6 +336,17 @@ impl Parser<'_> {
                 format!("`config-version` must be {CONFIG_VERSION}, found {version}"),
             );
         }
+    }
+
+    fn focus_follows_mouse(&mut self, value: &Value<'_>) -> Option<bool> {
+        let mut enabled = None;
+        for (key, value) in self.table("focus-follows-mouse", value)? {
+            match key.get_ref().as_ref() {
+                "enabled" => enabled = self.boolean("focus-follows-mouse.enabled", value),
+                _ => self.unknown_key("focus-follows-mouse", key),
+            }
+        }
+        enabled
     }
 
     fn key_mapping(&mut self, value: &Value<'_>) -> Option<KeyPreset> {

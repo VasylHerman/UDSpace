@@ -121,6 +121,12 @@ The same threads carry out what the core decides:
   window was taken with where it was left and changes the tree: an edge that was pulled
   moves room between the window and its neighbour, a drop on another tiled window swaps the
   two, a drop on another monitor moves the window to the workspace there.
+- **Focus follows mouse asks the engine, then the screen.** With the setting on, the manager
+  reads the place of the pointer every forty milliseconds. When the pointer moved and then
+  rested, with no button down, the engine says which window in sight is laid out there. The
+  manager then asks the window server what covers that point, and only when an ordinary
+  window of the same application is what the user sees there, and no menu, does the engine
+  get the news and move focus.
 - **Monitors are read again whenever macOS announces a change** of the monitors, their
   arrangement or their resolution. A monitor is identified by the identifier of its display,
   which stays the same when it is unplugged and plugged in again. After a change, windows

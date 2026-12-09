@@ -104,6 +104,22 @@ are in pixels. A gap can also be a list that gives one value per monitor; see
     preset = 'qwerty'
 ```
 
+## Focus follows mouse
+
+```toml
+[focus-follows-mouse]
+    enabled = true
+```
+
+With this setting the window under the pointer gets focus without a click, once the pointer
+comes to rest on it. It is off by default.
+
+- Nothing happens while a button of the mouse is held, while a menu is open under the pointer,
+  or in the menu bar.
+- Only windows in sight are found. Where windows overlap, as in an accordion, the focused one
+  keeps focus.
+- A pointer that does not move changes nothing, so focus you set from the keyboard stays.
+
 ## Bindings and modes
 
 Bindings live in modes. The `main` mode is required and is active on start.

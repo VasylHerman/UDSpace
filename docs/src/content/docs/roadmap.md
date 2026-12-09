@@ -41,7 +41,7 @@ UDSpace is in early development. This page is the source of truth for what works
 | Window rules | ✅ |
 | Floating windows; dialogs float and popups are left alone | ✅ |
 | Dragging and resizing tiled windows with the pointer | ✅ |
-| Focus follows mouse | ⬜ |
+| Focus follows mouse | ✅ |
 | Menu-bar icon: workspace and mode, messages, switch off and on, quit | ✅ |
 | Windows come back into sight on quit, on a termination signal, when switched off and after a fault | ✅ |
 | Layout kept across display sleep, computer sleep and screen lock | ✅ |
