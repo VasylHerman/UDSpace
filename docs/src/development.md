@@ -15,7 +15,8 @@ mise tasks          # list every task
 | `mise run fmt` | Format all Rust code. |
 | `mise run audit` | Check dependencies for security advisories, banned licenses and unknown sources. |
 | `mise run ci` | Everything a CI run must pass: lint, test, audit, release build, docs build. |
-| `mise run docs:build` | Build this site into `docs/book`. |
+| `mise run docs:build` | Build this site, English and translations, into `docs/book`. |
+| `mise run docs:check` | Check that each translated page matches the English page in structure. |
 | `mise run docs:serve` | Serve this site locally with live reload. |
 | `mise run docs:deploy` | Build this site and publish it to the `gh-pages` branch. |
 | `mise run start <issue>` | Start an iteration: create the branch for an issue. |
@@ -82,13 +83,31 @@ scripts), and asks before running anything. Read the diff before you answer yes.
 Release binaries carry an ad-hoc signature. Set `UDSPACE_SIGN_IDENTITY` to a certificate name to
 sign with it instead.
 
+## Translations
+
+English is the default language and the source for every page. The user guide is also published
+in Ukrainian; the project pages (roadmap, design, decisions, this page) are English only.
+
+| Language | Sources | Published at |
+| --- | --- | --- |
+| English | `docs/src/` | `/UDSpace/` |
+| Ukrainian | `docs/uk/src/` | `/UDSpace/uk/` |
+
+- A change to a user-guide page updates the same page in every language in the same commit.
+- `mise run docs:check` runs as part of `docs:build` and `ci`. It fails when a user-guide page is
+  missing in a translation, or when the two versions differ in the number of headings, code blocks
+  or table rows. It cannot judge wording, so read the translation when you change a sentence.
+- Commands, config keys and code blocks are never translated.
+- To add a language, copy `docs/uk/` to `docs/<code>/`, translate it, and add the language to the
+  switch in each `theme/header.hbs`.
+
 ## Layout of the repository
 
 | Path | Contents |
 | --- | --- |
 | `crates/udspace-core` | Platform-neutral core: config, window tree, layout, commands. |
 | `crates/udspace` | The `udspace` binary. |
-| `docs` | This site (mdBook). |
+| `docs` | This site (mdBook): English in `docs/src`, translations in `docs/<language>/src`. |
 | `mise/tasks` | Build, test and release scripts. |
 | `mise/lib` | Helpers shared by the task scripts. |
 | `.github/release.yml` | How generated release notes are grouped. |
