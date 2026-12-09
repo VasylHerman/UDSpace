@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/udspace-core", "crates/udspace-macos", "crates/udspace"]
 
 [workspace.package]
-version = "0.0.36"
+version = "0.0.37"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/VasylHerman/UDSpace"
