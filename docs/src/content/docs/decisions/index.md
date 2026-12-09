@@ -29,3 +29,4 @@ When one is settled it becomes a page here and the issue is closed with a link t
 | [15](0015-the-config-is-validated-by-hand-and-reports-every-problem/) | The config is validated by hand and reports every problem | Accepted |
 | [16](0016-commands-and-key-names-have-one-definition/) | Commands and key names have one definition | Accepted |
 | [17](0017-the-window-tree-is-an-arena-that-can-repair-itself/) | The window tree is an arena that can repair itself | Accepted |
+| [18](0018-a-workspace-belongs-to-the-monitor-it-was-last-put-on/) | A workspace belongs to the monitor it was last put on | Accepted |

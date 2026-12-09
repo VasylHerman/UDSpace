@@ -7,7 +7,12 @@ can move it to another.
 
 - `workspace <name>` shows the workspace on the monitor it belongs to and moves focus there.
 - `move-workspace-to-monitor --wrap-around next` moves the focused workspace to the next monitor.
+- `summon-workspace <name>` brings a workspace to the monitor you are on.
 - `focus-monitor` and `move-node-to-monitor` move focus or a window between monitors.
+
+A workspace belongs to the monitor you last put it on. A workspace you open for the first time
+appears on the monitor you are on. A workspace that is empty and not shown stops existing, unless
+it is listed in `persistent-workspaces`.
 
 ## Pinning workspaces to monitors
 
@@ -20,7 +25,11 @@ can move it to another.
 
 A value is a monitor description, or a list tried in order. A description is `main`, `secondary`,
 `built-in`, a number counted from the left starting at 1, or a regular expression matched against
-the monitor name.
+the monitor name; the expression ignores case and may match any part of the name.
+
+While its monitor is connected, a pinned workspace never appears on another monitor:
+`move-workspace-to-monitor` and `summon-workspace` refuse to move it and say why. `secondary`
+means the monitor that is not main when exactly two are connected.
 
 ## Gaps per monitor
 
@@ -33,4 +42,9 @@ Any gap value can be a list that picks a value per monitor, with a default last:
 
 ## When a monitor is unplugged
 
-Its workspaces move to a remaining monitor. When it is plugged back in, they return.
+Its workspaces keep their windows and can be opened on a remaining monitor. The workspace you were
+looking at moves there right away. When the monitor is plugged back in, its workspaces return to
+it, and it shows the workspace it showed before.
+
+Monitors are recognized by an identifier from the system, not by position, so rearranging them
+moves no workspace.

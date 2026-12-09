@@ -13,4 +13,5 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+regex-lite = "0.1.9"
 toml = { version = "1.2.3", default-features = false, features = ["parse"] }
