@@ -11,6 +11,7 @@
 //!   and carries out the [`Effect`]s the engine answers.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::panic::{self, AssertUnwindSafe};
 use std::ptr::NonNull;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -42,6 +43,9 @@ use crate::{hotkeys, menu_bar, pointer, screens};
 
 /// How often everything is compared with reality, to correct whatever an announcement missed.
 const RESCAN_EVERY: Duration = Duration::from_secs(5);
+
+/// How long applications get to take their windows back after a fault in UDSpace.
+const AFTER_A_FAULT: Duration = Duration::from_millis(1500);
 /// How long the first look at all applications may take before the window manager starts with
 /// what is known. An application that does not answer must not hold up the others.
 const FIRST_LOOK: Duration = Duration::from_millis(1500);
@@ -321,6 +325,26 @@ struct Manager {
 
 impl Manager {
     fn run(mut self, inbox: &Receiver<Message>) {
+        let work = panic::catch_unwind(AssertUnwindSafe(|| self.work(inbox)));
+        if work.is_err() {
+            // A fault in UDSpace must not leave windows out of sight. UDSpace ends after it:
+            // see `app`.
+            let (finished, all) = mpsc::channel();
+            for worker in self.workers.values() {
+                worker.bring_all_back(finished.clone());
+            }
+            drop(finished);
+            let until = Instant::now() + AFTER_A_FAULT;
+            for _ in 0..self.workers.len() {
+                let left = until.saturating_duration_since(Instant::now());
+                if all.recv_timeout(left).is_err() {
+                    break;
+                }
+            }
+        }
+    }
+
+    fn work(&mut self, inbox: &Receiver<Message>) {
         let mut next_rescan = Instant::now() + RESCAN_EVERY;
         loop {
             let next = self

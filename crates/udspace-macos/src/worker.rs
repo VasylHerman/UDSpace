@@ -4,6 +4,7 @@
 //! asked from its own thread, only that thread waits; everything else carries on.
 
 use std::collections::BTreeMap;
+use std::panic::{self, AssertUnwindSafe};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -277,6 +278,15 @@ struct State {
 
 impl State {
     fn run(mut self, inbox: &Receiver<Request>, scan_queued: &AtomicBool) {
+        let work = panic::catch_unwind(AssertUnwindSafe(|| self.work(inbox, scan_queued)));
+        if work.is_err() {
+            // A fault in UDSpace must not leave windows out of sight. UDSpace ends after it:
+            // see `app`.
+            self.bring_all_back();
+        }
+    }
+
+    fn work(&mut self, inbox: &Receiver<Request>, scan_queued: &AtomicBool) {
         self.element.set_timeout(CALL_TIMEOUT_SECONDS);
         self.listen();
         self.scan();

@@ -1,5 +1,6 @@
 //! The UDSpace application process on macOS.
 
+use std::panic;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::ptr::NonNull;
@@ -32,6 +33,11 @@ const BRING_BACK_WAIT: Duration = Duration::from_millis(1500);
 
 /// The writing end of the pipe that wakes the thread waiting for a signal to end.
 static WAKE: AtomicI32 = AtomicI32::new(-1);
+
+/// Sent through the pipe when a signal asks UDSpace to end.
+const ASKED_TO_END: u8 = 1;
+/// Sent through the pipe when a part of UDSpace failed.
+const FAULT: u8 = 2;
 
 /// Starts UDSpace: sets up the application, makes sure it has the Accessibility permission,
 /// and runs the window manager with this config until it is ended.
@@ -95,15 +101,21 @@ pub fn run(
 /// Called by the system when UDSpace is asked to end. Only wakes the waiting thread: almost
 /// nothing else is allowed here.
 extern "C" fn on_signal(_signal: libc::c_int) {
+    wake(ASKED_TO_END);
+}
+
+/// Wakes the thread that ends UDSpace. `why` is [`ASKED_TO_END`] or [`FAULT`].
+fn wake(why: u8) {
     let fd = WAKE.load(Ordering::Relaxed);
-    let byte = 1u8;
+    let byte = why;
     // SAFETY: `write` may be called from a signal handler; the pointer is valid for one byte.
     unsafe {
         libc::write(fd, (&raw const byte).cast(), 1);
     }
 }
 
-/// When UDSpace is asked to end by a signal, brings every window back first, then ends.
+/// When UDSpace is asked to end by a signal, or a part of it failed, brings every window back
+/// first, then ends.
 fn bring_windows_back_on_signal(handle: Handle) {
     let mut ends = [0; 2];
     // SAFETY: `ends` is a valid place for the two descriptors.
@@ -112,6 +124,12 @@ fn bring_windows_back_on_signal(handle: Handle) {
     }
     let [read_end, write_end] = ends;
     WAKE.store(write_end, Ordering::Relaxed);
+    // A fault anywhere in UDSpace ends it the same way: windows first.
+    let report = panic::take_hook();
+    panic::set_hook(Box::new(move |info| {
+        report(info);
+        wake(FAULT);
+    }));
     let handler = on_signal as extern "C" fn(libc::c_int) as libc::sighandler_t;
     for signal in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP] {
         // SAFETY: the handler only calls `write`, which is allowed in a signal handler.
@@ -127,6 +145,11 @@ fn bring_windows_back_on_signal(handle: Handle) {
             let got = unsafe { libc::read(read_end, (&raw mut byte).cast(), 1) };
             if got == 1 {
                 handle.bring_windows_back(BRING_BACK_WAIT);
+                if byte == FAULT {
+                    // The thread that failed brings its own windows back; give it the time.
+                    thread::sleep(BRING_BACK_WAIT);
+                    std::process::exit(1);
+                }
                 std::process::exit(0);
             }
         });
