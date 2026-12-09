@@ -125,6 +125,27 @@ A key combination can be bound once in a mode; the order of the modifiers does n
 `alt-shift-h` and `shift-alt-h` are the same combination. A `mode` command must name a mode that
 the config defines.
 
+Only the bindings of the active mode are live: in the `service` mode above, `alt-h` does nothing
+and `esc` returns to `main`. If the active mode is gone after `reload-config`, `main` becomes
+active.
+
+## Callbacks
+
+Three settings run commands when something happens.
+
+```toml
+after-startup-command = ['workspace 1']
+on-focused-monitor-changed = ['move-mouse monitor-lazy-center']
+on-mode-changed = []
+```
+
+- `after-startup-command` runs once, after UDSpace has found the monitors and windows.
+- `on-focused-monitor-changed` runs when focus is on another monitor than before. Switching
+  workspaces on the same monitor does not run it.
+- `on-mode-changed` runs after the `mode` command activated another mode.
+
+A callback cannot start itself: what its own commands change does not run it again.
+
 ## Key names
 
 The modifiers are `cmd` `ctrl` `alt` `shift`. On macOS `alt` is Option and `cmd` is Command; on

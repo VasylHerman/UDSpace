@@ -17,7 +17,7 @@ use crate::directional::Directional;
 use crate::focus::Focus;
 use crate::keys::KeyCombo;
 use crate::layout::{LayoutInput, Rect, layout};
-use crate::monitors::{Monitor, Monitors};
+use crate::monitors::{Monitor, MonitorId, Monitors};
 use crate::rules::{Rules, WindowFacts};
 use crate::tree::{
     Location, Normalization, Orientation, Slot, Target, Tree, WindowId, WorkspaceId,
@@ -189,6 +189,10 @@ pub struct Engine {
     /// The window the backend has focused, as far as the engine knows.
     backend_focus: Option<WindowId>,
     started: bool,
+    /// The monitor that showed the focused workspace after the last event.
+    focused_monitor: Option<MonitorId>,
+    /// Set while `on-mode-changed` runs, so it cannot start itself again.
+    in_mode_callback: bool,
     effects: Vec<Effect>,
 }
 
@@ -221,6 +225,8 @@ impl Engine {
             hidden: BTreeSet::new(),
             backend_focus: None,
             started: false,
+            focused_monitor: None,
+            in_mode_callback: false,
             effects: Vec::new(),
         }
     }
@@ -309,6 +315,7 @@ impl Engine {
                 self.normalize();
             }
         }
+        self.focused_monitor_callback();
         self.sync();
         std::mem::take(&mut self.effects)
     }
@@ -384,7 +391,58 @@ impl Engine {
         if !self.started {
             self.started = true;
             self.register_hotkeys();
+            self.focused_monitor = self.monitor_in_focus();
+            for command in &self.config.after_startup_command.clone() {
+                self.run_and_report(command, false);
+            }
         }
+    }
+
+    fn monitor_in_focus(&self) -> Option<MonitorId> {
+        self.monitors
+            .showing(self.focus.workspace())
+            .map(|monitor| monitor.id.clone())
+    }
+
+    /// Runs `on-focused-monitor-changed` when focus is on another monitor than after the last
+    /// event. What the callback itself changes does not run it again.
+    fn focused_monitor_callback(&mut self) {
+        let now = self.monitor_in_focus();
+        if now == self.focused_monitor {
+            return;
+        }
+        let moved = self.started && now.is_some() && self.focused_monitor.is_some();
+        self.focused_monitor = now;
+        if moved {
+            for command in &self.config.on_focused_monitor_changed.clone() {
+                self.run_and_report(command, false);
+            }
+            self.focused_monitor = self.monitor_in_focus();
+        }
+    }
+
+    /// Activates a mode, registers its bindings and runs `on-mode-changed`.
+    fn set_mode(&mut self, name: &str) -> Result<(), Refusal> {
+        if self.config.mode(name).is_none() {
+            return Err(Refusal::UnknownMode(name.to_owned()));
+        }
+        if self.mode == name {
+            return Ok(());
+        }
+        name.clone_into(&mut self.mode);
+        self.register_hotkeys();
+        if self.in_mode_callback {
+            self.effects.push(Effect::ShowMessage(format!(
+                "on-mode-changed changed the mode to '{name}'; it was not run again for that change"
+            )));
+            return Ok(());
+        }
+        self.in_mode_callback = true;
+        for command in &self.config.on_mode_changed.clone() {
+            self.run_and_report(command, false);
+        }
+        self.in_mode_callback = false;
+        Ok(())
     }
 
     fn appear(&mut self, info: WindowInfo, during_startup: bool) {
@@ -617,16 +675,7 @@ impl Engine {
                 }
                 Ok(())
             }
-            Command::Mode(name) => {
-                if self.config.mode(name).is_none() {
-                    return Err(Refusal::UnknownMode(name.clone()));
-                }
-                if self.mode != *name {
-                    name.clone_into(&mut self.mode);
-                    self.register_hotkeys();
-                }
-                Ok(())
-            }
+            Command::Mode(name) => self.set_mode(name),
             Command::ReloadConfig => {
                 self.effects.push(Effect::ReloadConfig);
                 Ok(())
