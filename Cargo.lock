@@ -4,11 +4,11 @@ version = 4
 
 [[package]]
 name = "udspace"
-version = "0.0.5"
+version = "0.0.6"
 dependencies = [
  "udspace-core",
 ]
 
 [[package]]
 name = "udspace-core"
-version = "0.0.5"
+version = "0.0.6"
