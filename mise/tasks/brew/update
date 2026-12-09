@@ -12,6 +12,22 @@ trap 'rm -rf "$work"' EXIT
 gh repo clone "$TAP_SLUG" "$work" -- --quiet --depth 1
 mkdir -p "$work/Casks"
 "$ROOT/mise/tasks/brew/cask" "$version" "$sha" > "$work/Casks/udspace.rb"
+# Let Homebrew read the new cask before anyone else has to. It only reads casks inside a tap,
+# so the file is put into the local copy of the tap for the check and then taken out again.
+local_tap="$(brew --repository "$TAP_SLUG" 2>/dev/null || true)"
+if [[ -n "$local_tap" && -d "$local_tap/.git" ]]; then
+  mkdir -p "$local_tap/Casks"
+  cp "$work/Casks/udspace.rb" "$local_tap/Casks/udspace.rb"
+  check="$(HOMEBREW_NO_AUTO_UPDATE=1 brew info --cask "$TAP_SLUG/udspace" 2>&1)" && status=0 || status=$?
+  git -C "$local_tap" checkout --quiet -- Casks/udspace.rb 2>/dev/null || rm -f "$local_tap/Casks/udspace.rb"
+  if [[ $status -ne 0 ]] || grep -qiE "unreadable|^Error|^Warning" <<<"$check"; then
+    die "Homebrew cannot use the new cask, so it was not published:"$'\n'"$check"
+  fi
+  say "Homebrew reads the new cask without warnings"
+else
+  say "skipped the cask check: the tap $TAP_SLUG is not installed here (brew tap $TAP_SLUG)"
+fi
+
 # UDSpace was first published as a formula; a cask of the same name replaces it.
 git -C "$work" rm --quiet --ignore-unmatch Formula/udspace.rb
 

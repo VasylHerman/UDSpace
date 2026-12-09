@@ -150,6 +150,16 @@ mise run dist         # builds and signs target/dist/.../UDSpace.app
 - The bundle identifier, the minimum macOS version and the certificate name are set in
   `mise/lib/common.sh`.
 
+## The Homebrew cask
+
+`mise run cicd` writes the cask for the new version into the tap. Before it pushes, it lets
+Homebrew read the cask from the local copy of the tap and stops when Homebrew reports an error or
+a warning. For that check the tap must be installed on the release machine:
+
+```sh
+brew tap vasylherman/tap
+```
+
 ## The Linux check
 
 The core must not depend on macOS, long before a Linux backend exists. `mise run test:linux` runs
