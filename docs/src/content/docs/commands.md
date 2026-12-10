@@ -34,7 +34,7 @@ run after it.
 
 | Command | What it does | Fails when |
 | --- | --- | --- |
-| `workspace <name>` | Switch to a workspace. | Never. |
+| `workspace <name>` | Switch to a workspace. On the focused workspace, switch between its windows in the full screen of macOS and its other windows. | Never. |
 | `workspace-back-and-forth` | Switch to the previously focused workspace. | No other workspace was focused before. |
 | `move-node-to-workspace <name>` | Send the focused window to a workspace. | No window is focused. |
 | `move-node-to-monitor [--wrap-around] (left\|down\|up\|right\|next\|prev)` | Send the focused window to another monitor. | No window is focused, no monitor shows the focused workspace, or no monitor is there. |
@@ -173,7 +173,12 @@ These commands work on tiled windows. On a floating window they change nothing a
   another thing: macOS gives the window a desktop of its own and slides to it. UDSpace leaves such
   a window out of the tiles but keeps it on its workspace. Switching to that workspace brings its
   desktop; switching to another workspace brings the desktop back, also when that workspace is
-  empty. When the window leaves the full screen, it returns to its place.
+  empty. When the window leaves the full screen, it returns to its place. `workspace <name>` with
+  the workspace that is focused already switches between such a window and the other windows
+  there: from the full-screen window to the window focused last, which brings the desktop back,
+  and from that window to the full-screen window again. With several full-screen windows on the
+  workspace, repeating the command goes through each of them before returning to the other
+  windows.
 - **`flatten-workspace-tree`** removes all nested containers: every window sits directly on the
   workspace with an equal share.
 

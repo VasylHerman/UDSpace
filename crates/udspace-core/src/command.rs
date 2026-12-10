@@ -155,7 +155,8 @@ pub const COMMANDS: &[CommandSpec] = &[
         Group::WorkspacesAndMonitors,
         "workspace",
         "workspace <name>",
-        "Switch to a workspace.",
+        "Switch to a workspace. On the focused workspace, switch between its windows in the full \
+         screen of macOS and its other windows.",
         "Never.",
     ),
     spec(
