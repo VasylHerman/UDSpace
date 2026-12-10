@@ -1,5 +1,5 @@
 ---
-title: "9036. Events are lines of versioned JSON, worked out by comparing the state"
+title: "0037. Events are lines of versioned JSON, worked out by comparing the state"
 ---
 
 **Status:** Accepted · 2026-12-10
