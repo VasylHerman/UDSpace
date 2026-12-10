@@ -18,6 +18,7 @@ use udspace_core::tree::WindowId;
 use crate::apps::AppInfo;
 use crate::ax::{Element, Failure, Notice, Observer, Route};
 use crate::classify::{Attributes, Class, classify};
+use crate::fullscreen_search::{self, Probe};
 use crate::known::Known;
 use crate::orders::{Order, Orders, Sight};
 use crate::parking;
@@ -561,32 +562,53 @@ impl State {
 
     /// Reports the windows in the fullscreen of macOS that are on a desktop not shown now. The
     /// list of windows of an application leaves them out, so its elements are tried by number.
-    /// Other windows found this way are left alone: they are on another desktop.
+    /// Other windows found this way are left alone: they are on another desktop. On a macOS
+    /// that cannot make elements by number this does nothing, and the search never takes
+    /// longer than its budget, so starting is as before when nothing is found.
     fn find_fullscreen_elsewhere(&mut self) {
-        let Ok(listed) = self.element.windows() else {
+        if !Element::can_find_by_number() {
             return;
-        };
+        }
+        let pid = self.app.pid;
+        let known = &self.known;
         let started = Instant::now();
-        for number in 0..ELEMENT_NUMBERS {
-            if started.elapsed() >= ELEMENT_SEARCH {
-                break;
-            }
-            let Some(element) = Element::by_number(self.app.pid, number) else {
-                continue;
-            };
-            if listed.contains(&element) || self.known.id_of(&element).is_some() {
-                continue;
-            }
+        let found = fullscreen_search::search(
+            ELEMENT_NUMBERS,
+            ELEMENT_SEARCH,
+            || started.elapsed(),
+            |number, left| {
+                let Some(element) = Element::by_number(pid, number) else {
+                    return Probe::Nothing;
+                };
+                if known.id_of(&element).is_some() {
+                    return Probe::Other;
+                }
+                // No question may wait past the end of the budget.
+                let deadline = Instant::now() + left;
+                let wait = || {
+                    deadline
+                        .saturating_duration_since(Instant::now())
+                        .as_secs_f32()
+                        .max(0.001)
+                };
+                element.set_timeout(wait());
+                match element.string("AXRole") {
+                    Ok(role) if role == "AXWindow" => {}
+                    Err(Failure::NoAnswer) => return Probe::NoAnswer,
+                    _ => return Probe::Nothing,
+                }
+                element.set_timeout(wait());
+                match element.flag("AXFullScreen") {
+                    Ok(true) => Probe::Fullscreen(element),
+                    Err(Failure::NoAnswer) => Probe::NoAnswer,
+                    _ => Probe::Other,
+                }
+            },
+        );
+        for element in found {
+            // From here on the window is asked like every other one.
             element.set_timeout(CALL_TIMEOUT_SECONDS);
-            match element.string("AXRole") {
-                Ok(role) if role == "AXWindow" => {}
-                // An application that does not answer is not asked a thousand times.
-                Err(Failure::NoAnswer) => return,
-                _ => continue,
-            }
-            if element.flag("AXFullScreen") == Ok(true) {
-                self.admit(&element);
-            }
+            self.admit(&element);
         }
     }
 

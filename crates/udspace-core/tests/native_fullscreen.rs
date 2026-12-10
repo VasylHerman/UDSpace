@@ -194,3 +194,25 @@ fn when_windows_are_listed_then_one_in_fullscreen_is_marked() {
         .collect();
     assert_eq!(flags, vec![("a", false), ("mail", true)]);
 }
+
+#[test]
+fn when_udspace_starts_with_a_fullscreen_window_on_the_second_monitor_then_it_goes_there() {
+    let two = vec![
+        monitor("main", 0, 1200, 900),
+        monitor("side", 1200, 1000, 800),
+    ];
+    let mut sim = Sim::new(CONFIG, two);
+    sim.open("a");
+    sim.open("doc");
+    sim.command("move-node-to-monitor right");
+    assert_eq!(workspace_of(&sim, "doc"), "2");
+    sim.set_state("doc", WindowState::NativeFullscreen);
+    sim.click("a");
+
+    let sim = sim.restart(CONFIG, None, |id| format!("{id}-new"));
+    assert_eq!(sim.workspaces(), "main:1 side:2");
+    assert_eq!(workspace_of(&sim, "doc-new"), "2");
+    assert_eq!(workspace_of(&sim, "a-new"), "1");
+    assert_eq!(sim.focused(), "a-new");
+    assert_eq!(sim.hidden(), "");
+}

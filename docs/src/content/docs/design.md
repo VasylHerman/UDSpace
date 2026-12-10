@@ -99,7 +99,8 @@ The same threads carry out what the core decides:
   it brings its desktop. When the workspace that holds it is no longer shown and the focused
   workspace has no window to focus, the core asks for the desktop, and the backend brings the
   Finder to the front. At startup, before the first scan, the state of every window is told
-  first, so such a window is placed by the rules or the saved layout and never tiled or parked.
+  first, so such a window is placed by the rules or the saved layout and never tiled or parked;
+  without either it goes to the workspace shown on the monitor where macOS shows it.
   Windows on such a desktop are found by trying the element numbers of each application; see
   [decision 35](../decisions/0035-windows-in-the-fullscreen-of-macos-are-found-by-number/).
 - **The menu-bar icon is drawn from a description.** After every event the manager works out

@@ -1081,7 +1081,14 @@ impl Manager {
                 if self.first_look.is_some() {
                     return;
                 }
-                let Some(window) = self.focus_gate.report(window, Instant::now()) else {
+                let from_finder = self.apps.get(&pid).is_some_and(|app| app.id == FINDER);
+                let now = Instant::now();
+                let passed = if from_finder {
+                    self.focus_gate.report_from_desktop_app(window, now)
+                } else {
+                    self.focus_gate.report(window, now)
+                };
+                let Some(window) = passed else {
                     return;
                 };
                 Event::WindowFocused(window)

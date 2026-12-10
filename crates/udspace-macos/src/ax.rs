@@ -4,8 +4,9 @@
 //! answers or the timeout passes. Such calls are made only on the worker thread of that
 //! application, never on the main thread.
 
-use std::ffi::c_void;
+use std::ffi::{CStr, c_void};
 use std::ptr::{self, NonNull};
+use std::sync::OnceLock;
 
 use objc2_application_services::{AXError, AXObserver, AXUIElement, AXValue, AXValueType};
 use objc2_core_foundation::{
@@ -14,16 +15,34 @@ use objc2_core_foundation::{
 };
 use udspace_core::layout::Rect;
 
-#[link(name = "ApplicationServices", kind = "framework")]
-unsafe extern "C" {
-    /// Makes the handle of an element from the token that identifies it. The function is not
-    /// in the public headers of the Accessibility framework, but it is part of it and needs
-    /// no other permission. See decision 35 of the docs.
-    fn _AXUIElementCreateWithRemoteToken(token: &CFData) -> *mut AXUIElement;
-}
+/// Makes the handle of an element from the token that identifies it, or returns null.
+type MakeFromToken = unsafe extern "C" fn(token: &CFData) -> *mut AXUIElement;
+
+/// The function that makes an element from its token. It is not in the public headers of the
+/// Accessibility framework, but it is part of it and needs no other permission; see decision
+/// 35 of the docs. It is looked up when UDSpace runs, not linked: a macOS without it starts
+/// UDSpace as before, only without finding windows by number.
+const MAKE_FROM_TOKEN: &CStr = c"_AXUIElementCreateWithRemoteToken";
 
 /// The tag in a token that marks an element of an application's own interface.
 const TOKEN_TAG: i32 = 0x636f_636f;
+
+/// The address of a function in the libraries UDSpace has loaded, or `None` without it.
+fn lookup(name: &CStr) -> Option<NonNull<c_void>> {
+    // SAFETY: `name` is a valid C string for the whole call; the function only reads it and
+    // returns an address or null.
+    NonNull::new(unsafe { libc::dlsym(libc::RTLD_DEFAULT, name.as_ptr()) })
+}
+
+fn make_from_token() -> Option<MakeFromToken> {
+    static FOUND: OnceLock<Option<MakeFromToken>> = OnceLock::new();
+    *FOUND.get_or_init(|| {
+        let address = lookup(MAKE_FROM_TOKEN)?;
+        // SAFETY: the symbol of this name in the Accessibility framework is a C function that
+        // takes a data object and returns a new element or null, which is `MakeFromToken`.
+        Some(unsafe { std::mem::transmute::<*mut c_void, MakeFromToken>(address.as_ptr()) })
+    })
+}
 
 /// Why an Accessibility call gave no value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,11 +98,19 @@ impl Element {
         Self(unsafe { AXUIElement::new_application(pid) })
     }
 
+    /// Whether [`Element::by_number`] can work on this macOS.
+    #[must_use]
+    pub fn can_find_by_number() -> bool {
+        make_from_token().is_some()
+    }
+
     /// The handle of the element an application numbered `number`, whether or not it exists.
     /// Unlike the list of windows, this reaches windows on desktops that are not shown, such
     /// as the one of a window in the fullscreen of macOS. Asks nothing of the application.
+    /// `None` when macOS gives no handle, or has no way to make one.
     #[must_use]
     pub fn by_number(pid: i32, number: u64) -> Option<Self> {
+        let make = make_from_token()?;
         let mut token = [0_u8; 20];
         token[0..4].copy_from_slice(&pid.to_ne_bytes());
         token[8..12].copy_from_slice(&TOKEN_TAG.to_ne_bytes());
@@ -91,7 +118,7 @@ impl Element {
         let token = CFData::from_bytes(&token);
         // SAFETY: the token is a valid data object for the whole call; the function reads it
         // and returns a new element or null.
-        let element = NonNull::new(unsafe { _AXUIElementCreateWithRemoteToken(&token) })?;
+        let element = NonNull::new(unsafe { make(&token) })?;
         // SAFETY: the function follows the "create" rule, so the caller owns the object.
         Some(Self(unsafe { CFRetained::from_raw(element) }))
     }
@@ -407,6 +434,25 @@ impl Drop for Observer {
         if let Some(main) = CFRunLoop::main() {
             // SAFETY: the constant is a valid static provided by Core Foundation.
             main.remove_source(Some(&self.source), unsafe { kCFRunLoopDefaultMode });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn when_a_function_does_not_exist_then_it_is_not_found() {
+        assert!(lookup(c"UDSpaceNoSuchFunction").is_none());
+    }
+
+    #[test]
+    fn when_an_element_is_made_by_number_then_nothing_breaks_whether_or_not_macos_can() {
+        let pid = i32::try_from(std::process::id()).unwrap_or(-1);
+        let element = Element::by_number(pid, 0);
+        if !Element::can_find_by_number() {
+            assert!(element.is_none());
         }
     }
 }

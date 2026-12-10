@@ -568,7 +568,7 @@ impl Engine {
             self.place_reported_state(&id);
             return;
         }
-        let workspace = self.focus.workspace();
+        let workspace = self.workspace_for_new_window(&info);
         let target = match info.kind {
             WindowKind::Dialog => Target::Slot(workspace, Slot::Floating),
             WindowKind::Normal => self.place_for_new_window(workspace),
@@ -593,6 +593,29 @@ impl Engine {
         }
     }
 
+    /// The workspace a new window goes to before the rules run: the focused one. A window that
+    /// is in the fullscreen of the system already, as found at startup, goes to the workspace
+    /// shown on the monitor where the system shows it.
+    fn workspace_for_new_window(&self, info: &WindowInfo) -> WorkspaceId {
+        let focused = self.focus.workspace();
+        if self.states.get(&info.id) != Some(&WindowState::NativeFullscreen) {
+            return focused;
+        }
+        let (x, y) = (
+            info.frame.x.saturating_add(info.frame.width / 2),
+            info.frame.y.saturating_add(info.frame.height / 2),
+        );
+        self.monitors
+            .list()
+            .iter()
+            .find(|monitor| {
+                let area = monitor.frame;
+                x >= area.x && x < area.right() && y >= area.y && y < area.bottom()
+            })
+            .and_then(|monitor| self.monitors.shown_on(&monitor.id))
+            .unwrap_or(focused)
+    }
+
     /// A new tiled window goes right after the focused one, or after the window used last.
     fn place_for_new_window(&self, workspace: WorkspaceId) -> Target {
         let Some(root) = self.tree.root(workspace) else {
@@ -600,7 +623,10 @@ impl Engine {
         };
         self.focus
             .window(&self.tree)
-            .filter(|node| self.tree.parent(*node).is_some())
+            .filter(|node| {
+                self.tree.parent(*node).is_some()
+                    && self.tree.workspace_of(*node) == Some(workspace)
+            })
             .or_else(|| self.tree.most_recent_window(root))
             .and_then(|anchor| {
                 let parent = self.tree.parent(anchor)?;

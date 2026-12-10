@@ -14,11 +14,12 @@ Leaving such a desktop when the next workspace is empty has the same problem the
 
 ## Decision
 
-- When the worker of an application starts, it tries the element numbers 0 to 999 of the application, for at most 250 milliseconds, and stops at once when the application does not answer. An element that is a window in fullscreen and is not listed is reported like any other window, followed by its state.
+- The function is looked up when UDSpace runs, not linked. On a macOS without it, or when it gives no element, nothing is found and UDSpace starts as before.
+- When the worker of an application starts, it tries the element numbers 0 to 999 of the application, for at most 250 milliseconds: no question waits past the end of that time, and the search stops at once when the application does not answer. An element that is a window in fullscreen and is not known is reported like any other window, followed by its state.
 - Other windows found that way are left alone: they are on another desktop, and [decision 28](../0028-a-window-missing-from-the-list-is-not-always-closed/) still applies to them.
 - A known window in fullscreen that is missing from the list is never taken for closed. Its application announces when it is destroyed.
-- The manager tells the core the state of every window before the first scan, so a window found in fullscreen is placed by the window rules or the saved layout and set aside without being tiled or parked first.
-- The core emits `ShowDesktop` when the window that had focus is in fullscreen on a workspace that no monitor shows and the focused workspace has no window to focus. The macOS backend brings the Finder, which shows the desktop, to the front, and drops the focus reports that come meanwhile so that a Finder window of another workspace is not followed.
+- The manager tells the core the state of every window before the first scan, so a window found in fullscreen is placed by the window rules or the saved layout and set aside without being tiled or parked first. Without a rule or a saved place it goes to the workspace shown on the monitor where macOS shows it.
+- The core emits `ShowDesktop` when the window that had focus is in fullscreen on a workspace that no monitor shows and the focused workspace has no window to focus. The macOS backend brings the Finder, which shows the desktop, to the front. For the next half second it drops the focus reports of the Finder, so that a Finder window of another workspace is not followed; a report about any other window, such as one the user clicked, is held back and believed when that time ends.
 
 ## Consequences
 
