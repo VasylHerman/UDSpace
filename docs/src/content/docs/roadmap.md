@@ -46,6 +46,7 @@ what works.
 | Focus follows mouse | ✅ |
 | Menu-bar icon: workspace and mode, messages, pause and resume with a pause symbol, quit | ✅ |
 | Message panel: confirms a reload of the config, a pause and a resume | ✅ |
+| Message panel: confirms that the window rules were run again, with the number of windows changed | ✅ |
 | Menu-bar menu: applications on each workspace, grouping by monitor, a submenu of windows, key hints, status line | ✅ |
 | Windows come back into sight on quit, on a termination signal, when switched off and after a fault | ✅ |
 | Layout kept across display sleep, computer sleep and screen lock | ✅ |

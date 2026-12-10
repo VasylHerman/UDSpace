@@ -215,6 +215,71 @@ fn when_rules_are_run_again_for_every_window_then_focus_is_kept() {
     assert_eq!(sim.workspaces(), "main:1");
 }
 
+/// How many windows the last `run-callback` said a rule changed.
+fn rules_applied(sim: &mut Sim) -> Vec<usize> {
+    sim.take_effects()
+        .into_iter()
+        .filter_map(|effect| match effect {
+            Effect::WindowRulesApplied { changed } => Some(changed),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn when_rules_are_run_again_then_the_windows_a_rule_moved_are_counted() {
+    let mut sim = Sim::single("");
+    sim.open("a");
+    sim.open("mail");
+    sim.open("mail2");
+    sim.load_config(&format!(
+        "{CONFIG}\n[[on-window-detected]]\nif.app-id = 'mail2'\nrun = 'move-node-to-workspace M'\n"
+    ));
+    sim.click("a");
+    sim.take_effects();
+
+    sim.command("run-callback --for-every-window on-window-detected");
+
+    assert_eq!(rules_applied(&mut sim), [2]);
+    assert_eq!(sim.hidden(), "mail mail2");
+}
+
+#[test]
+fn when_rules_are_run_again_and_every_window_is_in_place_then_nothing_is_counted() {
+    let mut sim = Sim::single(CONFIG);
+    sim.open("a");
+    sim.open("mail");
+    sim.click("a");
+    sim.take_effects();
+
+    sim.command("run-callback --for-every-window on-window-detected");
+
+    assert_eq!(
+        rules_applied(&mut sim),
+        [0],
+        "focusing a window to run its rules is no change"
+    );
+    assert_eq!(sim.focused(), "a");
+}
+
+#[test]
+fn when_rules_are_run_again_for_the_focused_window_then_only_it_is_counted() {
+    let mut sim = Sim::single("");
+    sim.open("a");
+    sim.open("mail");
+    sim.load_config(CONFIG);
+    sim.click("a");
+    sim.take_effects();
+
+    sim.command("run-callback on-window-detected");
+    assert_eq!(rules_applied(&mut sim), [0], "no rule matches a");
+
+    sim.click("mail");
+    sim.take_effects();
+    sim.command("run-callback on-window-detected");
+    assert_eq!(rules_applied(&mut sim), [1]);
+}
+
 fn info(name: &str, frame: Rect) -> WindowInfo {
     WindowInfo {
         id: WindowId::new(name),

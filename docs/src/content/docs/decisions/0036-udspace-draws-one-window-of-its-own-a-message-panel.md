@@ -19,8 +19,12 @@ the clicks meant for the windows under it.
 - A panel at the top centre of the monitor that has focus, just below the menu bar, shows one
   line for two seconds and fades in 0.3 seconds. It announces a reload of the config, by a key,
   by the menu or by a saved file, as `Config reloaded` or `Config has problems: <the first
-  problem>`, and a pause or resume from the menu as `Paused` or `Resumed`. A new message replaces
-  the one that is showing.
+  problem>`, a pause or resume from the menu as `Paused` or `Resumed`, and
+  `run-callback on-window-detected` as `Window rules applied: <n> windows changed` or
+  `Window rules applied: nothing to change`. A window counts as changed when its rules changed
+  the tree or the fullscreen state; the focus they need to run does not count. From the command
+  line the same line is printed in the terminal and no panel shows. A new message replaces the
+  one that is showing.
 - What to announce, its text and where the panel goes are pure functions in `announce`, covered
   by tests. The AppKit part in `panel` only draws.
 - The panel is a borderless `NSPanel` that does not activate UDSpace, so it cannot become the key

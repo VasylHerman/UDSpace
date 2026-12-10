@@ -242,6 +242,7 @@ impl Sim {
             Effect::RegisterHotkeys(combos) => self.hotkeys.clone_from(combos),
             Effect::ShowMessage(message) => self.messages.push(message.clone()),
             Effect::ReloadConfig => self.reloads += 1,
+            Effect::WindowRulesApplied { .. } => {}
         }
         None
     }

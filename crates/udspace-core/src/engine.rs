@@ -218,6 +218,11 @@ pub enum Effect {
     ShowMessage(String),
     /// Read the config file and send [`Event::ConfigChanged`], or tell the user why not.
     ReloadConfig,
+    /// Confirm that `run-callback on-window-detected` ran the window rules again.
+    WindowRulesApplied {
+        /// How many windows a rule moved or changed.
+        changed: usize,
+    },
     /// Leave the fullscreen of the system for the desktop. The window that had focus is in the
     /// fullscreen of the system on a workspace that is no longer shown, and the focused
     /// workspace has no window to focus that would bring the desktop back by itself.
@@ -922,9 +927,18 @@ impl Engine {
         } else {
             vec![before.window.clone().ok_or(Refusal::NoWindow)?]
         };
+        let mut changed = 0;
         for window in &windows {
             let commands = self.rule_commands(window, false, true);
+            if commands.is_empty() {
+                continue;
+            }
+            // Focus is not a change: the commands run as if the window had focus.
+            let shape = (self.tree.without_use_order(), self.fullscreen.clone());
             self.run_for_window(window, &commands);
+            if (self.tree.without_use_order(), self.fullscreen.clone()) != shape {
+                changed += 1;
+            }
         }
         if for_every_window {
             // Going through every window must not leave focus on the last one.
@@ -934,6 +948,7 @@ impl Engine {
             }
             self.workspaces().settle();
         }
+        self.effects.push(Effect::WindowRulesApplied { changed });
         Ok(())
     }
 

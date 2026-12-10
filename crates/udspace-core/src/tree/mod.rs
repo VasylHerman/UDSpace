@@ -823,6 +823,23 @@ impl Tree {
         Ok(())
     }
 
+    /// The same tree without the order in which nodes were used, so that two trees that differ
+    /// only in focus compare equal.
+    #[must_use]
+    pub fn without_use_order(&self) -> Self {
+        let mut tree = self.clone();
+        for entry in &mut tree.entries {
+            if let Some(Node {
+                kind: Kind::Container(container),
+                ..
+            }) = &mut entry.node
+            {
+                container.recent.clear();
+            }
+        }
+        tree
+    }
+
     /// Marks a node as the most recently used: in its container and in every container above.
     ///
     /// # Errors

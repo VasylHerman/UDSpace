@@ -943,6 +943,12 @@ impl Manager {
                 self.announce(&Announcement::of_reload(&outcome), panel_on);
                 self.reloaded(outcome);
             }
+            Effect::WindowRulesApplied { changed } => {
+                self.announce(
+                    &Announcement::WindowRulesApplied(changed),
+                    self.engine.config().show_message_panel,
+                );
+            }
         }
     }
 
