@@ -12,8 +12,8 @@ use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSApplication, NSControlStateValueOff, NSControlStateValueOn, NSMenu, NSMenuItem, NSStatusBar,
-    NSStatusItem, NSVariableStatusItemLength,
+    NSApplication, NSControlStateValueOff, NSControlStateValueOn, NSFont, NSMenu, NSMenuItem,
+    NSStatusBar, NSStatusItem, NSVariableStatusItemLength,
 };
 use objc2_foundation::{NSObject, NSObjectProtocol, NSOperationQueue, NSString};
 use udspace_core::command::Command;
@@ -64,6 +64,10 @@ thread_local! {
 pub fn install(mtm: MainThreadMarker, config_path: Option<PathBuf>) {
     let item = NSStatusBar::systemStatusBar().statusItemWithLength(NSVariableStatusItemLength);
     if let Some(button) = item.button(mtm) {
+        // Every character is equally wide, so the text and the icons beside it stay in place
+        // when one workspace name replaces another. Weight 0 is the regular weight.
+        let size = NSFont::menuBarFontOfSize(0.0).pointSize();
+        button.setFont(Some(&NSFont::monospacedSystemFontOfSize_weight(size, 0.0)));
         button.setTitle(&NSString::from_str("UDSpace"));
     }
     let target = mtm.alloc::<Target>().set_ivars(());

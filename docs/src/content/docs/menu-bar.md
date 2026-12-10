@@ -7,6 +7,7 @@ UDSpace shows a short text in the menu bar, next to the clock.
 | Text | Meaning |
 | --- | --- |
 | `1` | The active workspace is `1`. |
+| `*1 \| 4` | With several monitors: the workspace each monitor shows, from left to right. The star marks the active one. |
 | `1 · resize` | The active binding mode is `resize`. The `main` mode is not shown. |
 | `1 !` | There is something to read at the top of the menu. |
 | `off` | UDSpace is not arranging windows. |
