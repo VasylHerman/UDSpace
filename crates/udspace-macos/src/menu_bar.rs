@@ -6,22 +6,24 @@ use std::cell::RefCell;
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command as Process;
+use std::time::Duration;
 
 use block2::RcBlock;
 use objc2::rc::Retained;
-use objc2::runtime::AnyObject;
+use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSApplication, NSControlStateValueOff, NSControlStateValueOn, NSFont, NSMenu, NSMenuItem,
-    NSStatusBar, NSStatusItem, NSVariableStatusItemLength,
+    NSApplication, NSControlStateValueOff, NSControlStateValueOn, NSFont, NSMenu, NSMenuDelegate,
+    NSMenuItem, NSStatusBar, NSStatusItem, NSVariableStatusItemLength,
 };
 use objc2_foundation::{NSObject, NSObjectProtocol, NSOperationQueue, NSString};
 use udspace_core::command::Command;
 use udspace_core::config::Config;
 use udspace_core::engine::Event;
+use udspace_core::tree::WindowId;
 
 use crate::manager::Handle;
-use crate::menu::{Action, Entry, Status};
+use crate::menu::{self, Action, Entry, Status};
 
 /// Where the documentation is.
 const DOCS: &str = "https://vasylherman.github.io/UDSpace/";
@@ -43,6 +45,15 @@ define_class!(
     }
 
     unsafe impl NSObjectProtocol for Target {}
+
+    // SAFETY: `menuWillOpen:` has the signature the protocol declares.
+    unsafe impl NSMenuDelegate for Target {
+        /// Called by AppKit when the menu opens: what it shows now has been read.
+        #[unsafe(method(menuWillOpen:))]
+        fn menu_will_open(&self, _menu: &NSMenu) {
+            opened(self.mtm());
+        }
+    }
 );
 
 struct Bar {
@@ -54,6 +65,8 @@ struct Bar {
     handle: Option<Handle>,
     config_path: Option<PathBuf>,
     shown: Option<Status>,
+    /// The messages the user has seen in the open menu; the title marks any other.
+    seen: Vec<String>,
 }
 
 thread_local! {
@@ -81,6 +94,7 @@ pub fn install(mtm: MainThreadMarker, config_path: Option<PathBuf>) {
             handle: None,
             config_path,
             shown: None,
+            seen: Vec::new(),
         });
     });
 }
@@ -107,42 +121,101 @@ fn draw(status: &Status, handle: &Handle, mtm: MainThreadMarker) {
             return;
         }
         bar.shown = Some(status.clone());
+        // Messages that are over are forgotten, so that one coming back is new again.
+        bar.seen.retain(|seen| status.problems.contains(seen));
         if let Some(button) = bar.item.button(mtm) {
-            button.setTitle(&NSString::from_str(&status.title()));
+            button.setTitle(&NSString::from_str(&status.title(&bar.seen)));
         }
-        let menu = NSMenu::new(mtm);
-        // Lines are enabled or not as this code says, not by looking for a responder.
-        menu.setAutoenablesItems(false);
         bar.actions.clear();
-        for entry in status.entries() {
-            let line = match entry {
-                Entry::Separator => NSMenuItem::separatorItem(mtm),
-                Entry::Text(text) => {
-                    let line = new_line(mtm, &text, false);
-                    line.setEnabled(false);
-                    line
-                }
-                Entry::Item {
-                    title,
-                    action,
-                    checked,
-                } => {
-                    let line = new_line(mtm, &title, true);
-                    // SAFETY: the target outlives the menu: both are kept in `BAR`.
-                    unsafe { line.setTarget(Some(&bar.target)) };
-                    line.setTag(isize::try_from(bar.actions.len()).unwrap_or(isize::MAX));
-                    line.setState(if checked {
-                        NSControlStateValueOn
-                    } else {
-                        NSControlStateValueOff
-                    });
-                    bar.actions.push(action);
-                    line
-                }
-            };
-            menu.addItem(&line);
-        }
+        let menu = build_menu(mtm, &status.entries(), &bar.target, &mut bar.actions);
+        // The rows of the workspaces are columns of text: every character is equally wide.
+        let size = NSFont::menuFontOfSize(0.0).pointSize();
+        let font = NSFont::monospacedSystemFontOfSize_weight(size, 0.0);
+        // SAFETY: the font is a valid font object, retained by the menu.
+        unsafe { menu.setFont(Some(&font)) };
+        menu.setDelegate(Some(ProtocolObject::from_ref(&*bar.target)));
         bar.item.setMenu(Some(&menu));
+    });
+}
+
+/// Makes a menu of these lines. What a line that can be chosen does is added to `actions`,
+/// and its tag is its place there.
+fn build_menu(
+    mtm: MainThreadMarker,
+    entries: &[Entry],
+    target: &Retained<Target>,
+    actions: &mut Vec<Action>,
+) -> Retained<NSMenu> {
+    let menu = NSMenu::new(mtm);
+    // Lines are enabled or not as this code says, not by looking for a responder.
+    menu.setAutoenablesItems(false);
+    for entry in entries {
+        let line = match entry {
+            Entry::Separator => NSMenuItem::separatorItem(mtm),
+            Entry::Text(text) => {
+                let line = new_line(mtm, text, false);
+                line.setEnabled(false);
+                line
+            }
+            Entry::Item {
+                title,
+                action,
+                checked,
+            } => {
+                let line = new_line(mtm, title, true);
+                // SAFETY: the target outlives the menu: both are kept in `BAR`.
+                unsafe { line.setTarget(Some(target)) };
+                line.setTag(isize::try_from(actions.len()).unwrap_or(isize::MAX));
+                set_checked(&line, *checked);
+                actions.push(action.clone());
+                line
+            }
+            Entry::Submenu {
+                title,
+                action,
+                checked,
+                entries,
+            } => {
+                // A click on the line itself sends its action; resting on it opens the submenu.
+                let line = new_line(mtm, title, true);
+                // SAFETY: the target outlives the menu: both are kept in `BAR`.
+                unsafe { line.setTarget(Some(target)) };
+                line.setTag(isize::try_from(actions.len()).unwrap_or(isize::MAX));
+                actions.push(action.clone());
+                set_checked(&line, *checked);
+                line.setSubmenu(Some(&build_menu(mtm, entries, target, actions)));
+                line
+            }
+        };
+        menu.addItem(&line);
+    }
+    menu
+}
+
+fn set_checked(line: &NSMenuItem, checked: bool) {
+    line.setState(if checked {
+        NSControlStateValueOn
+    } else {
+        NSControlStateValueOff
+    });
+}
+
+/// The menu opened: every message in it counts as read and the title loses its mark.
+fn opened(mtm: MainThreadMarker) {
+    BAR.with_borrow_mut(|bar| {
+        let Some(bar) = bar else {
+            return;
+        };
+        let Some(status) = &bar.shown else {
+            return;
+        };
+        if !status.has_unread(&bar.seen) {
+            return;
+        }
+        bar.seen.clone_from(&status.problems);
+        if let Some(button) = bar.item.button(mtm) {
+            button.setTitle(&NSString::from_str(&status.title(&bar.seen)));
+        }
     });
 }
 
@@ -177,6 +250,11 @@ fn chosen(tag: isize, mtm: MainThreadMarker) {
     };
     match action {
         Action::Workspace(name) => command(&format!("workspace {name}")),
+        Action::FocusWindow(id) => {
+            if let Some(handle) = &handle {
+                focus_window(handle, WindowId::new(id));
+            }
+        }
         Action::ReloadConfig => command("reload-config"),
         Action::SetEnabled(enabled) => {
             if let Some(handle) = &handle {
@@ -194,6 +272,14 @@ fn chosen(tag: isize, mtm: MainThreadMarker) {
         // Windows that are out of sight come back before UDSpace ends: see `app`.
         Action::Quit => NSApplication::sharedApplication(mtm).terminate(None::<&AnyObject>),
     }
+}
+
+/// Focuses a window chosen in the menu. Nothing waits for the answer: the main thread must
+/// not stop while the window manager works.
+fn focus_window(handle: &Handle, window: WindowId) {
+    let _ = handle.ask(Duration::ZERO, move |engine| {
+        ((), menu::focus_window(engine, &window))
+    });
 }
 
 /// Opens the config file in the text editor of the user. A file that does not exist yet is
