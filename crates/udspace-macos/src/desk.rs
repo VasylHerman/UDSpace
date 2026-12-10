@@ -83,7 +83,9 @@ fn new_desk(mtm: MainThreadMarker) -> Retained<NSPanel> {
     window.setCollectionBehavior(
         NSWindowCollectionBehavior::Managed
             | NSWindowCollectionBehavior::IgnoresCycle
-            // Never on the desktop of a fullscreen window: there it would take macOS nowhere.
+            // It cannot go into the fullscreen of the system itself. What keeps it off the
+            // desktop of a fullscreen window, where it would take macOS nowhere, is that
+            // `FullScreenAuxiliary` is not set: never add it.
             | NSWindowCollectionBehavior::FullScreenNone,
     );
     window

@@ -155,24 +155,25 @@ impl Saved {
 /// Decides which window of now is which saved window. The answer maps the identifier of a
 /// saved window to the identifier of the window that takes its place.
 ///
-/// The closest match wins. Windows in the same state (in the fullscreen of the system or not)
-/// are matched first: the same identifier, application and title; then the same application
-/// and title; then the same identifier and application; then any window of the same
-/// application, in order. The identifier counts for less than it seems: it holds the order in
-/// which the windows of an application were found, which can differ from one start to the
-/// next. Windows left over are then matched the same way without looking at the state. A
-/// window takes the place of one saved window at most.
+/// The closest match wins, and only windows of the same application match. The rounds, in
+/// order: the same title and state (in the fullscreen of the system or not), the same
+/// identifier first; the same title in the other state, the same identifier first; the same
+/// identifier, the same state first; any window, the same state first, in order. So the state
+/// tells apart two windows with one title, but never wins over a title: a window can enter or
+/// leave the fullscreen while UDSpace is not running. The identifier counts for less than it
+/// seems: it holds the order in which the windows of an application were found, which can
+/// differ from one start to the next. A window takes the place of one saved window at most.
 #[must_use]
 pub fn pair(saved: &[&Window], now: &[Window]) -> BTreeMap<String, String> {
     type Same = fn(&Window, &Window) -> bool;
     let rounds: [Same; 8] = [
         |a, b| a.fullscreen == b.fullscreen && a.app == b.app && a.id == b.id && a.title == b.title,
         |a, b| a.fullscreen == b.fullscreen && a.app == b.app && a.title == b.title,
-        |a, b| a.fullscreen == b.fullscreen && a.app == b.app && a.id == b.id,
-        |a, b| a.fullscreen == b.fullscreen && a.app == b.app,
         |a, b| a.app == b.app && a.id == b.id && a.title == b.title,
         |a, b| a.app == b.app && a.title == b.title,
+        |a, b| a.fullscreen == b.fullscreen && a.app == b.app && a.id == b.id,
         |a, b| a.app == b.app && a.id == b.id,
+        |a, b| a.fullscreen == b.fullscreen && a.app == b.app,
         |a, b| a.app == b.app,
     ];
     let mut pairs = BTreeMap::new();
@@ -255,6 +256,27 @@ mod tests {
     fn when_a_window_left_fullscreen_meanwhile_then_it_is_still_matched() {
         let saved = [fullscreen("1.1", "web", "Start")];
         let now = [window("1.1", "web", "Start")];
+        assert_eq!(paired(&saved, &now), pairs(&[("1.1", "1.1")]));
+    }
+
+    #[test]
+    fn when_a_window_entered_fullscreen_meanwhile_then_it_keeps_its_place() {
+        let saved = [window("1.1", "web", "Mail")];
+        let now = [
+            fullscreen("1.1", "web", "Mail"),
+            window("1.2", "web", "Compose"),
+        ];
+        assert_eq!(paired(&saved, &now), pairs(&[("1.1", "1.1")]));
+    }
+
+    #[test]
+    fn when_a_window_left_fullscreen_meanwhile_then_the_title_wins_over_the_state() {
+        let saved = [
+            fullscreen("1.1", "web", "Mail"),
+            window("1.2", "web", "Compose"),
+        ];
+        // The window that showed Compose was closed.
+        let now = [window("1.1", "web", "Mail")];
         assert_eq!(paired(&saved, &now), pairs(&[("1.1", "1.1")]));
     }
 

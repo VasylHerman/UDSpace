@@ -21,6 +21,7 @@ use crate::classify::{Attributes, Class, classify};
 use crate::fullscreen_search::{self, Probe};
 use crate::known::Known;
 use crate::orders::{Order, Orders, Sight};
+use crate::park_gate::{self, ParkGate};
 use crate::parking;
 
 /// How long one question to an application may take.
@@ -32,8 +33,6 @@ const SETTLING: Duration = Duration::from_secs(5);
 const SETTLING_STEP: Duration = Duration::from_millis(50);
 /// How long macOS gets to take a window into or out of its fullscreen.
 const FULLSCREEN_WAIT: Duration = Duration::from_secs(4);
-/// How long to wait before a window that came back into sight is parked once more.
-const PARK_AGAIN_PAUSE: Duration = Duration::from_millis(250);
 /// How often it tries to listen to an application that still does not accept it after that.
 const LISTEN_RETRY: Duration = Duration::from_secs(2);
 
@@ -168,7 +167,7 @@ impl Worker {
                     route,
                     report: Box::new(report),
                     settling_until: Instant::now() + SETTLING,
-                    parked_again_at: None,
+                    park_gate: ParkGate::default(),
                     orders: waiting,
                     parked: BTreeMap::new(),
                     reported_focus: None,
@@ -288,8 +287,8 @@ struct State {
     report: Box<dyn Fn(Report) + Send>,
     /// Until when the worker looks again by itself.
     settling_until: Instant,
-    /// When a window that came back into sight was last parked again.
-    parked_again_at: Option<Instant>,
+    /// When parked windows that came back into sight are parked again.
+    park_gate: ParkGate,
     orders: Arc<Orders>,
     /// The windows that are parked, each with the frame it returns to.
     parked: BTreeMap<WindowId, Rect>,
@@ -325,13 +324,13 @@ impl State {
         self.check_states();
         (self.report)(Report::Looked);
         loop {
-            let settling = Instant::now() < self.settling_until;
-            let request = if settling {
-                inbox.recv_timeout(SETTLING_STEP)
-            } else if self.observer.is_none() {
-                inbox.recv_timeout(LISTEN_RETRY)
-            } else {
-                inbox.recv().map_err(|_| RecvTimeoutError::Disconnected)
+            if self.owed_look().is_some_and(|at| at <= Instant::now()) {
+                self.keep_parked();
+                continue;
+            }
+            let request = match self.wait() {
+                Some(wait) => inbox.recv_timeout(wait),
+                None => inbox.recv().map_err(|_| RecvTimeoutError::Disconnected),
             };
             match request {
                 Ok(Request::Away(true)) => {
@@ -410,6 +409,32 @@ impl State {
                 }
                 Ok(Request::Stop) | Err(RecvTimeoutError::Disconnected) => return,
             }
+        }
+    }
+
+    /// When a look at the parked windows that was asked for during the pause is owed.
+    fn owed_look(&self) -> Option<Instant> {
+        if self.away {
+            None
+        } else {
+            self.park_gate.deadline()
+        }
+    }
+
+    /// How long to wait for the next request, or `None` for as long as it takes.
+    fn wait(&self) -> Option<Duration> {
+        let now = Instant::now();
+        let owed = self.owed_look().map(|at| at.saturating_duration_since(now));
+        let wait = if now < self.settling_until {
+            Some(SETTLING_STEP)
+        } else if self.observer.is_none() {
+            Some(LISTEN_RETRY)
+        } else {
+            None
+        };
+        match (wait, owed) {
+            (Some(wait), Some(owed)) => Some(wait.min(owed)),
+            (wait, owed) => wait.or(owed),
         }
     }
 
@@ -515,28 +540,36 @@ impl State {
     /// comes to the front.
     fn keep_parked(&mut self) {
         let now = Instant::now();
-        // macOS may refuse the spot; asking again at once would never end.
-        if self
-            .parked_again_at
-            .is_some_and(|at| now < at + PARK_AGAIN_PAUSE)
-        {
+        // macOS may refuse the spot; asking again at once would never end. A look during the
+        // pause is made when it is over: see `ParkGate`.
+        if !self.park_gate.ask(now) {
             return;
         }
-        for (id, back_to) in &self.parked {
-            let Some(window) = self.known.handle_of(id) else {
-                continue;
-            };
+        let parked: Vec<(WindowId, Rect, Element)> = self
+            .parked
+            .iter()
+            .filter_map(|(id, back_to)| {
+                let window = self.known.handle_of(id)?;
+                Some((id.clone(), *back_to, window.clone()))
+            })
+            .collect();
+        for (id, back_to, window) in &parked {
+            // The state is asked now, not taken from what was last seen: the window may just
+            // have left the fullscreen of the system or come back from the Dock, and the notice
+            // that brought us here comes before any other look. A change is reported once.
+            let state = self.check_state(id, window);
             let Ok(frame) = window.frame() else {
                 continue;
             };
-            if parking::is_out_of_sight(&self.monitors, frame) {
+            let out_of_sight = parking::is_out_of_sight(&self.monitors, frame);
+            if !park_gate::must_park_again(state, out_of_sight) {
                 continue;
             }
             // The monitor the window returns to decides where it is parked.
             let home = parking::on_a_monitor(&self.monitors, *back_to);
             let (x, y) = parking::spot(&self.monitors, home);
             let _ = window.set_position(x, y);
-            self.parked_again_at = Some(now);
+            self.park_gate.parked(now);
         }
     }
 

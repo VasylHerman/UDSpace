@@ -135,7 +135,12 @@ The same threads carry out what the core decides:
   shows what. The manager compares that description after every event and has it written to
   a file three seconds after it changed, and when UDSpace ends. At the next start the engine
   is given the description and, at its first scan, pairs the saved windows with the windows
-  that exist and builds the tree out of them. See [Files](../files/).
+  that exist and builds the tree out of them. A saved window carries its application, title
+  and whether it was in the fullscreen of the system. Pairing goes in rounds: the same title
+  in the same state, then the same title in the other state, then the same identifier, then
+  only the application. Within a title the state counts before the identifier, so it tells
+  apart two windows with one title, but it never wins over a title. See [Files](../files/) and
+  [decision 32](../decisions/0032-the-layout-is-kept-in-a-file-and-windows-are-found-by-application-and-title/).
 - **A window the user holds is left alone.** When a window moves or changes size while the
   button of the mouse is down, the backend tells the engine that the window was taken, and
   looks at the button thirty times a second until it is up. In between the engine does not
