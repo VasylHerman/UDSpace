@@ -140,6 +140,15 @@ test('focus that moves to another window and back is reported each time', () => 
     assert.deepEqual(reports.focused(null), []);
 });
 
+test('a window that gets focus again after no window had it is reported again', () => {
+    const reports = new Reports();
+    reports.opened(window());
+    assert.deepEqual(names(reports.focused('7')), ['window_focused']);
+    // Its workspace was hidden, and the user picked it in the window switcher.
+    assert.deepEqual(reports.focused(null), []);
+    assert.deepEqual(names(reports.focused('7')), ['window_focused']);
+});
+
 test('a window that closes is reported once, and never when it was not reported', () => {
     const reports = new Reports();
     assert.deepEqual(reports.closed('7'), []);

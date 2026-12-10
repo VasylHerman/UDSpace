@@ -55,6 +55,12 @@ A window in the full screen of macOS belongs to its workspace like any other win
 - UDSpace finds such windows when it starts, and each one is on the workspace it was on before.
 - When the window leaves full screen, it returns to its place in the layout.
 
+## On GNOME
+
+A workspace that is not shown has its windows minimized, and switching the workspace of one
+monitor leaves the other monitors alone. [Linux](../linux/#workspaces-on-gnome) explains how
+this fits with the window switcher, the overview and GNOME's own workspaces.
+
 ## When a monitor is unplugged
 
 Its workspaces keep their windows and can be opened on a remaining monitor. The workspace you were

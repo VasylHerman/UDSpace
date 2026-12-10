@@ -336,9 +336,17 @@ fn list_windows() -> Vec<String> {
 
 /// Sends a message of the extension to the session, and carries out everything that comes
 /// back, with what the extension reports about it, until nothing is left.
-fn play(session: &mut Session, shell: &mut FakeShell, message: &FromShell) {
+fn play(session: &mut Session, shell: &mut FakeShell, message: &FromShell) -> Vec<ToShell> {
     shell.sent(message);
-    let mut outputs: VecDeque<Output> = session.line(1, &message.encode()).into();
+    let outputs = session.line(1, &message.encode());
+    carry_out(session, shell, outputs)
+}
+
+/// Carries out what the session sent, with what the extension reports about it, until nothing
+/// is left. Returns every message the extension got.
+fn carry_out(session: &mut Session, shell: &mut FakeShell, outputs: Vec<Output>) -> Vec<ToShell> {
+    let mut outputs: VecDeque<Output> = outputs.into();
+    let mut got = Vec::new();
     while let Some(output) = outputs.pop_front() {
         match output {
             Output::Send(1, message) => {
@@ -346,10 +354,110 @@ fn play(session: &mut Session, shell: &mut FakeShell, message: &FromShell) {
                     shell.sent(&report);
                     outputs.extend(session.line(1, &report.encode()));
                 }
+                got.push(message);
             }
             other => panic!("unexpected: {other:?}"),
         }
     }
+    got
+}
+
+/// Runs a command of the command line and carries out what it sends.
+fn run(session: &mut Session, shell: &mut FakeShell, command: &str) -> Vec<ToShell> {
+    let words: Vec<String> = command.split(' ').map(str::to_owned).collect();
+    let (answer, outputs) = session.command(&words);
+    assert_eq!(answer.exit, 0, "{command}: {answer:?}");
+    carry_out(session, shell, outputs)
+}
+
+/// The window a message is about, if it is about one.
+fn window_of(message: &ToShell) -> Option<&str> {
+    match message {
+        ToShell::SetFrame { window, .. }
+        | ToShell::Focus { window }
+        | ToShell::Hide { window }
+        | ToShell::Show { window }
+        | ToShell::Close { window }
+        | ToShell::MoveFullscreen { window, .. } => Some(window),
+        _ => None,
+    }
+}
+
+#[test]
+fn when_a_workspace_is_switched_on_one_monitor_then_the_other_monitor_is_left_alone() {
+    let mut session = session();
+    let mut shell = FakeShell::default();
+    let recorded = recorded();
+    // The hello and the snapshot of two monitors, with Notes on the first.
+    for message in &recorded[..2] {
+        play(&mut session, &mut shell, message);
+    }
+    // Sketch opens and is sent to the second monitor.
+    let mut sketch = shell.windows[NOTES].window.clone();
+    SKETCH.clone_into(&mut sketch.id);
+    play(
+        &mut session,
+        &mut shell,
+        &FromShell::WindowOpened { window: sketch },
+    );
+    let focus = |window: &str| FromShell::WindowFocused {
+        window: window.to_owned(),
+    };
+    play(&mut session, &mut shell, &focus(SKETCH));
+    run(&mut session, &mut shell, "move-node-to-monitor right");
+    play(&mut session, &mut shell, &focus(NOTES));
+    let (listed, _) = session.command(&list_windows());
+    let before = workspaces(&listed.stdout);
+    assert_ne!(
+        before[NOTES], before[SKETCH],
+        "one window on each monitor: {before:?}"
+    );
+    let sketch_frame = shell.windows[SKETCH].window.frame;
+
+    // A workspace of its own for a new window on the first monitor.
+    let sent = run(&mut session, &mut shell, "workspace 3");
+    assert!(shell.windows[NOTES].hidden);
+    shell.open("2700537500", "org.udspace.Notes");
+    let opened = FromShell::WindowOpened {
+        window: shell.windows["2700537500"].window.clone(),
+    };
+    play(&mut session, &mut shell, &opened);
+    let mut sent_all = sent;
+    sent_all.extend(run(
+        &mut session,
+        &mut shell,
+        &format!("workspace {}", before[NOTES]),
+    ));
+    assert!(shell.windows["2700537500"].hidden);
+    assert!(!shell.windows[NOTES].hidden);
+
+    // The user picks the hidden window in the window switcher: the shell shows and focuses it.
+    if let Some(window) = shell.windows.get_mut("2700537500") {
+        window.hidden = false;
+    }
+    sent_all.extend(play(
+        &mut session,
+        &mut shell,
+        &FromShell::WindowFocused {
+            window: "2700537500".to_owned(),
+        },
+    ));
+    let (listed, _) = session.command(&list_windows());
+    assert_eq!(disagreements(&listed.stdout, &shell), Vec::<String>::new());
+    assert!(shell.windows[NOTES].hidden, "its workspace is hidden again");
+
+    let touched: Vec<&ToShell> = sent_all
+        .iter()
+        .filter(|message| window_of(message) == Some(SKETCH))
+        .collect();
+    assert_eq!(
+        touched,
+        Vec::<&ToShell>::new(),
+        "the second monitor was left alone"
+    );
+    assert!(!shell.windows[SKETCH].hidden);
+    assert_eq!(shell.windows[SKETCH].window.frame, sketch_frame);
+    assert_eq!(workspaces(&listed.stdout)[SKETCH], before[SKETCH]);
 }
 
 #[test]

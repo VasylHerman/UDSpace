@@ -393,10 +393,21 @@ impl Session {
 
     /// The messages that carry out effects. The ones for the process itself are done here.
     /// Without an extension that is ready nothing is sent: when one is, it hears everything.
+    ///
+    /// A window that is shown again gets its frame first: the shell gives a hidden window the
+    /// frame asked for when it is shown, so it is never seen moving into place.
     fn carry_out(&mut self, effects: Vec<Effect>) -> Vec<Output> {
         let mut outputs = Vec::new();
         let mut queue = std::collections::VecDeque::from(effects);
         while let Some(effect) = queue.pop_front() {
+            if let Effect::Show(window) = &effect
+                && let Some(at) = queue.iter().position(
+                    |later| matches!(later, Effect::SetFrame { window: placed, .. } if placed == window),
+                )
+            {
+                queue.insert(at + 1, effect);
+                continue;
+            }
             let message = match effect {
                 Effect::ReloadConfig => {
                     let text = match (self.read_config)() {
@@ -676,6 +687,68 @@ mod tests {
             r#"{"window_state":{"window":"1","state":"maximized"}}"#
         );
         assert!(info(&session, "1").is_some());
+    }
+
+    #[test]
+    fn when_a_window_is_shown_and_placed_then_it_gets_its_frame_before_it_is_shown() {
+        let mut session = ready_session();
+        let window = WindowId::new("1");
+        let frame = udspace_core::layout::Rect::new(0, 32, 960, 1048);
+        let outputs = session.carry_out(vec![
+            Effect::Hide(WindowId::new("2")),
+            Effect::Show(window.clone()),
+            Effect::SetFrame {
+                window: window.clone(),
+                frame,
+            },
+            Effect::Focus(window),
+        ]);
+        let sent: Vec<_> = outputs
+            .into_iter()
+            .map(|output| match output {
+                Output::Send(1, message) => message,
+                other => panic!("sent to the extension: {other:?}"),
+            })
+            .collect();
+        let id = |id: &str| id.to_owned();
+        assert_eq!(
+            sent,
+            vec![
+                ToShell::Hide { window: id("2") },
+                ToShell::SetFrame {
+                    window: id("1"),
+                    frame: frame.into()
+                },
+                ToShell::Show { window: id("1") },
+                ToShell::Focus { window: id("1") },
+            ]
+        );
+    }
+
+    #[test]
+    fn when_a_window_is_shown_and_not_placed_then_it_is_shown_where_the_core_said() {
+        let mut session = ready_session();
+        let outputs = session.carry_out(vec![
+            Effect::Show(WindowId::new("1")),
+            Effect::Focus(WindowId::new("1")),
+        ]);
+        assert_eq!(
+            outputs,
+            vec![
+                Output::Send(
+                    1,
+                    ToShell::Show {
+                        window: "1".to_owned()
+                    }
+                ),
+                Output::Send(
+                    1,
+                    ToShell::Focus {
+                        window: "1".to_owned()
+                    }
+                ),
+            ]
+        );
     }
 
     #[test]

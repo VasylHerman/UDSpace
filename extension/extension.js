@@ -14,6 +14,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import { Actions } from './actions.js';
 import { Connection, socketPath } from './connection.js';
+import { Hidden } from './hidden.js';
 import { Indicator } from './indicator.js';
 import { Reporter } from './reporter.js';
 
@@ -25,6 +26,8 @@ export default class UDSpaceExtension extends Extension {
     _connection = null;
     /** @type {Reporter | null} */
     _reporter = null;
+    /** @type {Actions | null} */
+    _actions = null;
     /** The last refusal the user was told about, so that a retry does not tell it again. */
     _toldRefusal = '';
 
@@ -33,9 +36,11 @@ export default class UDSpaceExtension extends Extension {
         this._indicator = indicator;
         Main.panel.addToStatusArea(this.uuid, indicator.button);
 
-        const reporter = new Reporter(line => this._connection?.send(line));
+        const hidden = new Hidden();
+        const reporter = new Reporter(line => this._connection?.send(line), hidden);
         this._reporter = reporter;
-        const actions = new Actions(reporter);
+        const actions = new Actions(reporter, hidden);
+        this._actions = actions;
 
         const connection = new Connection({
             path: socketPath(),
@@ -44,6 +49,10 @@ export default class UDSpaceExtension extends Extension {
             handlers: {
                 onState: (state, detail) => {
                     indicator.showState(state, detail);
+                    // Without UDSpace no window may stay hidden: it shows them, and hides them
+                    // again once it is connected.
+                    if (state !== 'connected')
+                        actions.showAll();
                     if (state === 'refused' && detail !== this._toldRefusal) {
                         this._toldRefusal = detail;
                         Main.notify('UDSpace', detail);
@@ -67,6 +76,8 @@ export default class UDSpaceExtension extends Extension {
     disable() {
         this._connection?.stop();
         this._connection = null;
+        this._actions?.showAll();
+        this._actions = null;
         this._reporter?.stop();
         this._reporter = null;
         this._indicator?.destroy();

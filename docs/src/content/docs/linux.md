@@ -27,6 +27,23 @@ The extension contains no tiling logic. A proof of concept on Ubuntu 26.04 confi
 A window of a workspace that is not shown is minimized, so it stays in the window switcher and the
 overview; picking it there shows its workspace.
 
+## Workspaces on GNOME
+
+Each monitor shows one UDSpace workspace, as on macOS. Switching the workspace of one monitor
+leaves the windows of the other monitors where they are.
+
+- A window of a workspace that is not shown is minimized, without the animation. Its application
+  sees it minimized: some applications pause video or stop drawing until it is shown again.
+- A hidden window stays in the window switcher and in the overview. Picking it there shows its
+  workspace on its monitor and focuses it.
+- A window you minimize yourself stays minimized when its workspace is shown again.
+- When UDSpace quits or the extension is turned off, every window it hid is shown again. UDSpace
+  hides them again when it is back.
+
+GNOME's own workspaces are left alone: UDSpace never moves a window to another GNOME workspace and
+never switches between them. UDSpace workspaces take their place, so one GNOME workspace is
+enough: in Settings, under Multitasking, choose a fixed number of workspaces and set it to 1.
+
 ## What will differ from macOS
 
 | Topic | macOS | Linux |

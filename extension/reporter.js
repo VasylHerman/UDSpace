@@ -16,6 +16,7 @@ import { Reports, appIdOf, enumName, monitorNames, windowState } from './reports
 /** @typedef {import('./reports.js').Monitor} Monitor */
 /** @typedef {import('./reports.js').Frame} Frame */
 /** @typedef {import('./reports.js').MonitorName} MonitorName */
+/** @typedef {import('./hidden.js').Hidden} Hidden */
 /** @typedef {{ disconnect(id: number): void }} Connected */
 
 /**
@@ -45,7 +46,6 @@ const WINDOW_NOTIFICATIONS = [
     'notify::window-type',
 ];
 const STATE_NOTIFICATIONS = [
-    'notify::minimized',
     'notify::fullscreen',
     'notify::maximized-horizontally',
     'notify::maximized-vertically',
@@ -73,6 +73,8 @@ class Tracked {
 export class Reporter {
     /** @type {(line: string) => void} */
     #send;
+    /** @type {Hidden} */
+    #hidden;
     #reports = new Reports();
     /** @type {Map<Meta.Window, Tracked>} */
     #tracked = new Map();
@@ -85,9 +87,14 @@ export class Reporter {
     /** The timer that looks at the parents of the windows. */
     #parentTimer = 0;
 
-    /** @param {(line: string) => void} send - sends one whole line to UDSpace */
-    constructor(send) {
+    /**
+     * @param {(line: string) => void} send - sends one whole line to UDSpace
+     * @param {Hidden} hidden - the windows the extension hid, which are reported as not
+     *   minimized
+     */
+    constructor(send, hidden) {
         this.#send = send;
+        this.#hidden = hidden;
     }
 
     /** Starts following the shell. */
@@ -137,7 +144,7 @@ export class Reporter {
         const windows = [...this.#tracked.values()].map(tracked => {
             this.#clearTimer(tracked, 'openTimer');
             this.#clearTimer(tracked, 'settleTimer');
-            return describe(tracked.window, this.#tracker);
+            return this.#describe(tracked.window);
         });
         const focus = global.display.focus_window;
         this.#sendAll(this.#reports.snapshot(
@@ -158,6 +165,18 @@ export class Reporter {
             return;
         this.#reports.asked(windowId(window), frame);
         if (!window.minimized)
+            this.#settle(tracked, FIRST_CHANGE_MS);
+    }
+
+    /**
+     * A window the extension hid was shown again. It takes the frame asked for while it was
+     * hidden now, and that frame is reported once it stopped changing.
+     *
+     * @param {Meta.Window} window
+     */
+    shown(window) {
+        const tracked = this.#tracked.get(window);
+        if (tracked !== undefined)
             this.#settle(tracked, FIRST_CHANGE_MS);
     }
 
@@ -194,9 +213,15 @@ export class Reporter {
         on('size-changed', () => this.#settle(tracked));
         on('position-changed', () => this.#settle(tracked));
         for (const name of WINDOW_NOTIFICATIONS)
-            on(name, () => this.#sendAll(this.#reports.changed(describe(window, this.#tracker))));
+            on(name, () => this.#sendAll(this.#reports.changed(this.#describe(window))));
+        // A window the extension hid and that the user shows through the shell, as by picking it
+        // in the window switcher, is not hidden by the extension any more.
+        on('notify::minimized', () => {
+            this.#hidden.minimizedChanged(windowId(window), window.minimized);
+            this.#reportState(window);
+        });
         for (const name of STATE_NOTIFICATIONS)
-            on(name, () => this.#sendAll(this.#reports.state(windowId(window), stateOf(window))));
+            on(name, () => this.#reportState(window));
         if (!isNew) {
             this.#open(tracked);
             return;
@@ -208,14 +233,25 @@ export class Reporter {
         });
     }
 
+    /** @param {Meta.Window} window */
+    #describe(window) {
+        return describe(window, this.#tracker, this.#hidden);
+    }
+
+    /** @param {Meta.Window} window */
+    #reportState(window) {
+        this.#sendAll(this.#reports.state(windowId(window), stateOf(window, this.#hidden)));
+    }
+
     /** @param {Tracked} tracked */
     #open(tracked) {
-        this.#sendAll(this.#reports.opened(describe(tracked.window, this.#tracker)));
+        this.#sendAll(this.#reports.opened(this.#describe(tracked.window)));
     }
 
     /** @param {Tracked} tracked */
     #closed(tracked) {
         const id = windowId(tracked.window);
+        this.#hidden.closed(id);
         this.#untrack(tracked);
         this.#tracked.delete(tracked.window);
         this.#sendAll(this.#reports.closed(id));
@@ -262,14 +298,14 @@ export class Reporter {
         for (const tracked of this.#tracked.values()) {
             const parent = tracked.window.get_transient_for();
             if (this.#reports.parentDiffers(windowId(tracked.window), parent ? windowId(parent) : undefined))
-                this.#sendAll(this.#reports.changed(describe(tracked.window, this.#tracker)));
+                this.#sendAll(this.#reports.changed(this.#describe(tracked.window)));
         }
     }
 
     /** The window tracker matched windows to applications again. */
     #describeAll() {
         for (const tracked of this.#tracked.values())
-            this.#sendAll(this.#reports.changed(describe(tracked.window, this.#tracker)));
+            this.#sendAll(this.#reports.changed(this.#describe(tracked.window)));
     }
 
     #reportFocus() {
@@ -323,12 +359,15 @@ function rectangle(rect) {
 }
 
 /**
+ * The state of a window as the user sees it: a window the extension hid is not minimized.
+ *
  * @param {Meta.Window} window
+ * @param {Hidden} hidden
  * @returns {import('./reports.js').WindowState}
  */
-function stateOf(window) {
+function stateOf(window, hidden) {
     return windowState({
-        minimized: window.minimized,
+        minimized: hidden.minimizedForUser(windowId(window), window.minimized),
         fullscreen: window.fullscreen,
         maximized: window.maximized_horizontally && window.maximized_vertically,
     });
@@ -343,9 +382,10 @@ function stateOf(window) {
  *
  * @param {Meta.Window} window
  * @param {Shell.WindowTracker} tracker
+ * @param {Hidden} hidden
  * @returns {Window}
  */
-function describe(window, tracker) {
+function describe(window, tracker, hidden) {
     const app = tracker.get_window_app(window);
     const isX11 = window.get_client_type() === Meta.WindowClientType.X11;
     const wmClass = window.get_wm_class() ?? '';
@@ -363,7 +403,7 @@ function describe(window, tracker) {
         kind: enumName(/** @type {Record<string, unknown>} */ (/** @type {unknown} */ (Meta.WindowType)),
             window.get_window_type()),
         frame: frameOf(window),
-        state: stateOf(window),
+        state: stateOf(window, hidden),
     };
     if (appId !== '')
         described.app_id = appId;

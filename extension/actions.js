@@ -1,30 +1,57 @@
-// Carries out the orders of UDSpace that place, focus and close windows and move the pointer.
+// Carries out the orders of UDSpace that place, focus, hide, show and close windows and move the
+// pointer.
 //
 // The frame a window really takes is reported by `reporter.js`, which is told about every frame
-// asked for. Nothing here waits: every call of the shell returns at once.
+// asked for and every window shown again. Nothing here waits: every call of the shell returns at
+// once.
 
 import Clutter from 'gi://Clutter';
 import Meta from 'gi://Meta';
 
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
 import { ORDERS, contains, placementCalls, readOrder } from './orders.js';
 
 /** @typedef {import('./orders.js').Frame} Frame */
+/** @typedef {import('./hidden.js').Hidden} Hidden */
 
 /**
  * What the orders tell the reporter.
  *
  * @typedef {object} Placed
  * @property {(window: Meta.Window, frame: Frame) => void} placed - a window was asked for a frame
+ * @property {(window: Meta.Window) => void} shown - a window the extension hid was shown again
  */
 
-/** The orders that act on windows and the pointer. They keep no state of their own. */
+/**
+ * The orders that act on windows and the pointer. The only state they keep is which windows
+ * they hid, in {@link Hidden}, which the reporter reads too.
+ */
 export class Actions {
     /** @type {Placed} */
     #reporter;
+    /** @type {Hidden} */
+    #hidden;
 
-    /** @param {Placed} reporter - told about every frame asked for */
-    constructor(reporter) {
+    /**
+     * @param {Placed} reporter - told about every frame asked for and every window shown again
+     * @param {Hidden} hidden - the windows the extension hid
+     */
+    constructor(reporter, hidden) {
         this.#reporter = reporter;
+        this.#hidden = hidden;
+    }
+
+    /**
+     * Shows every window the extension hid: the connection to UDSpace ended, or the extension
+     * is disabled. UDSpace hides them again when it is connected again.
+     */
+    showAll() {
+        for (const id of this.#hidden.takeAll()) {
+            const window = findWindow(id);
+            if (window !== null && window.minimized)
+                unminimize(window);
+        }
     }
 
     /**
@@ -57,6 +84,21 @@ export class Actions {
         case 'close':
             findWindow(order.window)?.delete(global.get_current_time());
             break;
+        case 'hide': {
+            const window = findWindow(order.window);
+            // Remembered before the call: the shell reports the window minimized during it.
+            if (window !== null && this.#hidden.hide(order.window, window.minimized))
+                minimize(window);
+            break;
+        }
+        case 'show': {
+            const window = findWindow(order.window);
+            if (window !== null && this.#hidden.show(order.window) && window.minimized) {
+                unminimize(window);
+                this.#reporter.shown(window);
+            }
+            break;
+        }
         case 'move_pointer':
             movePointer(order.x, order.y, order.unlessWithin);
             break;
@@ -116,6 +158,39 @@ function isMaximized(window) {
     if (typeof old.get_maximized === 'function')
         return old.get_maximized() !== 0;
     return Number(window.get_maximize_flags()) !== 0;
+}
+
+/**
+ * Minimizes a window without the animation, which would show it shrinking at every switch of
+ * workspace.
+ *
+ * @param {Meta.Window} window
+ */
+function minimize(window) {
+    skipEffect(window);
+    window.minimize();
+}
+
+/**
+ * Shows a minimized window again, without the animation.
+ *
+ * @param {Meta.Window} window
+ */
+function unminimize(window) {
+    skipEffect(window);
+    window.unminimize();
+}
+
+/**
+ * Has the shell skip the animation of the next change of a window.
+ *
+ * @param {Meta.Window} window
+ */
+function skipEffect(window) {
+    const actor = /** @type {Clutter.Actor | null} */ (
+        /** @type {unknown} */ (window.get_compositor_private()));
+    if (actor !== null)
+        Main.wm.skipNextEffect(actor);
 }
 
 /**

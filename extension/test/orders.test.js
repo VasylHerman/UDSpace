@@ -22,6 +22,8 @@ test('the orders UDSpace writes are read', () => {
         { kind: 'set_frame', window: '101', frame: { x: 0, y: 32, width: 960, height: 1048 } });
     assert.deepEqual(order('{"focus":{"window":"7"}}'), { kind: 'focus', window: '7' });
     assert.deepEqual(order('{"close":{"window":"7"}}'), { kind: 'close', window: '7' });
+    assert.deepEqual(order('{"hide":{"window":"7"}}'), { kind: 'hide', window: '7' });
+    assert.deepEqual(order('{"show":{"window":"7"}}'), { kind: 'show', window: '7' });
     assert.deepEqual(
         order('{"move_pointer":{"x":-5,"y":10}}'),
         { kind: 'move_pointer', x: -5, y: 10, unlessWithin: null });
@@ -52,7 +54,7 @@ test('an order that is not as the protocol says is not read', () => {
 });
 
 test('a message that is not one of these orders is not read', () => {
-    assert.equal(readOrder('hide', { window: '7' }), null);
+    assert.equal(readOrder('bind_keys', { keys: [] }), null);
     assert.equal(readOrder('send_snapshot', {}), null);
 });
 

@@ -1,5 +1,5 @@
-// The orders of UDSpace that place, focus and close windows and move the pointer: what they say
-// and the geometry the extension needs to carry them out.
+// The orders of UDSpace that place, focus, hide, show and close windows and move the pointer:
+// what they say and the geometry the extension needs to carry them out.
 //
 // This module is pure: no imports of the shell or of GObject, so it runs under Node.js for its
 // tests as well as inside GNOME Shell.
@@ -16,11 +16,13 @@
  * @typedef {{ kind: 'set_frame', window: string, frame: Frame }
  *   | { kind: 'focus', window: string }
  *   | { kind: 'close', window: string }
+ *   | { kind: 'hide', window: string }
+ *   | { kind: 'show', window: string }
  *   | { kind: 'move_pointer', x: number, y: number, unlessWithin: Frame | null }} Order
  */
 
 /** The order names this module reads. */
-export const ORDERS = /** @type {const} */ (['set_frame', 'focus', 'close', 'move_pointer']);
+export const ORDERS = /** @type {const} */ (['set_frame', 'focus', 'close', 'hide', 'show', 'move_pointer']);
 
 /**
  * Reads an order of UDSpace. Returns null when the message is not one of {@link ORDERS} or its
@@ -42,7 +44,9 @@ export function readOrder(name, body) {
         return window !== null && frame !== null ? { kind: 'set_frame', window, frame } : null;
     }
     case 'focus':
-    case 'close': {
+    case 'close':
+    case 'hide':
+    case 'show': {
         const window = readWindow(fields.window);
         return window !== null ? { kind: name, window } : null;
     }
