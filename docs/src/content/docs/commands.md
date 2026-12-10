@@ -5,54 +5,56 @@ title: "Commands"
 Commands are what a key binding or a window rule runs. This is the v1 set.
 
 `udspace --list-commands` prints this list, and `udspace <command> --help` describes one command.
+The last column says when a command fails, which decides what [`&&` and `||`](#joining-commands)
+run after it.
 
 ## Focus and movement
 
-| Command | What it does |
-| --- | --- |
-| `focus (left\|down\|up\|right)` | Focus the nearest window in that direction. |
-| `move (left\|down\|up\|right)` | Move the focused window in that direction. |
-| `swap (left\|down\|up\|right)` | Swap the focused window with its neighbour. |
-| `join-with (left\|down\|up\|right)` | Put the focused window and its neighbour in a new container. |
-| `split (horizontal\|vertical\|opposite)` | Wrap the focused window in a new container with that orientation. |
-| `focus-monitor (left\|down\|up\|right\|next\|prev)` | Focus another monitor. |
-| `move-mouse (monitor-lazy-center\|monitor-force-center\|window-lazy-center\|window-force-center)` | Move the mouse pointer to the centre of the focused monitor or window. The lazy forms do nothing when the pointer is already inside it. |
+| Command | What it does | Fails when |
+| --- | --- | --- |
+| `focus (left\|down\|up\|right)` | Focus the nearest window in that direction. | The focused window floats, or no window or monitor is in that direction. |
+| `move (left\|down\|up\|right)` | Move the focused window in that direction. | No window is focused, the focused window floats, or it is at the edge of its workspace. |
+| `swap (left\|down\|up\|right)` | Swap the focused window with its neighbour. | No window is focused, the focused window floats, or no window is in that direction. |
+| `join-with (left\|down\|up\|right)` | Put the focused window and its neighbour in a new container. | No window is focused, the focused window floats, or no window is in that direction. |
+| `split (horizontal\|vertical\|opposite)` | Wrap the focused window in a new container with that orientation. | No window is focused, the focused window floats, or `enable-normalization-flatten-containers` is true. |
+| `focus-monitor (left\|down\|up\|right\|next\|prev)` | Focus another monitor. | No monitor shows the focused workspace, or no monitor is there. |
+| `move-mouse (monitor-lazy-center\|monitor-force-center\|window-lazy-center\|window-force-center)` | Move the mouse pointer to the centre of the focused monitor or window. The lazy forms do nothing when the pointer is already inside it. | No monitor shows the focused workspace, or a window form is used and no window is focused. |
 
 ## Size and layout
 
-| Command | What it does |
-| --- | --- |
-| `resize (smart\|width\|height) (+N\|-N\|N)` | Grow, shrink or set the size of the focused window, in pixels. |
-| `balance-sizes` | Give all windows in the workspace equal size. |
-| `layout (tiles\|accordion\|horizontal\|vertical\|floating\|tiling)...` | Set the layout. With several names, switch to the one after the current. |
-| `fullscreen` | Toggle fullscreen for the focused window inside its workspace. |
-| `flatten-workspace-tree` | Reset the workspace to a single flat container. |
+| Command | What it does | Fails when |
+| --- | --- | --- |
+| `resize (smart\|width\|height) (+N\|-N\|N)` | Grow, shrink or set the size of the focused window, in pixels. | No window is focused, the focused window floats, no monitor shows the focused workspace, or no neighbour can give or take space in that direction. |
+| `balance-sizes` | Give all windows in the workspace equal size. | Never. |
+| `layout (tiles\|accordion\|horizontal\|vertical\|floating\|tiling)...` | Set the layout. With several names, switch to the one after the current. | No window is focused, a container layout is asked for a floating window, or the orientation of a nested container is fixed by the config. |
+| `fullscreen` | Toggle fullscreen for the focused window inside its workspace. | No window is focused. |
+| `flatten-workspace-tree` | Reset the workspace to a single flat container. | Never. |
 
 ## Workspaces and monitors
 
-| Command | What it does |
-| --- | --- |
-| `workspace <name>` | Switch to a workspace. |
-| `workspace-back-and-forth` | Switch to the previously focused workspace. |
-| `move-node-to-workspace <name>` | Send the focused window to a workspace. |
-| `move-node-to-monitor [--wrap-around] (left\|down\|up\|right\|next\|prev)` | Send the focused window to another monitor. |
-| `move-workspace-to-monitor [--wrap-around] (next\|prev)` | Move the focused workspace to another monitor. |
-| `summon-workspace <name>` | Bring a workspace to the focused monitor. |
+| Command | What it does | Fails when |
+| --- | --- | --- |
+| `workspace <name>` | Switch to a workspace. | Never. |
+| `workspace-back-and-forth` | Switch to the previously focused workspace. | No other workspace was focused before. |
+| `move-node-to-workspace <name>` | Send the focused window to a workspace. | No window is focused. |
+| `move-node-to-monitor [--wrap-around] (left\|down\|up\|right\|next\|prev)` | Send the focused window to another monitor. | No window is focused, no monitor shows the focused workspace, or no monitor is there. |
+| `move-workspace-to-monitor [--wrap-around] (next\|prev)` | Move the focused workspace to another monitor. | No monitor shows the focused workspace, no monitor is there, or the config pins the workspace to another monitor. |
+| `summon-workspace <name>` | Bring a workspace to the focused monitor. | No monitor shows the focused workspace, or the config pins the workspace to another monitor. |
 
 ## Windows
 
-| Command | What it does |
-| --- | --- |
-| `close` | Close the focused window, the way its close button does: the application may still ask about unsaved work. |
-| `close-all-windows-but-current` | Close every other window in the workspace. |
+| Command | What it does | Fails when |
+| --- | --- | --- |
+| `close` | Close the focused window, the way its close button does: the application may still ask about unsaved work. | No window is focused. |
+| `close-all-windows-but-current` | Close every other window in the workspace. | No window is focused. |
 
 ## UDSpace itself
 
-| Command | What it does |
-| --- | --- |
-| `mode <name>` | Activate a binding mode. |
-| `reload-config` | Reload the config file. A file with problems is not loaded and the running config stays. |
-| `run-callback [--for-every-window] on-window-detected` | Run the window rules again, for the focused window or for every window, and say how many windows a rule changed. |
+| Command | What it does | Fails when |
+| --- | --- | --- |
+| `mode <name>` | Activate a binding mode. | The config has no mode with that name. |
+| `reload-config` | Reload the config file. A file with problems is not loaded and the running config stays. | Never: the file is read after the whole command text has run, and a file with problems is reported on its own. |
+| `run-callback [--for-every-window] on-window-detected` | Run the window rules again, for the focused window or for every window, and say how many windows a rule changed. | Without `--for-every-window`, no window is focused. |
 
 ## An example of every command
 
@@ -104,6 +106,34 @@ A binding for each command. The keys are only examples.
 `run-callback` confirms in the [message panel](../menu-bar/#the-message-panel) how many windows
 a rule moved or changed, for example `Window rules applied: 3 windows changed`. Run from the
 command line, it prints the same line in the terminal and shows no panel.
+
+## Joining commands
+
+One command text may join several commands:
+
+- `a && b` runs `b` only when `a` succeeded;
+- `a || b` runs `b` only when `a` failed;
+- `a ; b` runs `b` whatever happened.
+
+`&&` and `||` have the same precedence and are read left to right; `;` binds weaker than both.
+There are no brackets. Each command looks at the result of the text before it, and a command that
+is skipped leaves that result as it was. The result of the whole text is the result of the last
+command that ran. Joining works in key bindings, in the `run` of a window rule, in the callbacks
+and on the [command line](../cli/).
+
+```toml
+[mode.main.binding]
+    # At the edge of the workspace, go to the monitor on the right instead.
+    alt-l = 'focus right || focus-monitor right'
+    # Send the window to workspace 2 and follow it there.
+    alt-shift-2 = 'move-node-to-workspace 2 && workspace 2'
+    # A list runs its items one after the other, like `;`.
+    esc = ['reload-config', 'mode main']
+```
+
+A failure that a later `||` handles is not reported. A text that cannot be read, such as an
+operator without a command on one side or an unknown command, is a problem of the config,
+reported with its line like any other.
 
 ## How directional commands work
 

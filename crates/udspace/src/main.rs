@@ -6,7 +6,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use udspace_core::command::{self, Command};
+use udspace_core::command::{self, Chain};
 use udspace_core::config::Config;
 use udspace_core::config_path;
 use udspace_core::query;
@@ -97,6 +97,7 @@ fn main() -> ExitCode {
 #[cfg(target_os = "macos")]
 fn start() -> ExitCode {
     use std::time::Duration;
+    use udspace_core::command::Command;
     use udspace_core::engine::Event;
     use udspace_core::ipc::Answer;
 
@@ -136,10 +137,10 @@ fn start() -> ExitCode {
                         (query::answer(engine, query, as_json), Vec::new())
                     })
                     .map_or_else(busy, Answer::ok),
-                None => match Command::parse(&words.join(" ")) {
+                None => match Chain::parse(&words.join(" ")) {
                     Err(error) => Answer::usage(error.to_string()),
-                    Ok(command) => handle
-                        .ask(WAIT, move |engine| run_from_command_line(engine, command))
+                    Ok(chain) => handle
+                        .ask(WAIT, move |engine| run_from_command_line(engine, &chain))
                         .unwrap_or_else(busy),
                 },
             };
@@ -162,23 +163,26 @@ fn start() -> ExitCode {
     )
 }
 
-/// Runs a command that came from the command line. What the window manager would tell the user
-/// goes back to the command line instead: a problem fails the command, a confirmation is its
-/// answer. Returns the effects that are left to carry out.
+/// Runs a command text that came from the command line. What the window manager would tell the
+/// user goes back to the command line instead: a problem is printed as an error, a confirmation
+/// is the answer. The exit status is the result of the whole text, and a config that the text
+/// reloaded and that cannot be used fails it too. Returns the effects that are left to carry out.
 #[cfg(target_os = "macos")]
 fn run_from_command_line(
     engine: &mut udspace_core::engine::Engine,
-    command: Command,
+    chain: &Chain,
 ) -> (udspace_core::ipc::Answer, Vec<udspace_core::engine::Effect>) {
     use udspace_core::engine::{Effect, Event};
-    use udspace_core::ipc::Answer;
+    use udspace_core::ipc::{Answer, EXIT_FAILED, EXIT_OK};
     use udspace_macos::announce::Announcement;
 
     let mut said = Vec::new();
     let mut answered = String::new();
     let mut effects = Vec::new();
     let mut reload = false;
-    for effect in engine.handle(Event::Command(command)) {
+    let (result, done) = engine.handle_chain(chain);
+    let mut failed = result.is_err();
+    for effect in done {
         match effect {
             Effect::ShowMessage(text) => said.push(text),
             Effect::ReloadConfig => reload = true,
@@ -195,15 +199,20 @@ fn run_from_command_line(
     if reload {
         match read_config() {
             Ok(config) => effects.extend(engine.handle(Event::ConfigChanged(Box::new(config)))),
-            Err(problem) => said.push(format!(
-                "the config was not reloaded: {problem}; run `udspace --check-config` to see why"
-            )),
+            Err(problem) => {
+                failed = true;
+                said.push(format!(
+                    "the config was not reloaded: {problem}; run `udspace --check-config` to see why"
+                ));
+            }
         }
     }
-    let answer = if said.is_empty() {
-        Answer::ok(answered)
-    } else {
-        Answer::failed(said.join("\n"))
+    // What the commands that ran confirmed is printed also when the text failed, and a failure
+    // that did not decide the result, as before `;`, is printed also when it succeeded.
+    let answer = Answer {
+        exit: if failed { EXIT_FAILED } else { EXIT_OK },
+        stderr: said.join("\n"),
+        ..Answer::ok(answered)
     };
     (answer, effects)
 }
@@ -416,7 +425,7 @@ fn run_command(words: &[String], rest: &[&str]) -> ExitCode {
             (words.len() > 1).then(|| format!("{DUMP_WINDOWS} takes no arguments"))
         }
         Some(parsed) => parsed.err(),
-        None => Command::parse(&words.join(" "))
+        None => Chain::parse(&words.join(" "))
             .err()
             .map(|error| error.to_string()),
     };

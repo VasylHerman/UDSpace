@@ -27,7 +27,7 @@ fn config(text: &str) -> Config {
 /// The commands the rules give, as text.
 fn run(config: &Config, facts: &WindowFacts<'_>) -> Vec<String> {
     commands_for(&config.window_rules, facts)
-        .into_iter()
+        .commands()
         .map(ToString::to_string)
         .collect()
 }
@@ -134,16 +134,37 @@ fn when_a_window_is_detected_again_then_rules_do_not_run_twice() {
     let facts = facts("a", "A", "");
     let mut rules = Rules::new();
 
-    assert_eq!(rules.detect(&config.window_rules, &window, &facts).len(), 1);
-    assert!(rules.has_seen(&window));
-    assert_eq!(rules.detect(&config.window_rules, &window, &facts).len(), 0);
     assert_eq!(
-        rules.rerun(&config.window_rules, &window, &facts).len(),
+        rules
+            .detect(&config.window_rules, &window, &facts)
+            .links()
+            .len(),
+        1
+    );
+    assert!(rules.has_seen(&window));
+    assert_eq!(
+        rules
+            .detect(&config.window_rules, &window, &facts)
+            .links()
+            .len(),
+        0
+    );
+    assert_eq!(
+        rules
+            .rerun(&config.window_rules, &window, &facts)
+            .links()
+            .len(),
         1,
         "run-callback runs them again"
     );
     let other = WindowId::new("w2");
-    assert_eq!(rules.detect(&config.window_rules, &other, &facts).len(), 1);
+    assert_eq!(
+        rules
+            .detect(&config.window_rules, &other, &facts)
+            .links()
+            .len(),
+        1
+    );
 }
 
 #[test]
@@ -218,7 +239,8 @@ fn when_the_reference_config_meets_its_applications_then_each_goes_to_its_worksp
         tree.insert_window(window.clone(), Target::end_of(root))
             .expect("a new window");
         let facts = facts(app_id, "", "");
-        for command in rules.detect(&config.window_rules, &window, &facts) {
+        let chain = rules.detect(&config.window_rules, &window, &facts);
+        for command in chain.commands() {
             let Command::MoveNodeToWorkspace(name) = command else {
                 panic!("the reference rules only move windows, found '{command}'");
             };

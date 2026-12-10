@@ -31,6 +31,7 @@ what works.
 | Binding modes and callbacks: the logic | ✅ |
 | The core is linted and tested on Linux in every `ci` run | ✅ |
 | Commands (see [Commands](../commands/)) | ✅ |
+| Joining commands with `&&`, `\|\|` and `;`; every command says when it fails | ✅ |
 | macOS backend: knows every application and window, and each change | ✅ |
 | macOS backend: tiles windows, parks the ones of workspaces not shown | ✅ |
 | macOS backend: focus | ✅ |
