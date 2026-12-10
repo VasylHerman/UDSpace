@@ -1,5 +1,5 @@
 ---
-title: "37. Events are lines of versioned JSON, worked out by comparing the state"
+title: "9036. Events are lines of versioned JSON, worked out by comparing the state"
 ---
 
 **Status:** Accepted · 2026-12-10
@@ -32,6 +32,15 @@ the window state must never wait for a reader.
   socket thread of the connection writes the lines with the usual five-second limit, and looks
   once a second whether the reader closed its end, so a gone reader is let go even when nothing
   changes.
+- When UDSpace ends on purpose, from the menu or by a signal, every subscriber gets a last line,
+  `{"event":"end","version":1}`, before the windows are brought back. Ending waits until each
+  of them wrote it or went away, within the time it already gives to bringing the windows back.
+- The command line does not print that line and exits with `0`. A stream that ends without it
+  was cut, because the subscriber fell behind or UDSpace stopped by a fault: the command says so
+  on standard error and exits with `3`, so a script knows to start again.
+- While no line comes, the command line looks once a second whether its standard output is still
+  open, by asking the system whether the output is hung up, and exits with `0` when it is not.
+  So `udspace subscribe | head -n 1` ends at once, not at the next change.
 
 ## Consequences
 
@@ -40,7 +49,9 @@ the window state must never wait for a reader.
 - The state is read after every message of the manager thread, but only while somebody
   subscribes.
 - A change that is undone before the manager thread is done with a message is not seen.
-- A reader that is dropped for falling behind sees the end of the output and has to start
-  again; the first lines it then gets are the state now.
+- A reader that is dropped for falling behind sees exit code `3` and has to start again; the
+  first lines it then gets are the state now.
+- A subscriber that is too far behind when UDSpace ends gets no last line either, and also sees
+  `3`.
 - Whether the stream follows real switches of workspaces and modes can be checked only on a Mac,
   not by the tests.

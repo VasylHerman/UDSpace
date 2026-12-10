@@ -24,6 +24,7 @@ pub mod menu;
 pub mod menu_bar;
 pub mod on_top;
 pub mod orders;
+pub mod output;
 pub mod panel;
 pub mod parking;
 pub mod permission;

@@ -20,6 +20,7 @@ Every [command](../commands/) a key binding can run works here too.
 | `0` | The command did what it was asked. For joined commands: the last command that ran did. |
 | `1` | The command was understood but failed, so it changed nothing. For joined commands: the last command that ran failed, and commands before it may have changed something. The reason is printed. |
 | `2` | The command was not understood, or UDSpace is not running. |
+| `3` | Only `udspace subscribe`: the event stream was cut. See [Following changes](#following-changes). |
 
 ```sh
 udspace focus left || echo "nothing to the left"
@@ -129,9 +130,21 @@ udspace subscribe workspace mode   # only these kinds
   at once. After that a kind is printed only when it changed.
 - When several kinds change at once they come in the order of the table above.
 - An unknown kind is refused with exit code `2`.
-- The command ends when UDSpace ends or when the program that reads its output closes it. A
-  reader that falls far behind is disconnected, so that it never slows UDSpace down; start it
-  again to go on.
+- When UDSpace ends on purpose, from the menu or by a signal, it sends a last line,
+  `{"event":"end","version":1}`. The command prints nothing more and exits with `0`.
+- When the program that reads the output closes it, as `head` does, the command exits with `0`
+  within a second, also when nothing changes.
+- When the stream ends without that last line, the command says so on standard error and exits
+  with `3`. This subscriber fell too far behind, and was disconnected so that it never slows
+  UDSpace down, or UDSpace stopped by a fault. Start it again: the first lines are the state
+  now.
+
+```sh
+while true; do
+  udspace subscribe workspace
+  [ $? -eq 3 ] || break   # 3: the stream was cut, start again
+done
+```
 
 ### Event format
 

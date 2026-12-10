@@ -5,7 +5,7 @@
 //! passes the lines [`Snapshot::changes`] returns to each subscriber. Every line is one JSON
 //! object with the kind of the event and the [`VERSION`] of the format.
 
-use std::sync::mpsc::{self, Receiver, SyncSender};
+use std::sync::mpsc::{self, Receiver, Sender, SyncSender};
 
 use serde_json::{Value, json};
 use udspace_core::engine::Engine;
@@ -18,6 +18,13 @@ pub const BACKLOG: usize = 256;
 /// The version of the format of the events. It changes only when a field is removed or
 /// changes its meaning; new fields can appear without a new version.
 pub const VERSION: u32 = 1;
+
+/// The last line of a stream when UDSpace ends on purpose. A stream that ends without it was
+/// cut: the subscriber fell behind, or UDSpace stopped by a fault.
+pub const END: &str = r#"{"event":"end","version":1}"#;
+
+/// A line for a subscriber, without its line break, and whom to tell once it is written.
+pub type Line = (String, Option<Sender<()>>);
 
 /// The kinds of event, in the order they are printed when several change at once.
 pub const KINDS: [Kind; 3] = [Kind::Focus, Kind::Workspace, Kind::Mode];
@@ -118,7 +125,7 @@ pub struct Subscribers {
 #[derive(Debug)]
 struct Subscriber {
     kinds: Vec<Kind>,
-    to: SyncSender<String>,
+    to: SyncSender<Line>,
     /// Whether it was told the state at least once.
     told: bool,
 }
@@ -128,7 +135,7 @@ impl Subscribers {
     /// at the next [`Subscribers::publish`]. When it falls behind by more than
     /// [`BACKLOG`] lines, or drops the receiver, it is left out from then on, and the
     /// receiver sees the end.
-    pub fn add(&mut self, kinds: Vec<Kind>) -> Receiver<String> {
+    pub fn add(&mut self, kinds: Vec<Kind>) -> Receiver<Line> {
         let (to, from) = mpsc::sync_channel(BACKLOG);
         self.list.push(Subscriber {
             kinds,
@@ -158,9 +165,23 @@ impl Subscribers {
             subscriber.told = true;
             now.changes(before, &subscriber.kinds)
                 .into_iter()
-                .all(|line| subscriber.to.try_send(line).is_ok())
+                .all(|line| subscriber.to.try_send((line, None)).is_ok())
         });
         self.last = (!self.list.is_empty()).then_some(now);
+    }
+
+    /// Tells every subscriber that UDSpace ends, with [`END`] as its last line, and lets them
+    /// all go. The returned receiver sees the end once every subscriber wrote that line or
+    /// went away; one that fell too far behind gets no last line.
+    pub fn end(&mut self) -> Receiver<()> {
+        let (written, all_written) = mpsc::channel();
+        for subscriber in self.list.drain(..) {
+            let _ = subscriber
+                .to
+                .try_send((END.to_owned(), Some(written.clone())));
+        }
+        self.last = None;
+        all_written
     }
 }
 
@@ -371,8 +392,8 @@ esc = 'mode main'
         sim.press("alt-r");
         subscribers.publish(Snapshot::of(&sim.engine));
         subscribers.publish(Snapshot::of(&sim.engine));
-        let all: Vec<String> = all.try_iter().collect();
-        let modes: Vec<String> = modes.try_iter().collect();
+        let all: Vec<String> = all.try_iter().map(|(line, _)| line).collect();
+        let modes: Vec<String> = modes.try_iter().map(|(line, _)| line).collect();
         assert_eq!(kinds_of(&all), ["focus", "workspace", "mode", "mode"]);
         assert_eq!(kinds_of(&modes), ["mode", "mode"]);
     }
@@ -386,8 +407,8 @@ esc = 'mode main'
         sim.press("alt-r");
         let late = subscribers.add(vec![Kind::Mode]);
         subscribers.publish(Snapshot::of(&sim.engine));
-        let early: Vec<String> = early.try_iter().collect();
-        let late: Vec<String> = late.try_iter().collect();
+        let early: Vec<String> = early.try_iter().map(|(line, _)| line).collect();
+        let late: Vec<String> = late.try_iter().map(|(line, _)| line).collect();
         assert_eq!(early.len(), 2);
         assert_eq!(late.len(), 1);
         assert_eq!(parsed(&late[0])["mode"], "resize");
@@ -422,6 +443,38 @@ esc = 'mode main'
         sim.press("alt-r");
         subscribers.publish(Snapshot::of(&sim.engine));
         assert!(subscribers.is_empty());
+    }
+
+    #[test]
+    fn when_udspace_ends_then_each_subscriber_gets_the_end_last_and_is_let_go() {
+        let sim = Sim::single(CONFIG);
+        let mut subscribers = Subscribers::default();
+        let reading = subscribers.add(vec![Kind::Mode]);
+        let gone = subscribers.add(vec![Kind::Mode]);
+        subscribers.publish(Snapshot::of(&sim.engine));
+        drop(gone);
+        let all_written = subscribers.end();
+        assert!(subscribers.is_empty());
+        let lines: Vec<Line> = reading.try_iter().collect();
+        assert_eq!(lines.len(), 2);
+        let (last, written) = &lines[1];
+        assert_eq!(last, END);
+        assert_eq!(parsed(last)["event"], "end");
+        assert_eq!(parsed(last)["version"], VERSION);
+        // The stream ends after the last line.
+        assert!(reading.recv().is_err());
+        // Waiting goes on until the one who got the last line says it is written.
+        assert!(
+            all_written
+                .try_recv()
+                .is_err_and(|error| error == mpsc::TryRecvError::Empty)
+        );
+        if let Some(written) = written {
+            written.send(()).expect("the end is awaited");
+        }
+        drop(lines);
+        assert_eq!(all_written.recv(), Ok(()));
+        assert!(all_written.recv().is_err());
     }
 
     #[test]
