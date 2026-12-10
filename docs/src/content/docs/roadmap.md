@@ -45,6 +45,7 @@ what works.
 | Dragging and resizing tiled windows with the pointer | ✅ |
 | Focus follows mouse | ✅ |
 | Menu-bar icon: workspace and mode, messages, switch off and on, quit | ✅ |
+| Menu-bar menu: applications on each workspace, grouping by monitor, a submenu of windows, key hints, status line | ✅ |
 | Windows come back into sight on quit, on a termination signal, when switched off and after a fault | ✅ |
 | Layout kept across display sleep, computer sleep and screen lock | ✅ |
 | Layout kept across restart | ✅ |

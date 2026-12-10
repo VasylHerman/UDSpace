@@ -2,30 +2,71 @@
 //!
 //! Nothing here touches the screen: [`crate::menu_bar`] draws what this module describes.
 
-use udspace_core::engine::Engine;
-use udspace_core::tree::Slot;
+use std::collections::BTreeMap;
 
-/// The binding mode that is active on start; it is not shown in the title.
-const MAIN_MODE: &str = "main";
+use udspace_core::command::Command;
+use udspace_core::engine::{Effect, Engine, Event, MAIN_MODE};
+use udspace_core::tree::{Slot, WindowId, WorkspaceId};
+
+/// The version of UDSpace, shown on the status line.
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// The most characters the applications of a workspace row take; a longer list is cut.
+const MAX_APPS: usize = 40;
+
+/// The most characters a window line of a submenu takes; a longer one is cut.
+const MAX_WINDOW: usize = 60;
+
+/// What a cut line ends with.
+const ELLIPSIS: char = '…';
+
+/// What marks the workspace a monitor shows now.
+const SHOWN_MARK: char = '•';
+
+/// What follows a floating window in the submenu of its workspace.
+const FLOATING_MARK: &str = "(floating)";
+
+/// A window as listed in the submenu of its workspace.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WindowLine {
+    /// Identifier of the window.
+    pub id: String,
+    /// Name of its application.
+    pub app: String,
+    /// Title of the window.
+    pub title: String,
+    /// Whether it floats instead of being tiled.
+    pub floating: bool,
+}
 
 /// A workspace as listed in the menu.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorkspaceLine {
     /// Name of the workspace.
     pub name: String,
-    /// Number of tiled and floating windows on it.
-    pub windows: usize,
+    /// Its tiled windows in the order of the layout, then its floating windows.
+    pub windows: Vec<WindowLine>,
     /// Whether it is the active workspace.
     pub focused: bool,
+    /// Whether a monitor shows it now.
+    pub shown: bool,
+    /// The place in [`Status::monitors`] of the monitor it belongs to.
+    pub monitor: usize,
+    /// The key that switches to it in the main mode, as written in the config.
+    pub key: Option<String>,
 }
 
 /// Everything the menu-bar icon shows.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Status {
+    /// The version of UDSpace.
+    pub version: String,
     /// Name of the active workspace.
     pub workspace: String,
     /// The workspace each monitor shows, in the order of the monitors from left to right.
     pub shown: Vec<String>,
+    /// The names of the monitors, from left to right.
+    pub monitors: Vec<String>,
     /// Name of the active binding mode.
     pub mode: String,
     /// Whether UDSpace arranges windows; `false` while the user switched it off.
@@ -41,6 +82,8 @@ pub struct Status {
 pub enum Action {
     /// Show this workspace.
     Workspace(String),
+    /// Focus the window with this identifier, showing its workspace.
+    FocusWindow(String),
     /// Start or stop arranging windows.
     SetEnabled(bool),
     /// Read the config file again.
@@ -69,6 +112,15 @@ pub enum Entry {
         /// Whether it has a check mark.
         checked: bool,
     },
+    /// A line that opens a menu of its own.
+    Submenu {
+        /// What the line says.
+        title: String,
+        /// Whether it has a check mark.
+        checked: bool,
+        /// The lines of the menu it opens.
+        entries: Vec<Entry>,
+    },
 }
 
 impl Status {
@@ -76,26 +128,59 @@ impl Status {
     #[must_use]
     pub fn of(engine: &Engine, enabled: bool, problems: Vec<String>) -> Self {
         let tree = engine.tree();
+        let config = engine.config();
         let focused = engine.focus().workspace();
+        let monitors = engine.monitors();
+        let infos: BTreeMap<_, _> = engine.windows().map(|info| (&info.id, info)).collect();
+        let window_line = |node, floating| {
+            let id = tree.window(node)?;
+            let info = infos.get(id);
+            Some(WindowLine {
+                id: id.as_str().to_owned(),
+                app: info.map_or_else(String::new, |info| info.app_name.clone()),
+                title: info.map_or_else(String::new, |info| info.title.clone()),
+                floating,
+            })
+        };
+        let place_of = |workspace: WorkspaceId| {
+            monitors
+                .monitor_for(tree, config, workspace, None)
+                .and_then(|monitor| monitors.list().iter().position(|m| m.id == monitor.id))
+                .unwrap_or(0)
+        };
         let workspaces = tree
             .workspaces()
             .filter_map(|workspace| {
                 let tiled = tree
                     .root(workspace)
-                    .map_or(0, |root| tree.windows_in(root).len());
-                let windows = tiled + tree.slot(workspace, Slot::Floating).len();
+                    .map_or_else(Vec::new, |root| tree.windows_in(root));
+                let windows: Vec<WindowLine> = tiled
+                    .into_iter()
+                    .filter_map(|node| window_line(node, false))
+                    .chain(
+                        tree.slot(workspace, Slot::Floating)
+                            .iter()
+                            .filter_map(|&node| window_line(node, true)),
+                    )
+                    .collect();
                 let is_focused = workspace == focused;
-                (is_focused || windows > 0).then(|| WorkspaceLine {
-                    name: tree
-                        .workspace_name(workspace)
-                        .unwrap_or_default()
-                        .to_owned(),
+                if !is_focused && windows.is_empty() {
+                    return None;
+                }
+                let name = tree
+                    .workspace_name(workspace)
+                    .unwrap_or_default()
+                    .to_owned();
+                Some(WorkspaceLine {
+                    key: key_for(engine, &name),
+                    name,
                     windows,
                     focused: is_focused,
+                    shown: monitors.showing(workspace).is_some(),
+                    monitor: place_of(workspace),
                 })
             })
             .collect();
-        let monitors = engine.monitors();
         let shown = monitors
             .list()
             .iter()
@@ -104,8 +189,14 @@ impl Status {
             .map(str::to_owned)
             .collect();
         Self {
+            version: VERSION.to_owned(),
             workspace: tree.workspace_name(focused).unwrap_or_default().to_owned(),
             shown,
+            monitors: monitors
+                .list()
+                .iter()
+                .map(|monitor| monitor.name.clone())
+                .collect(),
             mode: engine.mode().to_owned(),
             enabled,
             workspaces,
@@ -113,11 +204,18 @@ impl Status {
         }
     }
 
-    /// The text next to the clock: the active workspace, the mode when it is not the main
-    /// one, and a mark when there is something to read in the menu. With several monitors
-    /// it lists the workspace of each one, with a star before the active workspace.
+    /// Whether a problem is there that is not among those the user has `seen`.
     #[must_use]
-    pub fn title(&self) -> String {
+    pub fn has_unread(&self, seen: &[String]) -> bool {
+        self.problems.iter().any(|problem| !seen.contains(problem))
+    }
+
+    /// The text next to the clock: the active workspace, the mode when it is not the main
+    /// one, and a mark when there is something in the menu the user has not `seen` yet. With
+    /// several monitors it lists the workspace of each one, with a star before the active
+    /// workspace.
+    #[must_use]
+    pub fn title(&self, seen: &[String]) -> String {
         let mut title = if !self.enabled {
             "off".to_owned()
         } else if self.shown.len() > 1 {
@@ -139,33 +237,35 @@ impl Status {
             title.push_str(" · ");
             title.push_str(&self.mode);
         }
-        if !self.problems.is_empty() {
+        if self.has_unread(seen) {
             title.push_str(" !");
         }
         title
     }
 
+    /// The line at the top of the menu: the version and what UDSpace is doing.
+    #[must_use]
+    pub fn status_line(&self) -> String {
+        let state = if !self.enabled {
+            "stopped".to_owned()
+        } else if self.mode != MAIN_MODE && !self.mode.is_empty() {
+            format!("mode {}", self.mode)
+        } else {
+            "arranging".to_owned()
+        };
+        format!("UDSpace {} · {state}", self.version)
+    }
+
     /// The lines of the menu, top to bottom.
     #[must_use]
     pub fn entries(&self) -> Vec<Entry> {
-        let mut entries = Vec::new();
+        let mut entries = vec![Entry::Text(self.status_line()), Entry::Separator];
         if !self.problems.is_empty() {
             entries.extend(self.problems.iter().cloned().map(Entry::Text));
             entries.push(Entry::Separator);
         }
         if self.enabled {
-            for line in &self.workspaces {
-                let windows = match line.windows {
-                    0 => "empty".to_owned(),
-                    1 => "1 window".to_owned(),
-                    count => format!("{count} windows"),
-                };
-                entries.push(Entry::Item {
-                    title: format!("Workspace {} ({windows})", line.name),
-                    action: Action::Workspace(line.name.clone()),
-                    checked: line.focused,
-                });
-            }
+            entries.extend(self.workspace_entries());
             entries.push(Entry::Separator);
         }
         entries.push(Entry::Item {
@@ -197,10 +297,197 @@ impl Status {
         });
         entries
     }
+
+    /// The workspace rows, under a heading per monitor when there are several monitors.
+    fn workspace_entries(&self) -> Vec<Entry> {
+        let several = self.monitors.len() > 1;
+        let name_width = self
+            .workspaces
+            .iter()
+            .map(|line| line.name.chars().count())
+            .max()
+            .unwrap_or(0);
+        let apps: Vec<String> = self
+            .workspaces
+            .iter()
+            .map(|line| applications(&line.windows, MAX_APPS))
+            .collect();
+        let apps_width = apps
+            .iter()
+            .map(|apps| apps.chars().count())
+            .max()
+            .unwrap_or(0);
+        let row = |line: &WorkspaceLine, apps: &str| {
+            let mut title = String::new();
+            if several {
+                title.push(if line.shown { SHOWN_MARK } else { ' ' });
+                title.push(' ');
+            }
+            title.push_str(&pad(&line.name, name_width));
+            title.push_str("   ");
+            if let Some(key) = &line.key {
+                title.push_str(&pad(apps, apps_width));
+                title.push_str("   ");
+                title.push_str(key);
+            } else {
+                title.push_str(apps);
+            }
+            Entry::Submenu {
+                title: title.trim_end().to_owned(),
+                checked: line.focused,
+                entries: windows_menu(line),
+            }
+        };
+        let mut entries = Vec::new();
+        if several {
+            for (place, monitor) in self.monitors.iter().enumerate() {
+                let rows: Vec<Entry> = self
+                    .workspaces
+                    .iter()
+                    .zip(&apps)
+                    .filter(|(line, _)| line.monitor == place)
+                    .map(|(line, apps)| row(line, apps))
+                    .collect();
+                if rows.is_empty() {
+                    continue;
+                }
+                entries.push(Entry::Text(monitor.clone()));
+                entries.extend(rows);
+            }
+        } else {
+            entries.extend(
+                self.workspaces
+                    .iter()
+                    .zip(&apps)
+                    .map(|(line, apps)| row(line, apps)),
+            );
+        }
+        entries
+    }
+}
+
+/// Focuses a window chosen in the menu, and returns what the backend must do for it. The
+/// window manager takes the window as focused, which shows its workspace when it is not
+/// shown, and the window is then given keyboard focus.
+pub fn focus_window(engine: &mut Engine, window: &WindowId) -> Vec<Effect> {
+    let mut effects = engine.handle(Event::WindowFocused(window.clone()));
+    if engine.tree().node_of(window).is_some() {
+        effects.push(Effect::Focus(window.clone()));
+    }
+    effects
+}
+
+/// The key bound in the main mode to switch to the workspace `name`, and to nothing else.
+fn key_for(engine: &Engine, name: &str) -> Option<String> {
+    engine
+        .config()
+        .mode(MAIN_MODE)?
+        .bindings
+        .iter()
+        .find(|binding| {
+            matches!(binding.commands.as_slice(), [Command::Workspace(target)] if target == name)
+        })
+        .map(|binding| binding.key.clone())
+}
+
+/// The applications of these windows in the order of their first window, each with a count
+/// when it has several windows: `Safari ×2, Ghostty`. A list longer than `max` characters
+/// ends after the last application that fits, with an ellipsis.
+fn applications(windows: &[WindowLine], max: usize) -> String {
+    let mut apps: Vec<(&str, usize)> = Vec::new();
+    for window in windows {
+        match apps.iter_mut().find(|(app, _)| *app == window.app) {
+            Some((_, count)) => *count += 1,
+            None => apps.push((&window.app, 1)),
+        }
+    }
+    let names: Vec<String> = apps
+        .iter()
+        .map(|&(app, count)| {
+            if count > 1 {
+                format!("{app} ×{count}")
+            } else {
+                app.to_owned()
+            }
+        })
+        .collect();
+    let all = names.join(", ");
+    if all.chars().count() <= max {
+        return all;
+    }
+    // Room is kept for the ellipsis after the last name that fits.
+    let mut kept = String::new();
+    for name in &names {
+        let next = if kept.is_empty() {
+            name.clone()
+        } else {
+            format!("{kept}, {name}")
+        };
+        if next.chars().count() + 1 > max {
+            break;
+        }
+        kept = next;
+    }
+    if kept.is_empty() {
+        return cut(&all, max);
+    }
+    kept.push(ELLIPSIS);
+    kept
+}
+
+/// The submenu of a workspace row: a line that switches to it, then one line per window.
+fn windows_menu(line: &WorkspaceLine) -> Vec<Entry> {
+    let mut entries = vec![Entry::Item {
+        title: format!("Show workspace {}", line.name),
+        action: Action::Workspace(line.name.clone()),
+        checked: false,
+    }];
+    if !line.windows.is_empty() {
+        entries.push(Entry::Separator);
+    }
+    for window in &line.windows {
+        let mut title = if window.title.is_empty() || window.title == window.app {
+            window.app.clone()
+        } else {
+            format!("{} — {}", window.app, window.title)
+        };
+        title = cut(&title, MAX_WINDOW);
+        if window.floating {
+            title.push_str("  ");
+            title.push_str(FLOATING_MARK);
+        }
+        entries.push(Entry::Item {
+            title,
+            action: Action::FocusWindow(window.id.clone()),
+            checked: false,
+        });
+    }
+    entries
+}
+
+/// `text`, cut to at most `max` characters with an ellipsis at the end when it is longer.
+/// What would be left dangling before the ellipsis, such as a comma, is cut too.
+fn cut(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        return text.to_owned();
+    }
+    let kept: String = text.chars().take(max.saturating_sub(1)).collect();
+    let mut kept = kept
+        .trim_end_matches(|c: char| c == ',' || c.is_whitespace())
+        .to_owned();
+    kept.push(ELLIPSIS);
+    kept
+}
+
+/// `text` followed by spaces up to `width` characters.
+fn pad(text: &str, width: usize) -> String {
+    let missing = width.saturating_sub(text.chars().count());
+    format!("{text}{}", " ".repeat(missing))
 }
 
 #[cfg(test)]
 mod tests {
+    use udspace_core::engine::WindowKind;
     use udspace_core::sim::{Sim, monitor};
 
     use super::*;
@@ -217,26 +504,15 @@ alt-r = 'mode resize'
 esc = 'mode main'
 ";
 
-    #[test]
-    fn when_a_workspace_is_active_then_the_title_is_its_name() {
-        let mut sim = Sim::single("");
-        assert_eq!(status(&sim).title(), "1");
-        sim.command("workspace web");
-        assert_eq!(status(&sim).title(), "web");
-    }
+    const KEYS: &str = "
+[mode.main.binding]
+alt-1 = 'workspace 1'
+alt-shift-2 = ['workspace 2', 'mode main']
+";
 
-    #[test]
-    fn when_another_mode_is_active_then_the_title_names_it() {
-        let mut sim = Sim::single(CONFIG);
-        sim.command("mode resize");
-        assert_eq!(status(&sim).title(), "1 · resize");
-        sim.command("mode main");
-        assert_eq!(status(&sim).title(), "1");
-    }
-
-    fn two_monitors() -> Sim {
+    fn two_monitors(config: &str) -> Sim {
         Sim::new(
-            CONFIG,
+            config,
             vec![
                 monitor("left", 0, 1200, 900),
                 monitor("right", 1200, 1200, 900),
@@ -244,87 +520,307 @@ esc = 'mode main'
         )
     }
 
+    /// The title and check mark of every workspace row, and the monitor headings.
+    fn rows(status: &Status) -> Vec<String> {
+        let entries = status.entries();
+        let first = entries
+            .iter()
+            .position(|entry| matches!(entry, Entry::Submenu { .. }))
+            .unwrap_or(entries.len());
+        let start = entries[..first]
+            .iter()
+            .rposition(|entry| *entry == Entry::Separator)
+            .map_or(0, |at| at + 1);
+        entries[start..]
+            .iter()
+            .take_while(|entry| **entry != Entry::Separator)
+            .map(|entry| match entry {
+                Entry::Submenu { title, checked, .. } => {
+                    format!("{}{title}", if *checked { "✓" } else { "-" })
+                }
+                Entry::Text(text) => format!("# {text}"),
+                other => format!("{other:?}"),
+            })
+            .collect()
+    }
+
+    /// The submenu of the workspace row whose title starts with `name`.
+    fn submenu(status: &Status, name: &str) -> Vec<Entry> {
+        status
+            .entries()
+            .into_iter()
+            .find_map(|entry| match entry {
+                Entry::Submenu { title, entries, .. }
+                    if title
+                        .trim_start_matches([SHOWN_MARK, ' '])
+                        .starts_with(name) =>
+                {
+                    Some(entries)
+                }
+                _ => None,
+            })
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn when_a_workspace_is_active_then_the_title_is_its_name() {
+        let mut sim = Sim::single("");
+        assert_eq!(status(&sim).title(&[]), "1");
+        sim.command("workspace web");
+        assert_eq!(status(&sim).title(&[]), "web");
+    }
+
+    #[test]
+    fn when_another_mode_is_active_then_the_title_names_it() {
+        let mut sim = Sim::single(CONFIG);
+        sim.command("mode resize");
+        assert_eq!(status(&sim).title(&[]), "1 · resize");
+        sim.command("mode main");
+        assert_eq!(status(&sim).title(&[]), "1");
+    }
+
     #[test]
     fn when_two_monitors_are_connected_then_the_title_lists_both_and_marks_the_active_one() {
-        let mut sim = two_monitors();
-        assert_eq!(status(&sim).title(), "*1 | 2");
+        let mut sim = two_monitors(CONFIG);
+        assert_eq!(status(&sim).title(&[]), "*1 | 2");
         sim.command("focus-monitor right");
-        assert_eq!(status(&sim).title(), "1 | *2");
+        assert_eq!(status(&sim).title(&[]), "1 | *2");
         sim.command("workspace web");
-        assert_eq!(status(&sim).title(), "1 | *web");
+        assert_eq!(status(&sim).title(&[]), "1 | *web");
     }
 
     #[test]
     fn when_two_monitors_are_connected_then_the_mode_and_the_mark_follow_the_workspaces() {
-        let mut sim = two_monitors();
+        let mut sim = two_monitors(CONFIG);
         sim.command("mode resize");
         let status = Status::of(&sim.engine, true, vec!["a problem".to_owned()]);
-        assert_eq!(status.title(), "*1 | 2 · resize !");
+        assert_eq!(status.title(&[]), "*1 | 2 · resize !");
     }
 
     #[test]
     fn when_the_second_monitor_comes_and_goes_then_the_title_changes_form() {
         let mut sim = Sim::single("");
-        assert_eq!(status(&sim).title(), "1");
+        assert_eq!(status(&sim).title(&[]), "1");
         sim.connect(vec![
             monitor("main", 0, 1200, 900),
             monitor("right", 1200, 1200, 900),
         ]);
-        assert_eq!(status(&sim).title(), "*1 | 2");
+        assert_eq!(status(&sim).title(&[]), "*1 | 2");
         sim.connect(vec![monitor("main", 0, 1200, 900)]);
-        assert_eq!(status(&sim).title(), "1");
+        assert_eq!(status(&sim).title(&[]), "1");
     }
 
     #[test]
-    fn when_there_is_a_problem_then_the_title_is_marked_and_the_menu_starts_with_it() {
+    fn when_there_is_a_message_then_the_menu_shows_it_and_the_mark_goes_once_it_was_seen() {
         let sim = Sim::single("");
-        let status = Status::of(
-            &sim.engine,
-            true,
-            vec!["the config has 2 problems".to_owned()],
-        );
-        assert_eq!(status.title(), "1 !");
+        let error = "config.toml, line 3: unknown command `wrkspace`".to_owned();
+        let status = Status::of(&sim.engine, true, vec![error.clone()]);
+        assert_eq!(status.title(&[]), "1 !");
+        assert!(status.has_unread(&[]));
+        assert_eq!(status.entries()[2], Entry::Text(error.clone()));
+
+        let seen = status.problems.clone();
+        assert_eq!(status.title(&seen), "1");
+        assert!(!status.has_unread(&seen));
         assert_eq!(
-            status.entries()[0],
-            Entry::Text("the config has 2 problems".to_owned())
+            status.entries()[2],
+            Entry::Text(error),
+            "a message that was read stays in the menu while it lasts"
         );
+
+        let newer = Status::of(&sim.engine, true, vec!["something else".to_owned()]);
+        assert_eq!(newer.title(&seen), "1 !", "a new message is unread again");
     }
 
     #[test]
-    fn when_workspaces_have_windows_then_the_menu_lists_them_and_marks_the_active_one() {
+    fn when_the_menu_is_built_then_it_starts_with_the_version_and_the_state() {
+        let mut sim = Sim::single(CONFIG);
+        let line = |status: &Status| status.entries()[0].clone();
+        assert_eq!(
+            line(&status(&sim)),
+            Entry::Text(format!("UDSpace {VERSION} · arranging"))
+        );
+        sim.command("mode resize");
+        assert_eq!(
+            line(&status(&sim)),
+            Entry::Text(format!("UDSpace {VERSION} · mode resize"))
+        );
+        let stopped = Status::of(&sim.engine, false, Vec::new());
+        assert_eq!(
+            line(&stopped),
+            Entry::Text(format!("UDSpace {VERSION} · stopped"))
+        );
+        assert_eq!(stopped.entries()[1], Entry::Separator);
+    }
+
+    #[test]
+    fn when_workspaces_have_windows_then_each_row_names_its_applications() {
         let mut sim = Sim::single("");
-        sim.open("editor");
-        sim.open("browser");
-        sim.command("move-node-to-workspace 2");
+        sim.open_window("a", "ghostty", "shell", WindowKind::Normal);
+        sim.open_window("b", "iterm2", "logs", WindowKind::Normal);
+        sim.open_window("c", "safari", "news", WindowKind::Normal);
+        sim.open_window("d", "safari", "mail", WindowKind::Normal);
+        sim.open_window("e", "notes", "list", WindowKind::Normal);
+        sim.command("move-node-to-workspace web");
         sim.command("workspace 3");
 
-        let listed: Vec<(String, bool)> = status(&sim)
-            .entries()
-            .into_iter()
-            .filter_map(|entry| match entry {
-                Entry::Item {
-                    title,
-                    action: Action::Workspace(_),
-                    checked,
-                } => Some((title, checked)),
-                _ => None,
-            })
-            .collect();
         assert_eq!(
-            listed,
+            rows(&status(&sim)),
+            ["-1     ghostty, iterm2, safari ×2", "-web   notes", "✓3",]
+        );
+    }
+
+    #[test]
+    fn when_a_workspace_has_many_applications_then_its_row_is_cut_with_an_ellipsis() {
+        let mut sim = Sim::single("");
+        for app in ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot"] {
+            sim.open_window(app, &format!("{app}-application"), app, WindowKind::Normal);
+        }
+        let rows = rows(&status(&sim));
+        let apps = rows[0].trim_start_matches("✓1   ");
+        assert_eq!(apps, "alpha-application, bravo-application…");
+        assert!(apps.chars().count() <= MAX_APPS, "{apps}");
+    }
+
+    #[test]
+    fn when_the_first_application_alone_is_too_long_then_its_name_is_cut() {
+        let window = WindowLine {
+            id: "a".to_owned(),
+            app: "a".repeat(50),
+            title: String::new(),
+            floating: false,
+        };
+        let apps = applications(&[window], MAX_APPS);
+        assert_eq!(apps.chars().count(), MAX_APPS);
+        assert!(apps.ends_with(ELLIPSIS));
+    }
+
+    #[test]
+    fn when_a_text_is_cut_then_no_comma_or_space_is_left_before_the_ellipsis() {
+        assert_eq!(cut("short", 10), "short");
+        assert_eq!(cut("one, two, three", 6), "one…");
+        assert_eq!(cut("one, two, three", 10), "one, two…");
+    }
+
+    #[test]
+    fn when_two_monitors_are_connected_then_rows_are_grouped_and_shown_workspaces_are_marked() {
+        let mut sim = two_monitors(CONFIG);
+        sim.open("editor");
+        sim.command("workspace 3");
+        sim.open("notes");
+        sim.command("focus-monitor right");
+        sim.open("browser");
+
+        assert_eq!(
+            rows(&status(&sim)),
             [
-                ("Workspace 1 (1 window)".to_owned(), false),
-                ("Workspace 2 (1 window)".to_owned(), false),
-                ("Workspace 3 (empty)".to_owned(), true),
+                "# left",
+                "-  1   editor",
+                "-• 3   notes",
+                "# right",
+                "✓• 2   browser",
             ]
         );
+    }
+
+    #[test]
+    fn when_one_monitor_is_connected_then_there_are_no_headings_and_no_dots() {
+        let mut sim = Sim::single("");
+        sim.open("editor");
+        assert_eq!(rows(&status(&sim)), ["✓1   editor"]);
+    }
+
+    #[test]
+    fn when_a_workspace_switch_is_bound_to_a_key_then_its_row_shows_the_key() {
+        let mut sim = Sim::single(KEYS);
+        sim.open("editor");
+        sim.command("workspace 2");
+        sim.open("browser");
+        sim.command("workspace 3");
+        sim.open("notes");
+
+        assert_eq!(
+            rows(&status(&sim)),
+            ["-1   editor    alt-1", "-2   browser", "✓3   notes"],
+            "a key that does more than switch is no hint"
+        );
+    }
+
+    #[test]
+    fn when_a_row_is_opened_then_its_submenu_lists_the_windows_and_marks_floating_ones() {
+        let mut sim = Sim::single("");
+        sim.open_window("a", "Safari", "News", WindowKind::Normal);
+        sim.open_window("b", "Ghostty", "Ghostty", WindowKind::Normal);
+        sim.open_window("c", "Finder", "Copy", WindowKind::Dialog);
+
+        assert_eq!(
+            submenu(&status(&sim), "1"),
+            [
+                Entry::Item {
+                    title: "Show workspace 1".to_owned(),
+                    action: Action::Workspace("1".to_owned()),
+                    checked: false,
+                },
+                Entry::Separator,
+                Entry::Item {
+                    title: "Safari — News".to_owned(),
+                    action: Action::FocusWindow("a".to_owned()),
+                    checked: false,
+                },
+                Entry::Item {
+                    title: "Ghostty".to_owned(),
+                    action: Action::FocusWindow("b".to_owned()),
+                    checked: false,
+                },
+                Entry::Item {
+                    title: format!("Finder — Copy  {FLOATING_MARK}"),
+                    action: Action::FocusWindow("c".to_owned()),
+                    checked: false,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn when_a_window_of_a_hidden_workspace_is_chosen_then_its_workspace_shows_and_it_has_focus() {
+        let mut sim = Sim::single("");
+        sim.open("editor");
+        sim.command("workspace 2");
+        sim.open("browser");
+        let entries = submenu(&status(&sim), "1");
+        assert!(entries.contains(&Entry::Item {
+            title: "editor".to_owned(),
+            action: Action::FocusWindow("editor".to_owned()),
+            checked: false,
+        }));
+
+        let editor = WindowId::new("editor");
+        let effects = focus_window(&mut sim.engine, &editor);
+        assert!(
+            effects.contains(&Effect::Show(editor.clone())),
+            "{effects:?}"
+        );
+        assert!(
+            effects.contains(&Effect::Hide(WindowId::new("browser"))),
+            "{effects:?}"
+        );
+        assert_eq!(effects.last(), Some(&Effect::Focus(editor)));
+        assert_eq!(status(&sim).workspace, "1");
+    }
+
+    #[test]
+    fn when_a_window_that_is_gone_is_chosen_then_nothing_happens() {
+        let mut sim = Sim::single("");
+        sim.open("editor");
+        let effects = focus_window(&mut sim.engine, &WindowId::new("closed"));
+        assert!(effects.is_empty(), "{effects:?}");
     }
 
     #[test]
     fn when_udspace_is_switched_off_then_the_title_says_so_and_the_menu_offers_to_go_on() {
         let sim = Sim::single("");
         let status = Status::of(&sim.engine, false, Vec::new());
-        assert_eq!(status.title(), "off");
+        assert_eq!(status.title(&[]), "off");
         let entries = status.entries();
         assert!(entries.contains(&Entry::Item {
             title: "Arrange windows again".to_owned(),
@@ -332,27 +828,33 @@ esc = 'mode main'
             checked: false,
         }));
         assert!(
-            !entries.iter().any(|entry| matches!(
-                entry,
-                Entry::Item {
-                    action: Action::Workspace(_),
-                    ..
-                }
-            )),
+            !entries
+                .iter()
+                .any(|entry| matches!(entry, Entry::Submenu { .. })),
             "{entries:?}"
         );
     }
 
     #[test]
-    fn when_the_menu_is_built_then_it_ends_with_quit() {
+    fn when_the_menu_is_built_then_the_actions_keep_their_order_and_it_ends_with_quit() {
         let sim = Sim::single("");
-        assert_eq!(
-            status(&sim).entries().last(),
-            Some(&Entry::Item {
-                title: "Quit UDSpace".to_owned(),
-                action: Action::Quit,
-                checked: false,
+        let actions: Vec<Action> = status(&sim)
+            .entries()
+            .into_iter()
+            .filter_map(|entry| match entry {
+                Entry::Item { action, .. } => Some(action),
+                _ => None,
             })
+            .collect();
+        assert_eq!(
+            actions,
+            [
+                Action::SetEnabled(false),
+                Action::ReloadConfig,
+                Action::OpenConfig,
+                Action::OpenDocs,
+                Action::Quit,
+            ]
         );
     }
 }
