@@ -30,6 +30,8 @@ const CALL_TIMEOUT_SECONDS: f32 = 1.0;
 const SETTLING: Duration = Duration::from_secs(5);
 /// How often it looks while settling.
 const SETTLING_STEP: Duration = Duration::from_millis(50);
+/// How long to wait before a window that came back into sight is parked once more.
+const PARK_AGAIN_PAUSE: Duration = Duration::from_millis(250);
 /// How often it tries to listen to an application that still does not accept it after that.
 const LISTEN_RETRY: Duration = Duration::from_secs(2);
 
@@ -162,6 +164,7 @@ impl Worker {
                     route,
                     report: Box::new(report),
                     settling_until: Instant::now() + SETTLING,
+                    parked_again_at: None,
                     orders: waiting,
                     parked: BTreeMap::new(),
                     reported_focus: None,
@@ -276,6 +279,8 @@ struct State {
     report: Box<dyn Fn(Report) + Send>,
     /// Until when the worker looks again by itself.
     settling_until: Instant,
+    /// When a window that came back into sight was last parked again.
+    parked_again_at: Option<Instant>,
     orders: Arc<Orders>,
     /// The windows that are parked, each with the frame it returns to.
     parked: BTreeMap<WindowId, Rect>,
@@ -362,6 +367,11 @@ impl State {
                 Ok(Request::DesktopChanged) => {
                     self.known.desktop_changed(Instant::now());
                     self.scan();
+                    self.keep_parked();
+                    // macOS may move the windows a moment after the desktop changed.
+                    if !self.parked.is_empty() {
+                        self.look_again_soon();
+                    }
                 }
                 Ok(Request::Unhide) => {
                     let _ = self.element.set_flag("AXHidden", false);
@@ -369,6 +379,7 @@ impl State {
                 Err(RecvTimeoutError::Timeout) => {
                     self.listen();
                     self.scan();
+                    self.keep_parked();
                 }
                 Ok(Request::Orders) => self.carry_out_orders(),
                 Ok(Request::Close(window)) => self.close(&window),
@@ -485,6 +496,36 @@ impl State {
                 let (x, y) = parking::spot(monitors, parking::on_a_monitor(monitors, *back_to));
                 let _ = window.set_position(x, y);
             }
+        }
+    }
+
+    /// Parks the parked windows again that are in sight. macOS moves the windows of an
+    /// application back onto the screen when a window of it in the fullscreen of the system
+    /// comes to the front.
+    fn keep_parked(&mut self) {
+        let now = Instant::now();
+        // macOS may refuse the spot; asking again at once would never end.
+        if self
+            .parked_again_at
+            .is_some_and(|at| now < at + PARK_AGAIN_PAUSE)
+        {
+            return;
+        }
+        for (id, back_to) in &self.parked {
+            let Some(window) = self.known.handle_of(id) else {
+                continue;
+            };
+            let Ok(frame) = window.frame() else {
+                continue;
+            };
+            if parking::is_out_of_sight(&self.monitors, frame) {
+                continue;
+            }
+            // The monitor the window returns to decides where it is parked.
+            let home = parking::on_a_monitor(&self.monitors, *back_to);
+            let (x, y) = parking::spot(&self.monitors, home);
+            let _ = window.set_position(x, y);
+            self.parked_again_at = Some(now);
         }
     }
 
@@ -838,14 +879,17 @@ impl State {
             "AXApplicationActivated" | "AXApplicationDeactivated" => {
                 self.scan();
                 self.report_focus(true);
+                self.keep_parked();
             }
             name @ ("AXWindowMoved" | "AXWindowResized") => {
                 let Some(id) = self.known.id_of(window).cloned() else {
                     self.admit(window);
                     return;
                 };
-                // A parked window is moved by UDSpace itself; where it is says nothing.
+                // Where a parked window is says nothing to the layout. It is moved by UDSpace
+                // itself, or by macOS, which is then undone.
                 if self.parked.contains_key(&id) {
+                    self.keep_parked();
                     return;
                 }
                 // Entering and leaving the fullscreen of the system resizes the window; the
