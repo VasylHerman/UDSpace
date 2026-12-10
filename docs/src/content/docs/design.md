@@ -79,6 +79,11 @@ The same threads carry out what the core decides:
 - **A window of a workspace that is not shown is parked**: moved past an edge of its monitor,
   with one point left on it. The edge is chosen so that the window does not show on a
   neighbouring monitor. Bringing it back returns it to the frame it had.
+- **A parked window that comes back into sight is parked again.** macOS moves the windows of an
+  application back onto the screen when a window of it in the fullscreen of the system comes
+  to the front. UDSpace looks where its parked windows are when a parked window moves, when the
+  application comes to the front or leaves it, and for a few seconds after the desktop changed.
+  It asks at most four times a second, in case macOS refuses the spot.
 - **Animations are switched off while placing** for applications that an assistive tool
   switched to animated moves.
 - **When UDSpace ends, parked windows come back first.** This covers quitting it, the signals
