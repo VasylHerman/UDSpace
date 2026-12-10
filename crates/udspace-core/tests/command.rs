@@ -1,8 +1,8 @@
 //! Behaviour of the command parser, written as "when the command says X, then Y".
 
 use udspace_core::command::{
-    COMMANDS, Command, CommandErrorKind, Cycle, Direction, LayoutName, MonitorTarget, MouseTarget,
-    ResizeAmount, ResizeDimension, SplitOrientation, spec_of,
+    COMMANDS, Chain, Command, CommandErrorKind, Connector, Cycle, Direction, LayoutName,
+    MonitorTarget, MouseTarget, ResizeAmount, ResizeDimension, SplitOrientation, spec_of,
 };
 
 fn command(text: &str) -> Command {
@@ -254,14 +254,27 @@ fn when_there_are_too_many_arguments_then_the_extra_one_is_named() {
 // Help.
 
 #[test]
-fn when_help_is_asked_for_a_command_then_usage_and_summary_are_shown() {
-    let help = spec_of("resize").expect("resize is defined").help();
+fn when_help_is_asked_for_a_command_then_usage_summary_and_failures_are_shown() {
+    let help = spec_of("close").expect("close is defined").help();
 
     assert_eq!(
         help,
-        "USAGE: resize (smart|width|height) (+N|-N|N)\n\n\
-         Grow, shrink or set the size of the focused window, in pixels."
+        "USAGE: close\n\n\
+         Close the focused window, the way its close button does: the application may still ask \
+         about unsaved work.\n\n\
+         Fails: No window is focused."
     );
+}
+
+#[test]
+fn every_command_says_when_it_fails() {
+    for spec in COMMANDS {
+        assert!(
+            spec.fails.ends_with('.') && spec.fails.len() > 1,
+            "`{}` must say when it fails",
+            spec.name
+        );
+    }
 }
 
 #[test]
@@ -270,4 +283,186 @@ fn every_usage_starts_with_the_command_name() {
         let first = spec.usage.split(' ').next();
         assert_eq!(first, Some(spec.name));
     }
+}
+
+// Chains of commands.
+
+fn chain(text: &str) -> Chain {
+    Chain::parse(text).unwrap_or_else(|error| panic!("`{text}` must parse: {error}"))
+}
+
+fn chain_error(text: &str) -> (CommandErrorKind, String) {
+    let error = Chain::parse(text).expect_err("the text must be rejected");
+    (error.kind, error.message)
+}
+
+/// Runs a chain where a command succeeds when its workspace name is `ok`, and returns the
+/// commands that ran, each with whether its failure would be handled, and the result.
+fn trace(text: &str) -> (Vec<String>, Result<(), String>) {
+    let mut ran = Vec::new();
+    let result = chain(text).run(|command, handled| {
+        let Command::Workspace(name) = command else {
+            panic!("only `workspace` is used here");
+        };
+        ran.push(if handled {
+            format!("{name}?")
+        } else {
+            name.clone()
+        });
+        if name.starts_with("ok") {
+            Ok(())
+        } else {
+            Err(name.clone())
+        }
+    });
+    (ran, result)
+}
+
+#[test]
+fn when_a_text_has_one_command_then_the_chain_is_that_command() {
+    assert_eq!(
+        chain("focus left"),
+        Chain::from(Command::Focus(Direction::Left))
+    );
+    assert_eq!(
+        chain("focus left").single(),
+        Some(&Command::Focus(Direction::Left))
+    );
+}
+
+#[test]
+fn when_commands_are_joined_then_each_keeps_its_operator() {
+    let parsed = chain("focus right || focus-monitor right && workspace 1 ; close");
+    let connectors: Vec<Connector> = parsed.links().iter().map(|link| link.connector).collect();
+    assert_eq!(
+        connectors,
+        [
+            Connector::Always,
+            Connector::IfFailed,
+            Connector::IfSucceeded,
+            Connector::Always,
+        ]
+    );
+    assert_eq!(parsed.single(), None);
+}
+
+#[test]
+fn when_operators_touch_the_commands_then_they_are_still_read() {
+    assert_eq!(
+        chain("focus left&&close;close||close"),
+        chain("focus left && close ; close || close")
+    );
+}
+
+#[test]
+fn when_a_chain_is_written_back_then_it_reads_the_same() {
+    let text = "focus right || focus-monitor right && workspace 1 ; close";
+    assert_eq!(chain(text).to_string(), text);
+    assert_eq!(chain(&chain(text).to_string()), chain(text));
+}
+
+#[test]
+fn when_a_list_is_made_a_chain_then_its_items_are_joined_with_a_semicolon() {
+    let list = Chain::sequence([chain("workspace a || workspace b"), chain("close")]);
+    assert_eq!(list, chain("workspace a || workspace b ; close"));
+}
+
+#[test]
+fn when_an_operator_has_no_command_before_or_after_it_then_the_text_is_rejected() {
+    assert_eq!(
+        chain_error("&& close"),
+        (
+            CommandErrorKind::MissingCommand,
+            "`&&` needs a command before it".to_owned()
+        )
+    );
+    assert_eq!(
+        chain_error("close ||"),
+        (
+            CommandErrorKind::MissingCommand,
+            "`||` needs a command after it".to_owned()
+        )
+    );
+    assert_eq!(
+        chain_error("close ; ; close").0,
+        CommandErrorKind::MissingCommand
+    );
+    assert_eq!(chain_error("  ").0, CommandErrorKind::Empty);
+}
+
+#[test]
+fn when_a_command_of_a_chain_is_unknown_then_the_text_is_rejected() {
+    assert_eq!(
+        chain_error("close || focsu left"),
+        (
+            CommandErrorKind::UnknownCommand,
+            "unknown command `focsu`".to_owned()
+        )
+    );
+}
+
+#[test]
+fn when_and_follows_a_success_then_it_runs_and_after_a_failure_it_does_not() {
+    assert_eq!(
+        trace("workspace ok && workspace ok2"),
+        (vec!["ok".into(), "ok2".into()], Ok(()))
+    );
+    assert_eq!(
+        trace("workspace no && workspace ok"),
+        (vec!["no".into()], Err("no".into()))
+    );
+}
+
+#[test]
+fn when_or_follows_a_failure_then_it_runs_and_after_a_success_it_does_not() {
+    assert_eq!(
+        trace("workspace no || workspace ok"),
+        (vec!["no?".into(), "ok".into()], Ok(()))
+    );
+    assert_eq!(
+        trace("workspace ok || workspace no"),
+        (vec!["ok?".into()], Ok(()))
+    );
+}
+
+#[test]
+fn when_a_semicolon_joins_commands_then_the_next_runs_whatever_happened() {
+    assert_eq!(
+        trace("workspace no ; workspace ok"),
+        (vec!["no".into(), "ok".into()], Ok(()))
+    );
+    assert_eq!(
+        trace("workspace ok ; workspace no"),
+        (vec!["ok".into(), "no".into()], Err("no".into()))
+    );
+}
+
+#[test]
+fn when_and_and_or_are_mixed_then_they_are_read_left_to_right() {
+    // (no && skipped) || ok: the failure of `no` passes the skipped command to `||`.
+    assert_eq!(
+        trace("workspace no && workspace skipped || workspace ok"),
+        (vec!["no?".into(), "ok".into()], Ok(()))
+    );
+    // (ok || skipped) && ok2
+    assert_eq!(
+        trace("workspace ok || workspace skipped && workspace ok2"),
+        (vec!["ok?".into(), "ok2".into()], Ok(()))
+    );
+}
+
+#[test]
+fn when_a_semicolon_follows_then_it_binds_weaker_than_and_and_or() {
+    // (ok || skipped) ; no && skipped ; ok2
+    assert_eq!(
+        trace(
+            "workspace ok || workspace skipped ; workspace no && workspace skipped ; workspace ok2"
+        ),
+        (vec!["ok?".into(), "no".into(), "ok2".into()], Ok(()))
+    );
+}
+
+#[test]
+fn when_a_chain_is_empty_then_it_succeeds() {
+    assert_eq!(Chain::default().run(|_, _| Err::<(), ()>(())), Ok(()));
 }

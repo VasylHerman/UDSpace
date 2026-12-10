@@ -15,7 +15,7 @@ mod hover;
 mod persist;
 
 use crate::arrange::{Arrange, Fullscreen};
-use crate::command::{Command, MouseTarget};
+use crate::command::{Chain, Command, MouseTarget};
 use crate::config::Config;
 use crate::directional::Directional;
 use crate::focus::Focus;
@@ -397,16 +397,17 @@ impl Engine {
                 self.workspaces().settle();
             }
             Event::HotkeyPressed(combo) => {
-                let commands = self
+                let chain = self
                     .config
                     .mode(&self.mode)
                     .and_then(|mode| mode.commands(combo))
-                    .map_or_default(<[Command]>::to_vec);
-                for command in &commands {
-                    self.run_and_report(command, false);
-                }
+                    .cloned()
+                    .unwrap_or_default();
+                let _ = self.run_and_report(&chain, false);
             }
-            Event::Command(command) => self.run_and_report(&command, true),
+            Event::Command(command) => {
+                let _ = self.run_and_report(&Chain::from(command), true);
+            }
             Event::ConfigChanged(config) => {
                 self.config = *config;
                 if self.config.mode(&self.mode).is_none() {
@@ -417,6 +418,20 @@ impl Engine {
                 self.normalize();
             }
         }
+        self.finish()
+    }
+
+    /// Runs a command text that came from outside, such as the command line, like
+    /// [`Event::Command`] does for one command, and also returns the result of the whole text.
+    ///
+    /// Every failure that no `||` handles is told in an [`Effect::ShowMessage`].
+    pub fn handle_chain(&mut self, chain: &Chain) -> (Result<(), Refusal>, Vec<Effect>) {
+        let result = self.run_and_report(chain, true);
+        (result, self.finish())
+    }
+
+    /// What every event ends with: the monitor callback, and the effects of the new state.
+    fn finish(&mut self) -> Vec<Effect> {
         self.focused_monitor_callback();
         self.sync();
         std::mem::take(&mut self.effects)
@@ -512,9 +527,7 @@ impl Engine {
             self.started = true;
             self.register_hotkeys();
             self.focused_monitor = self.monitor_in_focus();
-            for command in &self.config.after_startup_command.clone() {
-                self.run_and_report(command, false);
-            }
+            let _ = self.run_and_report(&self.config.after_startup_command.clone(), false);
         }
     }
 
@@ -534,9 +547,7 @@ impl Engine {
         let moved = self.started && now.is_some() && self.focused_monitor.is_some();
         self.focused_monitor = now;
         if moved {
-            for command in &self.config.on_focused_monitor_changed.clone() {
-                self.run_and_report(command, false);
-            }
+            let _ = self.run_and_report(&self.config.on_focused_monitor_changed.clone(), false);
             self.focused_monitor = self.monitor_in_focus();
         }
     }
@@ -558,9 +569,7 @@ impl Engine {
             return Ok(());
         }
         self.in_mode_callback = true;
-        for command in &self.config.on_mode_changed.clone() {
-            self.run_and_report(command, false);
-        }
+        let _ = self.run_and_report(&self.config.on_mode_changed.clone(), false);
         self.in_mode_callback = false;
         Ok(())
     }
@@ -648,14 +657,9 @@ impl Engine {
             .unwrap_or_else(|| Target::end_of(root))
     }
 
-    fn rule_commands(
-        &mut self,
-        window: &WindowId,
-        during_startup: bool,
-        again: bool,
-    ) -> Vec<Command> {
+    fn rule_commands(&mut self, window: &WindowId, during_startup: bool, again: bool) -> Chain {
         let Some(info) = self.windows.get(window) else {
-            return Vec::new();
+            return Chain::default();
         };
         let workspace = self
             .tree
@@ -671,22 +675,19 @@ impl Engine {
             during_startup,
         };
         let rules = &self.config.window_rules;
-        let commands = if again {
+        if again {
             self.rules.rerun(rules, window, &facts)
         } else {
             self.rules.detect(rules, window, &facts)
-        };
-        commands.into_iter().cloned().collect()
+        }
     }
 
     /// Runs commands as if `window` were focused, which a new window is about to be anyway.
-    fn run_for_window(&mut self, window: &WindowId, commands: &[Command]) {
+    fn run_for_window(&mut self, window: &WindowId, commands: &Chain) {
         if commands.is_empty() || !self.focus.focus_window(&mut self.tree, window) {
             return;
         }
-        for command in commands {
-            self.run_and_report(command, false);
-        }
+        let _ = self.run_and_report(commands, false);
     }
 
     fn gone(&mut self, window: &WindowId) {
@@ -829,13 +830,21 @@ impl Engine {
         self.effects.push(Effect::RegisterHotkeys(combos));
     }
 
-    fn run_and_report(&mut self, command: &Command, tell_everything: bool) {
-        if let Err(refusal) = self.run(command)
-            && (tell_everything || refusal.is_worth_telling())
-        {
-            self.effects
-                .push(Effect::ShowMessage(format!("{command}: {refusal}")));
-        }
+    /// Runs a chain and tells the user about each failure that no `||` handles: every one of
+    /// them with `tell_everything`, otherwise only those worth telling after a key press.
+    /// Returns the result of the whole chain.
+    fn run_and_report(&mut self, chain: &Chain, tell_everything: bool) -> Result<(), Refusal> {
+        chain.run(|command, handled| {
+            let result = self.run(command);
+            if let Err(refusal) = &result
+                && !handled
+                && (tell_everything || refusal.is_worth_telling())
+            {
+                self.effects
+                    .push(Effect::ShowMessage(format!("{command}: {refusal}")));
+            }
+            result
+        })
     }
 
     /// Runs one command on the focused window or workspace.

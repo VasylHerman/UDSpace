@@ -8,6 +8,7 @@ use udspace_core::layout::Rect;
 use udspace_core::monitors::Monitor;
 use udspace_core::sim::{Sim, monitor};
 use udspace_core::tree::WindowId;
+use udspace_core::workspaces::Refusal;
 
 const CONFIG: &str = "
 [mode.main.binding]
@@ -929,4 +930,105 @@ fn when_udspace_has_started_then_the_startup_commands_run_once() {
         "a later scan does not start again"
     );
     assert_eq!(sim.engine.mode(), "main");
+}
+
+// Command chains.
+
+const CHAINS: &str = "
+[mode.main.binding]
+alt-l = 'focus right || workspace 2'
+alt-h = 'focus left && close'
+alt-k = ['focus right', 'close']
+alt-s = 'split vertical || close'
+
+[[on-window-detected]]
+if.app-id = 'mail'
+run = 'move-node-to-workspace M && workspace M'
+";
+
+fn three_windows_with(config: &str) -> Sim {
+    let mut sim = Sim::single(config);
+    for name in ["a", "b", "c"] {
+        sim.open(name);
+    }
+    sim
+}
+
+#[test]
+fn when_a_binding_falls_back_with_or_then_the_second_command_runs_only_if_the_first_failed() {
+    let mut sim = three_windows_with(CHAINS);
+    sim.click("b");
+
+    sim.press("alt-l");
+    assert_eq!(sim.focused(), "c");
+    assert_eq!(sim.workspaces(), "main:1");
+
+    sim.press("alt-l");
+    assert_eq!(sim.workspaces(), "main:2");
+    assert_eq!(sim.messages(), [""; 0]);
+}
+
+#[test]
+fn when_a_binding_joins_with_and_then_the_second_command_runs_only_if_the_first_worked() {
+    let mut sim = three_windows_with(CHAINS);
+    sim.click("a");
+
+    sim.press("alt-h");
+    assert_eq!(sim.hidden(), "");
+    assert_eq!(sim.frames().lines().count(), 3);
+
+    sim.click("b");
+    sim.press("alt-h");
+    assert_eq!(sim.frames(), "b 0,0 600x900\nc 600,0 600x900\n");
+}
+
+#[test]
+fn when_a_binding_has_a_list_then_every_item_runs_whatever_happened() {
+    let mut sim = three_windows_with(CHAINS);
+
+    sim.press("alt-k");
+
+    assert_eq!(sim.frames(), "a 0,0 600x900\nb 600,0 600x900\n");
+}
+
+#[test]
+fn when_a_failure_worth_telling_is_handled_by_or_then_nothing_is_shown() {
+    let mut sim = three_windows_with(CHAINS);
+
+    sim.press("alt-s");
+
+    assert_eq!(sim.messages(), [""; 0]);
+    assert_eq!(sim.frames(), "a 0,0 600x900\nb 600,0 600x900\n");
+}
+
+#[test]
+fn when_a_window_rule_chains_commands_then_they_run_in_order() {
+    let mut sim = three_windows_with(CHAINS);
+
+    sim.open("mail");
+
+    assert_eq!(sim.workspaces(), "main:M");
+    assert_eq!(sim.frames(), "mail 0,0 1200x900\n");
+}
+
+#[test]
+fn when_a_command_text_runs_from_outside_then_its_result_is_that_of_the_whole_text() {
+    let mut sim = three_windows_with(CHAINS);
+
+    assert_eq!(sim.command_line("focus right || workspace 2"), Ok(()));
+    assert_eq!(sim.messages(), [""; 0]);
+    assert_eq!(sim.workspaces(), "main:2");
+
+    assert_eq!(
+        sim.command_line("workspace-back-and-forth && focus right"),
+        Err(Refusal::NothingThere)
+    );
+    assert_eq!(sim.workspaces(), "main:1");
+    assert_eq!(
+        sim.messages(),
+        ["focus right: there is no window in that direction"]
+    );
+
+    assert_eq!(sim.command_line("focus right ; focus left"), Ok(()));
+    assert_eq!(sim.messages().len(), 2);
 }

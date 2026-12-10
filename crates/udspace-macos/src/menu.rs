@@ -429,7 +429,7 @@ fn key_for(engine: &Engine, name: &str) -> Option<String> {
         .bindings
         .iter()
         .find(|binding| {
-            matches!(binding.commands.as_slice(), [Command::Workspace(target)] if target == name)
+            matches!(binding.commands.single(), Some(Command::Workspace(target)) if target == name)
         })
         .map(|binding| binding.key.clone())
 }

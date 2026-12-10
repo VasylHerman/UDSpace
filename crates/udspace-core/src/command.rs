@@ -2,6 +2,8 @@
 //!
 //! [`COMMANDS`] is the single definition of every command. The parser, the help text and the
 //! commands page of the docs all come from it.
+//!
+//! A command text may join several commands into a [`Chain`] with `&&`, `||` and `;`.
 
 use std::fmt;
 
@@ -29,6 +31,9 @@ pub struct CommandSpec {
     pub usage: &'static str,
     /// One sentence saying what the command does.
     pub summary: &'static str,
+    /// When the command fails, which decides what `&&` and `||` run after it; `Never.` for a
+    /// command that always succeeds.
+    pub fails: &'static str,
     /// Section of the commands page.
     pub group: Group,
 }
@@ -37,7 +42,10 @@ impl CommandSpec {
     /// The help text shown for `<command> --help`.
     #[must_use]
     pub fn help(&self) -> String {
-        format!("USAGE: {}\n\n{}", self.usage, self.summary)
+        format!(
+            "USAGE: {}\n\n{}\n\nFails: {}",
+            self.usage, self.summary, self.fails
+        )
     }
 }
 
@@ -46,11 +54,13 @@ const fn spec(
     name: &'static str,
     usage: &'static str,
     summary: &'static str,
+    fails: &'static str,
 ) -> CommandSpec {
     CommandSpec {
         name,
         usage,
         summary,
+        fails,
         group,
     }
 }
@@ -62,132 +72,154 @@ pub const COMMANDS: &[CommandSpec] = &[
         "focus",
         "focus (left|down|up|right)",
         "Focus the nearest window in that direction.",
+        "The focused window floats, or no window or monitor is in that direction.",
     ),
     spec(
         Group::FocusAndMovement,
         "move",
         "move (left|down|up|right)",
         "Move the focused window in that direction.",
+        "No window is focused, the focused window floats, or it is at the edge of its workspace.",
     ),
     spec(
         Group::FocusAndMovement,
         "swap",
         "swap (left|down|up|right)",
         "Swap the focused window with its neighbour.",
+        "No window is focused, the focused window floats, or no window is in that direction.",
     ),
     spec(
         Group::FocusAndMovement,
         "join-with",
         "join-with (left|down|up|right)",
         "Put the focused window and its neighbour in a new container.",
+        "No window is focused, the focused window floats, or no window is in that direction.",
     ),
     spec(
         Group::FocusAndMovement,
         "split",
         "split (horizontal|vertical|opposite)",
         "Wrap the focused window in a new container with that orientation.",
+        "No window is focused, the focused window floats, or `enable-normalization-flatten-containers` is true.",
     ),
     spec(
         Group::FocusAndMovement,
         "focus-monitor",
         "focus-monitor (left|down|up|right|next|prev)",
         "Focus another monitor.",
+        "No monitor shows the focused workspace, or no monitor is there.",
     ),
     spec(
         Group::FocusAndMovement,
         "move-mouse",
         "move-mouse (monitor-lazy-center|monitor-force-center|window-lazy-center|window-force-center)",
         "Move the mouse pointer to the centre of the focused monitor or window. The lazy forms do nothing when the pointer is already inside it.",
+        "No monitor shows the focused workspace, or a window form is used and no window is focused.",
     ),
     spec(
         Group::SizeAndLayout,
         "resize",
         "resize (smart|width|height) (+N|-N|N)",
         "Grow, shrink or set the size of the focused window, in pixels.",
+        "No window is focused, the focused window floats, no monitor shows the focused workspace, or no neighbour can give or take space in that direction.",
     ),
     spec(
         Group::SizeAndLayout,
         "balance-sizes",
         "balance-sizes",
         "Give all windows in the workspace equal size.",
+        "Never.",
     ),
     spec(
         Group::SizeAndLayout,
         "layout",
         "layout (tiles|accordion|horizontal|vertical|floating|tiling)...",
         "Set the layout. With several names, switch to the one after the current.",
+        "No window is focused, a container layout is asked for a floating window, or the orientation of a nested container is fixed by the config.",
     ),
     spec(
         Group::SizeAndLayout,
         "fullscreen",
         "fullscreen",
         "Toggle fullscreen for the focused window inside its workspace.",
+        "No window is focused.",
     ),
     spec(
         Group::SizeAndLayout,
         "flatten-workspace-tree",
         "flatten-workspace-tree",
         "Reset the workspace to a single flat container.",
+        "Never.",
     ),
     spec(
         Group::WorkspacesAndMonitors,
         "workspace",
         "workspace <name>",
         "Switch to a workspace.",
+        "Never.",
     ),
     spec(
         Group::WorkspacesAndMonitors,
         "workspace-back-and-forth",
         "workspace-back-and-forth",
         "Switch to the previously focused workspace.",
+        "No other workspace was focused before.",
     ),
     spec(
         Group::WorkspacesAndMonitors,
         "move-node-to-workspace",
         "move-node-to-workspace <name>",
         "Send the focused window to a workspace.",
+        "No window is focused.",
     ),
     spec(
         Group::WorkspacesAndMonitors,
         "move-node-to-monitor",
         "move-node-to-monitor [--wrap-around] (left|down|up|right|next|prev)",
         "Send the focused window to another monitor.",
+        "No window is focused, no monitor shows the focused workspace, or no monitor is there.",
     ),
     spec(
         Group::WorkspacesAndMonitors,
         "move-workspace-to-monitor",
         "move-workspace-to-monitor [--wrap-around] (next|prev)",
         "Move the focused workspace to another monitor.",
+        "No monitor shows the focused workspace, no monitor is there, or the config pins the workspace to another monitor.",
     ),
     spec(
         Group::WorkspacesAndMonitors,
         "summon-workspace",
         "summon-workspace <name>",
         "Bring a workspace to the focused monitor.",
+        "No monitor shows the focused workspace, or the config pins the workspace to another monitor.",
     ),
     spec(
         Group::Windows,
         "close",
         "close",
         "Close the focused window, the way its close button does: the application may still ask about unsaved work.",
+        "No window is focused.",
     ),
     spec(
         Group::Windows,
         "close-all-windows-but-current",
         "close-all-windows-but-current",
         "Close every other window in the workspace.",
+        "No window is focused.",
     ),
     spec(
         Group::Itself,
         "mode",
         "mode <name>",
         "Activate a binding mode.",
+        "The config has no mode with that name.",
     ),
     spec(
         Group::Itself,
         "reload-config",
         "reload-config",
         "Reload the config file. A file with problems is not loaded and the running config stays.",
+        "Never: the file is read after the whole command text has run, and a file with problems is reported on its own.",
     ),
     spec(
         Group::Itself,
@@ -195,6 +227,7 @@ pub const COMMANDS: &[CommandSpec] = &[
         "run-callback [--for-every-window] on-window-detected",
         "Run the window rules again, for the focused window or for every window, and say how many \
          windows a rule changed.",
+        "Without `--for-every-window`, no window is focused.",
     ),
 ];
 
@@ -377,6 +410,8 @@ pub enum CommandErrorKind {
     InvalidArgument,
     /// More arguments than the command takes.
     UnexpectedArgument,
+    /// `&&`, `||` or `;` has no command on one of its sides.
+    MissingCommand,
 }
 
 /// Why a command could not be read.
@@ -735,5 +770,192 @@ impl fmt::Display for Command {
             | Self::CloseAllWindowsButCurrent
             | Self::ReloadConfig => f.write_str(name),
         }
+    }
+}
+
+/// How a command of a [`Chain`] depends on the result of the text before it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Connector {
+    /// The first command, or one after `;`: it runs whatever happened before.
+    Always,
+    /// After `&&`: it runs only when the text before it succeeded.
+    IfSucceeded,
+    /// After `||`: it runs only when the text before it failed.
+    IfFailed,
+}
+
+impl Connector {
+    /// The operator as written, `;` for [`Connector::Always`].
+    #[must_use]
+    pub fn operator(self) -> &'static str {
+        match self {
+            Self::Always => ";",
+            Self::IfSucceeded => "&&",
+            Self::IfFailed => "||",
+        }
+    }
+}
+
+/// One command of a [`Chain`] with the operator written before it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Link {
+    /// When the command runs.
+    pub connector: Connector,
+    /// The command.
+    pub command: Command,
+}
+
+/// Commands joined with `&&`, `||` and `;`, such as `focus right || focus-monitor right`.
+///
+/// `&&` and `||` have the same precedence and are read left to right; `;` binds weaker than both.
+/// That is the order of a shell: each command looks only at the result of the text before it,
+/// and a command that is skipped leaves that result as it was. The result of the whole chain is
+/// the result of the last command that ran. A chain with no command succeeds.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
+pub struct Chain {
+    links: Vec<Link>,
+}
+
+impl From<Command> for Chain {
+    fn from(command: Command) -> Self {
+        Self {
+            links: vec![Link {
+                connector: Connector::Always,
+                command,
+            }],
+        }
+    }
+}
+
+impl Chain {
+    /// Reads a command text such as `focus right || focus-monitor right`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first problem: a command that cannot be read, or an operator with no command
+    /// before or after it.
+    pub fn parse(text: &str) -> Result<Self, CommandError> {
+        let mut links = Vec::new();
+        let mut connector = Connector::Always;
+        let mut operator: Option<&str> = None;
+        let mut rest = text;
+        loop {
+            let next = [
+                ("&&", Connector::IfSucceeded),
+                ("||", Connector::IfFailed),
+                (";", Connector::Always),
+            ]
+            .into_iter()
+            .filter_map(|(written, after)| rest.find(written).map(|at| (at, written, after)))
+            .min_by_key(|(at, ..)| *at);
+            let piece = next.map_or(rest, |(at, ..)| &rest[..at]);
+            if piece.trim().is_empty() {
+                let message = match (operator, next) {
+                    (_, Some((_, written, _))) => format!("`{written}` needs a command before it"),
+                    (Some(written), None) => format!("`{written}` needs a command after it"),
+                    (None, None) => "a command is missing".to_owned(),
+                };
+                let kind = if operator.is_none() && next.is_none() {
+                    CommandErrorKind::Empty
+                } else {
+                    CommandErrorKind::MissingCommand
+                };
+                return error(kind, message);
+            }
+            links.push(Link {
+                connector,
+                command: Command::parse(piece)?,
+            });
+            let Some((at, written, after)) = next else {
+                return Ok(Self { links });
+            };
+            rest = &rest[at + written.len()..];
+            operator = Some(written);
+            connector = after;
+        }
+    }
+
+    /// Runs the chains one after the other, as if they were joined with `;`. This is what a list
+    /// of commands in the config means.
+    #[must_use]
+    pub fn sequence(chains: impl IntoIterator<Item = Self>) -> Self {
+        let mut links = Vec::new();
+        for chain in chains {
+            let start = links.len();
+            links.extend(chain.links);
+            if let Some(first) = links.get_mut(start) {
+                first.connector = Connector::Always;
+            }
+        }
+        Self { links }
+    }
+
+    /// The commands with the operators before them, in the order written.
+    #[must_use]
+    pub fn links(&self) -> &[Link] {
+        &self.links
+    }
+
+    /// The commands, in the order written, whether they would run or not.
+    pub fn commands(&self) -> impl Iterator<Item = &Command> {
+        self.links.iter().map(|link| &link.command)
+    }
+
+    /// Whether the chain holds no command.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.links.is_empty()
+    }
+
+    /// The command, when the chain is exactly one command.
+    #[must_use]
+    pub fn single(&self) -> Option<&Command> {
+        match self.links.as_slice() {
+            [link] => Some(&link.command),
+            _ => None,
+        }
+    }
+
+    /// Runs the chain: calls `run` for each command that the results so far let run, and
+    /// returns the result of the whole chain.
+    ///
+    /// `run` is also told whether a failure of that command would be handled, because a later
+    /// `||` before the next `;` runs on it. A failure that is not handled is the one to tell the
+    /// user about.
+    ///
+    /// # Errors
+    ///
+    /// Returns the failure of the last command that ran, when it failed.
+    pub fn run<E>(&self, mut run: impl FnMut(&Command, bool) -> Result<(), E>) -> Result<(), E> {
+        let mut result = Ok(());
+        for (index, link) in self.links.iter().enumerate() {
+            let runs = match link.connector {
+                Connector::Always => true,
+                Connector::IfSucceeded => result.is_ok(),
+                Connector::IfFailed => result.is_err(),
+            };
+            if !runs {
+                continue;
+            }
+            let handled = self.links[index + 1..]
+                .iter()
+                .take_while(|later| later.connector != Connector::Always)
+                .any(|later| later.connector == Connector::IfFailed);
+            result = run(&link.command, handled);
+        }
+        result
+    }
+}
+
+impl fmt::Display for Chain {
+    /// Writes the chain as text that [`Chain::parse`] reads back to the same chain.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for (index, link) in self.links.iter().enumerate() {
+            if index > 0 {
+                write!(f, " {} ", link.connector.operator())?;
+            }
+            write!(f, "{}", link.command)?;
+        }
+        Ok(())
     }
 }

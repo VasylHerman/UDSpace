@@ -17,13 +17,25 @@ Every [command](../commands/) a key binding can run works here too.
 
 | Code | Meaning |
 | --- | --- |
-| `0` | The command did what it was asked. |
-| `1` | The command was understood but changed nothing. The reason is printed. |
+| `0` | The command did what it was asked. For joined commands: the last command that ran did. |
+| `1` | The command was understood but failed, so it changed nothing. For joined commands: the last command that ran failed, and commands before it may have changed something. The reason is printed. |
 | `2` | The command was not understood, or UDSpace is not running. |
 
 ```sh
 udspace focus left || echo "nothing to the left"
 ```
+
+Commands can be joined with `&&`, `||` and `;` as in a key binding; see
+[Joining commands](../commands/#joining-commands). Quote the operators, so that the shell passes
+them on instead of reading them itself:
+
+```sh
+udspace focus right '||' focus-monitor right
+```
+
+The exit code is then the result of the whole text: that of the last command that ran. A command
+that failed without deciding the result, such as one before `;`, still prints its reason, and what
+the commands that ran confirm is printed also when the text fails.
 
 ## Queries
 

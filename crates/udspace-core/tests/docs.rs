@@ -36,10 +36,15 @@ fn print(line: &str) {
 }
 
 #[test]
-fn the_commands_page_lists_every_command_with_its_usage_and_summary() {
+fn the_commands_page_lists_every_command_with_its_usage_summary_and_failures() {
     let english = page("commands.md");
     for spec in COMMANDS {
-        let row = format!("| {} | {} |", usage_cell(spec.usage), spec.summary);
+        let row = format!(
+            "| {} | {} | {} |",
+            usage_cell(spec.usage),
+            spec.summary,
+            spec.fails
+        );
         print(&row);
         assert!(english.contains(&row), "commands.md needs the row:\n{row}");
     }

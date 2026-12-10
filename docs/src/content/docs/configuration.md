@@ -158,7 +158,9 @@ Bindings live in modes. The `main` mode is required and is active on start.
 ```
 
 A binding is written as modifiers and one key joined with `-`, such as `alt-shift-h`. The value is
-one command, or a list of commands that run in order. All commands are listed in
+one command, or a list of commands that run in order, like `;`. Commands can also be joined with
+`&&`, `||` and `;`, as in `'focus right || focus-monitor right'`; see
+[Joining commands](../commands/#joining-commands). All commands are listed in
 [Commands](../commands/).
 
 A key combination can be bound once in a mode; the order of the modifiers does not matter, so

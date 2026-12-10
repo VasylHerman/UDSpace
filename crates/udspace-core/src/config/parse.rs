@@ -5,7 +5,7 @@ use std::ops::Range;
 use toml::Spanned;
 use toml::de::{DeTable, DeValue};
 
-use crate::command::Command;
+use crate::command::{Chain, Command};
 use crate::keys::KeyCombo;
 use crate::pattern::Pattern;
 
@@ -173,8 +173,8 @@ impl Parser<'_> {
         (self.errors.len() == before).then_some(strings)
     }
 
-    /// One command or a list of commands.
-    fn commands(&mut self, path: &str, value: &Value<'_>) -> Option<Vec<Command>> {
+    /// One command text or a list of them, which run one after the other like `;`.
+    fn commands(&mut self, path: &str, value: &Value<'_>) -> Option<Chain> {
         let items: Vec<&Value<'_>> = match value.get_ref() {
             DeValue::String(_) => vec![value],
             DeValue::Array(items) => items.iter().collect(),
@@ -184,24 +184,26 @@ impl Parser<'_> {
             }
         };
         let before = self.errors.len();
-        let commands: Vec<Command> = items
+        let chains: Vec<Chain> = items
             .into_iter()
             .filter_map(|item| self.command(path, item))
             .collect();
-        (self.errors.len() == before).then_some(commands)
+        (self.errors.len() == before).then(|| Chain::sequence(chains))
     }
 
-    fn command(&mut self, path: &str, value: &Value<'_>) -> Option<Command> {
+    fn command(&mut self, path: &str, value: &Value<'_>) -> Option<Chain> {
         let DeValue::String(text) = value.get_ref() else {
             self.wrong_type(&format!("{path}[]"), "a string", value);
             return None;
         };
-        match Command::parse(text) {
-            Ok(command) => {
-                if let Command::Mode(name) = &command {
-                    self.mode_switches.push((value.span(), name.clone()));
+        match Chain::parse(text) {
+            Ok(chain) => {
+                for command in chain.commands() {
+                    if let Command::Mode(name) = command {
+                        self.mode_switches.push((value.span(), name.clone()));
+                    }
                 }
-                Some(command)
+                Some(chain)
             }
             Err(error) => {
                 self.error(

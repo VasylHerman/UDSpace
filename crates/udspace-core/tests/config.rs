@@ -1,6 +1,6 @@
 //! Behaviour of the config parser, written as "when the config says X, then Y".
 
-use udspace_core::command::{Command, Direction};
+use udspace_core::command::{Chain, Command, Direction};
 use udspace_core::config::{
     Config, ConfigError, ErrorKind, Gap, KeyPreset, Layout, MAIN_MODE, MonitorPattern,
     RootOrientation,
@@ -23,8 +23,8 @@ fn error(text: &str) -> ConfigError {
 }
 
 /// The text of each command, for comparing with what the config said.
-fn texts(commands: &[Command]) -> Vec<String> {
-    commands.iter().map(ToString::to_string).collect()
+fn texts(chain: &Chain) -> Vec<String> {
+    chain.commands().map(ToString::to_string).collect()
 }
 
 fn combo(text: &str) -> KeyCombo {
@@ -85,20 +85,20 @@ fn when_the_reference_config_is_loaded_then_its_settings_are_read() {
     );
     assert_eq!(
         config.window_rules[0].run,
-        [Command::MoveNodeToWorkspace("A".to_owned())]
+        Chain::from(Command::MoveNodeToWorkspace("A".to_owned()))
     );
 }
 
 #[test]
-fn when_a_binding_has_one_command_or_a_list_then_both_become_a_list() {
+fn when_a_binding_has_one_command_or_a_list_then_the_list_runs_like_a_semicolon() {
     let config = config(REFERENCE);
     let main = config.mode(MAIN_MODE).expect("main mode");
     let service = config.mode("service").expect("service mode");
 
-    let focus_left: &[Command] = &[Command::Focus(Direction::Left)];
-    let reload: &[Command] = &[Command::ReloadConfig, Command::Mode("main".to_owned())];
-    assert_eq!(main.commands(combo("alt-h")), Some(focus_left));
-    assert_eq!(service.commands(combo("esc")), Some(reload));
+    let focus_left = Chain::from(Command::Focus(Direction::Left));
+    let reload = Chain::parse("reload-config ; mode main").expect("a chain");
+    assert_eq!(main.commands(combo("alt-h")), Some(&focus_left));
+    assert_eq!(service.commands(combo("esc")), Some(&reload));
     assert_eq!(main.commands(combo("alt-f20")), None);
 }
 
@@ -109,7 +109,7 @@ fn when_the_reference_config_is_loaded_then_every_binding_has_a_key_and_commands
     for mode in &config.modes {
         for binding in &mode.bindings {
             assert_eq!(combo(&binding.key), binding.combo);
-            assert_ne!(binding.commands.len(), 0, "{}", binding.key);
+            assert_ne!(binding.commands.links().len(), 0, "{}", binding.key);
         }
     }
 }
@@ -493,6 +493,59 @@ fn when_a_command_switches_to_an_undefined_mode_then_it_is_rejected() {
         "there is no mode `servce`: the modes are main, service"
     );
     assert_eq!((error.line, error.column), (2, 9));
+}
+
+#[test]
+fn when_commands_are_chained_then_the_binding_and_the_rule_keep_the_chain() {
+    let config = config(
+        "[mode.main.binding]\nalt-l = 'focus right || focus-monitor right'\n\
+         [[on-window-detected]]\nrun = ['layout floating && move-mouse window-force-center', 'fullscreen']\n",
+    );
+    let main = config.mode(MAIN_MODE).expect("main mode");
+
+    assert_eq!(
+        main.commands(combo("alt-l")).map(ToString::to_string),
+        Some("focus right || focus-monitor right".to_owned())
+    );
+    assert_eq!(
+        config.window_rules[0].run.to_string(),
+        "layout floating && move-mouse window-force-center ; fullscreen"
+    );
+}
+
+#[test]
+fn when_an_operator_has_no_command_then_the_text_is_located_and_the_rest_still_checked() {
+    let errors = errors(
+        "[mode.main.binding]\nalt-h = 'focus left ||'\nalt-j = 'focus down'\nalt-k = 'focsu up'\n",
+    );
+
+    let found: Vec<(ErrorKind, &str, usize)> = errors
+        .iter()
+        .map(|error| (error.kind, error.message.as_str(), error.line))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            (
+                ErrorKind::InvalidCommand,
+                "`mode.main.binding.alt-h`: `||` needs a command after it",
+                2
+            ),
+            (
+                ErrorKind::InvalidCommand,
+                "`mode.main.binding.alt-k`: unknown command `focsu`",
+                4
+            ),
+        ]
+    );
+}
+
+#[test]
+fn when_a_chained_command_switches_to_an_undefined_mode_then_it_is_rejected() {
+    let error = error("[mode.main.binding]\nalt-s = 'focus left && mode servce'\n");
+
+    assert_eq!(error.kind, ErrorKind::UnknownMode);
+    assert_eq!(error.line, 2);
 }
 
 // All problems at once.

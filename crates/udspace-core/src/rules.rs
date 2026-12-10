@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::command::Command;
+use crate::command::Chain;
 use crate::config::WindowRule;
 use crate::pattern::Pattern;
 use crate::tree::{Tree, WindowId};
@@ -50,15 +50,15 @@ impl WindowRule {
 /// Rules are checked in the order of the config. Checking stops at the first rule that matches,
 /// unless that rule sets `check-further-callbacks`.
 #[must_use]
-pub fn commands_for<'a>(rules: &'a [WindowRule], facts: &WindowFacts<'_>) -> Vec<&'a Command> {
-    let mut commands = Vec::new();
+pub fn commands_for(rules: &[WindowRule], facts: &WindowFacts<'_>) -> Chain {
+    let mut chains = Vec::new();
     for rule in rules.iter().filter(|rule| rule.matches(facts)) {
-        commands.extend(&rule.run);
+        chains.push(rule.run.clone());
         if !rule.check_further_callbacks {
             break;
         }
     }
-    commands
+    Chain::sequence(chains)
 }
 
 /// Remembers which windows the rules have run for, so each window gets them once.
@@ -75,26 +75,26 @@ impl Rules {
     }
 
     /// The commands for a window that was detected. A window detected before gets none.
-    pub fn detect<'a>(
+    pub fn detect(
         &mut self,
-        rules: &'a [WindowRule],
+        rules: &[WindowRule],
         window: &WindowId,
         facts: &WindowFacts<'_>,
-    ) -> Vec<&'a Command> {
+    ) -> Chain {
         if self.seen.insert(window.clone()) {
             commands_for(rules, facts)
         } else {
-            Vec::new()
+            Chain::default()
         }
     }
 
     /// The commands for a window when `run-callback on-window-detected` asks for them again.
-    pub fn rerun<'a>(
+    pub fn rerun(
         &mut self,
-        rules: &'a [WindowRule],
+        rules: &[WindowRule],
         window: &WindowId,
         facts: &WindowFacts<'_>,
-    ) -> Vec<&'a Command> {
+    ) -> Chain {
         self.seen.insert(window.clone());
         commands_for(rules, facts)
     }

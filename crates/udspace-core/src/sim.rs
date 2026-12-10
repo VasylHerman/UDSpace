@@ -11,13 +11,14 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-use crate::command::Command;
+use crate::command::Chain;
 use crate::config::Config;
 use crate::engine::{Capabilities, Effect, Engine, Event, WindowInfo, WindowKind, WindowState};
 use crate::keys::KeyCombo;
 use crate::layout::Rect;
 use crate::monitors::{Monitor, MonitorId};
 use crate::tree::WindowId;
+use crate::workspaces::Refusal;
 
 /// A fake window.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -380,12 +381,32 @@ impl Sim {
     ///
     /// # Panics
     ///
-    /// Panics when the text is not a valid command.
+    /// Panics when the text is not a valid command text.
     pub fn command(&mut self, text: &str) {
-        match Command::parse(text) {
-            Ok(command) => self.send(Event::Command(command)),
-            Err(error) => panic!("'{text}' is not a command: {error:?}"),
+        let _ = self.command_line(text);
+    }
+
+    /// Runs a command text the way the command line does, with `&&`, `||` and `;`, and returns
+    /// the result of the whole text.
+    ///
+    /// # Errors
+    ///
+    /// Returns the failure of the last command that ran, when it failed.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the text is not a valid command text, or as [`Sim::send`] does.
+    pub fn command_line(&mut self, text: &str) -> Result<(), Refusal> {
+        let chain = Chain::parse(text)
+            .unwrap_or_else(|error| panic!("'{text}' is not a command text: {error:?}"));
+        let (result, effects) = self.engine.handle_chain(&chain);
+        for effect in effects {
+            if let Some(event) = self.obey(&effect) {
+                self.send(event);
+            }
+            self.effects.push(effect);
         }
+        result
     }
 
     /// Replaces the connected monitors.

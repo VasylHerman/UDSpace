@@ -11,7 +11,7 @@ mod parse;
 
 pub use error::{ConfigError, ErrorKind};
 
-use crate::command::Command;
+use crate::command::Chain;
 use crate::keys::KeyCombo;
 
 /// The only config format version this build understands.
@@ -36,7 +36,7 @@ pub struct Config {
     /// Confirm on screen, in a small panel, a reload of the config and a pause or resume.
     pub show_message_panel: bool,
     /// Commands run once UDSpace has started.
-    pub after_startup_command: Vec<Command>,
+    pub after_startup_command: Chain,
     /// Layout of a new workspace.
     pub default_root_container_layout: Layout,
     /// Orientation of a new workspace.
@@ -52,9 +52,9 @@ pub struct Config {
     /// Undo the system "hide application" action immediately.
     pub automatically_unhide_macos_hidden_apps: bool,
     /// Commands run when focus moves to another monitor.
-    pub on_focused_monitor_changed: Vec<Command>,
+    pub on_focused_monitor_changed: Chain,
     /// Commands run when the binding mode changes.
-    pub on_mode_changed: Vec<Command>,
+    pub on_mode_changed: Chain,
     /// Keyboard layout that key names refer to.
     pub key_mapping: KeyPreset,
     /// Space between windows and around them.
@@ -179,8 +179,8 @@ pub struct Binding {
     pub key: String,
     /// The key combination, read.
     pub combo: KeyCombo,
-    /// Commands run in order when the key is pressed.
-    pub commands: Vec<Command>,
+    /// Commands run when the key is pressed. A list in the config is joined with `;`.
+    pub commands: Chain,
 }
 
 /// A rule applied to a window when it is first seen.
@@ -198,8 +198,8 @@ pub struct WindowRule {
     pub during_startup: Option<bool>,
     /// Keep checking later rules after this one matched.
     pub check_further_callbacks: bool,
-    /// Commands run in order when the rule matches.
-    pub run: Vec<Command>,
+    /// Commands run when the rule matches. A list in the config is joined with `;`.
+    pub run: Chain,
 }
 
 /// A workspace pinned to monitors.
@@ -218,7 +218,7 @@ impl Default for Config {
             start_at_login: false,
             focus_follows_mouse: false,
             show_message_panel: true,
-            after_startup_command: Vec::new(),
+            after_startup_command: Chain::default(),
             default_root_container_layout: Layout::Tiles,
             default_root_container_orientation: RootOrientation::Auto,
             accordion_padding: 30,
@@ -226,8 +226,8 @@ impl Default for Config {
             opposite_orientation_for_nested_containers: true,
             persistent_workspaces: Vec::new(),
             automatically_unhide_macos_hidden_apps: false,
-            on_focused_monitor_changed: Vec::new(),
-            on_mode_changed: Vec::new(),
+            on_focused_monitor_changed: Chain::default(),
+            on_mode_changed: Chain::default(),
             key_mapping: KeyPreset::Qwerty,
             gaps: Gaps::default(),
             modes: vec![Mode {
@@ -285,10 +285,10 @@ impl Config {
 impl Mode {
     /// The commands bound to a key combination.
     #[must_use]
-    pub fn commands(&self, combo: KeyCombo) -> Option<&[Command]> {
+    pub fn commands(&self, combo: KeyCombo) -> Option<&Chain> {
         self.bindings
             .iter()
             .find(|binding| binding.combo == combo)
-            .map(|binding| binding.commands.as_slice())
+            .map(|binding| &binding.commands)
     }
 }
