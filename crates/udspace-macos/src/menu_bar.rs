@@ -13,8 +13,9 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSApplication, NSControlStateValueOff, NSControlStateValueOn, NSFont, NSMenu, NSMenuDelegate,
-    NSMenuItem, NSStatusBar, NSStatusItem, NSVariableStatusItemLength,
+    NSApplication, NSCellImagePosition, NSControlStateValueOff, NSControlStateValueOn, NSFont,
+    NSImage, NSMenu, NSMenuDelegate, NSMenuItem, NSStatusBar, NSStatusBarButton, NSStatusItem,
+    NSVariableStatusItemLength,
 };
 use objc2_foundation::{NSObject, NSObjectProtocol, NSOperationQueue, NSString};
 use udspace_core::command::Command;
@@ -23,7 +24,10 @@ use udspace_core::engine::Event;
 use udspace_core::tree::WindowId;
 
 use crate::manager::Handle;
-use crate::menu::{self, Action, Entry, Status};
+use crate::menu::{self, Action, Entry, Status, Title};
+
+/// The symbol of the system that stands for paused.
+const PAUSE_SYMBOL: &str = "pause.fill";
 
 /// Where the documentation is.
 const DOCS: &str = "https://vasylherman.github.io/UDSpace/";
@@ -124,7 +128,7 @@ fn draw(status: &Status, handle: &Handle, mtm: MainThreadMarker) {
         // Messages that are over are forgotten, so that one coming back is new again.
         bar.seen.retain(|seen| status.problems.contains(seen));
         if let Some(button) = bar.item.button(mtm) {
-            button.setTitle(&NSString::from_str(&status.title(&bar.seen)));
+            set_title(&button, &status.title(&bar.seen));
         }
         bar.actions.clear();
         let menu = build_menu(mtm, &status.entries(), &bar.target, &mut bar.actions);
@@ -214,9 +218,37 @@ fn opened(mtm: MainThreadMarker) {
         }
         bar.seen.clone_from(&status.problems);
         if let Some(button) = bar.item.button(mtm) {
-            button.setTitle(&NSString::from_str(&status.title(&bar.seen)));
+            set_title(&button, &status.title(&bar.seen));
         }
     });
+}
+
+/// Shows the title on the button of the item. The pause symbol is a template image: macOS
+/// draws it in the colour of the menu bar, light or dark.
+fn set_title(button: &NSStatusBarButton, title: &Title) {
+    let symbol = if title.paused {
+        NSImage::imageWithSystemSymbolName_accessibilityDescription(
+            &NSString::from_str(PAUSE_SYMBOL),
+            Some(&NSString::from_str("UDSpace paused")),
+        )
+    } else {
+        None
+    };
+    if let Some(symbol) = &symbol {
+        symbol.setTemplate(true);
+    }
+    // Without the symbol, a paused title falls back to words.
+    let text = match (title.paused, symbol.is_some()) {
+        (true, false) => title.plain(),
+        _ => title.text.clone(),
+    };
+    button.setImage(symbol.as_deref());
+    button.setImagePosition(match (&symbol, text.is_empty()) {
+        (None, _) => NSCellImagePosition::NoImage,
+        (Some(_), true) => NSCellImagePosition::ImageOnly,
+        (Some(_), false) => NSCellImagePosition::ImageLeading,
+    });
+    button.setTitle(&NSString::from_str(&text));
 }
 
 fn new_line(mtm: MainThreadMarker, title: &str, can_be_chosen: bool) -> Retained<NSMenuItem> {

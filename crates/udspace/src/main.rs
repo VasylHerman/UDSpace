@@ -207,8 +207,12 @@ fn load_config() -> Config {
 
 /// Reads the config file; the built-in config when there is no file.
 ///
-/// Prints every problem of a config that cannot be used and returns a summary of them.
-fn read_config() -> Result<Config, String> {
+/// Prints every problem of a config that cannot be used and returns a summary of them, with
+/// the first one.
+#[cfg(target_os = "macos")]
+fn read_config() -> Result<Config, udspace_macos::announce::NotLoaded> {
+    use udspace_macos::announce::NotLoaded;
+
     let Some(path) = default_config_path() else {
         return Ok(Config::built_in());
     };
@@ -225,7 +229,12 @@ fn read_config() -> Result<Config, String> {
                 error.message
             );
         }
-        format!("{} has {} problem(s)", path.display(), errors.len())
+        NotLoaded {
+            summary: format!("{} has {} problem(s)", path.display(), errors.len()),
+            first: errors
+                .first()
+                .map(|error| format!("line {}: {}", error.line, error.message)),
+        }
     })
 }
 

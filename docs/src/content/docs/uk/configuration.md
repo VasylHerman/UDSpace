@@ -50,6 +50,7 @@ UDSpace суворий: невідомий ключ або значення не
 | --- | --- | --- |
 | `config-version` | ціле число | Версія формату конфігурації. Якщо вказано, має бути `2`. |
 | `start-at-login` | логічне | Запускати UDSpace під час входу в систему. UDSpace додає себе до об'єктів входу macOS або вилучає себе звідти під час запуску та щоразу, коли конфігурацію перечитано. |
+| `show-message-panel` | логічне | Підтверджувати перечитування конфігурації, а також паузу й відновлення, у невеликій панелі вгорі екрана. Дивіться [панель повідомлень](../menu-bar/#панель-повідомлень). `false` вимикає її. |
 | `after-startup-command` | список команд | Команди, які виконуються після запуску UDSpace. |
 | `default-root-container-layout` | `'tiles'` або `'accordion'` | Макет нового робочого простору. |
 | `default-root-container-orientation` | `'horizontal'`, `'vertical'` або `'auto'` | Орієнтація нового робочого простору. `'auto'` — горизонтальна на широких моніторах і вертикальна на високих. |
@@ -69,6 +70,7 @@ UDSpace суворий: невідомий ключ або значення не
 ```toml
 config-version = 2
 start-at-login = true
+show-message-panel = true
 after-startup-command = ['workspace 1']
 default-root-container-layout = 'tiles'
 default-root-container-orientation = 'auto'

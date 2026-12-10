@@ -41,13 +41,14 @@ use udspace_core::monitors::Monitor;
 use udspace_core::saved::Saved;
 use udspace_core::tree::WindowId;
 
+use crate::announce::{Announcement, NotLoaded};
 use crate::apps::{self, AppInfo};
 use crate::away::{Away, Change, Reason};
 use crate::ax::{Notice, Route};
 use crate::focus_gate::FocusGate;
 use crate::menu::Status;
 use crate::worker::{Report, Worker};
-use crate::{hotkeys, login_item, menu_bar, on_top, pointer, screens};
+use crate::{hotkeys, login_item, menu_bar, on_top, panel, pointer, screens};
 
 /// The application that shows the desktop.
 const FINDER: &str = "com.apple.finder";
@@ -100,7 +101,7 @@ enum Message {
     Away(Reason, bool),
     /// Something the user should know about started (`Some`) or is over (`None`).
     Problem(&'static str, Option<String>),
-    /// Start or stop arranging windows.
+    /// Start or stop arranging windows, from the menu.
     SetEnabled(bool),
     /// The monitors may have changed; these are the ones connected now.
     Monitors(Vec<Monitor>),
@@ -207,7 +208,7 @@ impl Drop for Running {
 pub fn start(
     mtm: MainThreadMarker,
     engine: Engine,
-    read_config: impl Fn() -> Result<Config, String> + Send + 'static,
+    read_config: impl Fn() -> Result<Config, NotLoaded> + Send + 'static,
     save: impl Fn(&Saved) + Send + 'static,
 ) -> Option<Running> {
     let (to_manager, inbox) = mpsc::channel();
@@ -430,7 +431,7 @@ struct Manager {
     route: &'static Route,
     engine: Engine,
     /// Reads the config file again, or says why it cannot be used.
-    read_config: Box<dyn Fn() -> Result<Config, String> + Send>,
+    read_config: Box<dyn Fn() -> Result<Config, NotLoaded> + Send>,
     /// Writes the layout down, to keep it across a restart.
     save: Box<dyn Fn(&Saved) + Send>,
     /// The layout as last looked at.
@@ -774,6 +775,10 @@ impl Manager {
             return;
         }
         self.enabled = enabled;
+        self.announce(
+            &Announcement::of_enabled(enabled),
+            self.engine.config().show_message_panel,
+        );
         if enabled {
             // Everything is said again: which windows are out of sight, the frames, the
             // focus and the key bindings.
@@ -927,27 +932,59 @@ impl Manager {
                 y,
                 unless_within,
             } => pointer::move_to(x, y, unless_within),
-            Effect::ReloadConfig => match (self.read_config)() {
-                // The new config arrives as an event of its own, after the effects of the
-                // command that asked for it.
-                Ok(config) => {
-                    self.note("config", None);
-                    self.note("message", None);
-                    let _ = self
-                        .inbox
-                        .send(Message::Event(Event::ConfigChanged(Box::new(config))));
-                }
-                Err(problem) => {
-                    eprintln!("udspace: the config was not reloaded: {problem}");
-                    self.note(
-                        "config",
-                        Some(format!(
-                            "The config was not reloaded: {problem}. Run `udspace \
-                             --check-config` in a terminal to see why."
-                        )),
-                    );
-                }
-            },
+            Effect::ReloadConfig => {
+                let outcome = (self.read_config)();
+                // The new config decides whether its own reload is announced.
+                let panel_on = outcome
+                    .as_ref()
+                    .map_or(self.engine.config().show_message_panel, |config| {
+                        config.show_message_panel
+                    });
+                self.announce(&Announcement::of_reload(&outcome), panel_on);
+                self.reloaded(outcome);
+            }
+        }
+    }
+
+    /// Takes the outcome of reading the config again.
+    fn reloaded(&mut self, outcome: Result<Config, NotLoaded>) {
+        match outcome {
+            // The new config arrives as an event of its own, after the effects of the
+            // command that asked for it.
+            Ok(config) => {
+                self.note("config", None);
+                self.note("message", None);
+                let _ = self
+                    .inbox
+                    .send(Message::Event(Event::ConfigChanged(Box::new(config))));
+            }
+            Err(problem) => {
+                eprintln!("udspace: the config was not reloaded: {problem}");
+                self.note(
+                    "config",
+                    Some(format!(
+                        "The config was not reloaded: {problem}. Run `udspace \
+                         --check-config` in a terminal to see why."
+                    )),
+                );
+            }
+        }
+    }
+
+    /// Shows the announcement in the message panel on the monitor that has focus, unless the
+    /// config switched the panel off.
+    fn announce(&self, announcement: &Announcement, panel_on: bool) {
+        let Some(text) = announcement.to_show(panel_on) else {
+            return;
+        };
+        let monitors = self.engine.monitors();
+        let focused = monitors
+            .showing(self.engine.focus().workspace())
+            .or_else(|| monitors.main())
+            .map(|monitor| monitor.visible)
+            .or_else(|| self.monitors.first().map(|monitor| monitor.visible));
+        if let Some(visible) = focused {
+            panel::show(text, visible);
         }
     }
 

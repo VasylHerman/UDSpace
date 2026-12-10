@@ -83,6 +83,28 @@ pub struct Status {
     pub problems: Vec<String>,
 }
 
+/// What the menu-bar item shows next to the clock.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Title {
+    /// Whether the pause symbol of the system shows, before the text: UDSpace does not
+    /// arrange windows.
+    pub paused: bool,
+    /// The text; empty while paused unless there is something unread.
+    pub text: String,
+}
+
+impl Title {
+    /// The title as plain text, with `⏸` for the symbol; for tests and logs.
+    #[must_use]
+    pub fn plain(&self) -> String {
+        match (self.paused, self.text.is_empty()) {
+            (true, true) => "⏸".to_owned(),
+            (true, false) => format!("⏸ {}", self.text),
+            (false, _) => self.text.clone(),
+        }
+    }
+}
+
 /// Something the user can choose in the menu.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
@@ -90,7 +112,7 @@ pub enum Action {
     Workspace(String),
     /// Focus the window with this identifier, showing its workspace.
     FocusWindow(String),
-    /// Start or stop arranging windows.
+    /// Resume (`true`) or pause (`false`) arranging windows.
     SetEnabled(bool),
     /// Read the config file again.
     ReloadConfig,
@@ -224,14 +246,15 @@ impl Status {
         self.problems.iter().any(|problem| !seen.contains(problem))
     }
 
-    /// The text next to the clock: the active workspace, the mode when it is not the main
+    /// What shows next to the clock: the active workspace, the mode when it is not the main
     /// one, and a mark when there is something in the menu the user has not `seen` yet. With
     /// several monitors it lists the workspace of each one, with a star before the active
-    /// workspace.
+    /// workspace. While UDSpace does not arrange windows it is the pause symbol alone, with
+    /// the mark when there is something unread.
     #[must_use]
-    pub fn title(&self, seen: &[String]) -> String {
-        let mut title = if !self.enabled {
-            "off".to_owned()
+    pub fn title(&self, seen: &[String]) -> Title {
+        let mut text = if !self.enabled {
+            String::new()
         } else if self.shown.len() > 1 {
             self.shown
                 .iter()
@@ -248,20 +271,26 @@ impl Status {
             self.workspace.clone()
         };
         if self.enabled && self.mode != MAIN_MODE && !self.mode.is_empty() {
-            title.push_str(" · ");
-            title.push_str(&self.mode);
+            text.push_str(" · ");
+            text.push_str(&self.mode);
         }
         if self.has_unread(seen) {
-            title.push_str(" !");
+            if !text.is_empty() {
+                text.push(' ');
+            }
+            text.push('!');
         }
-        title
+        Title {
+            paused: !self.enabled,
+            text,
+        }
     }
 
     /// The line at the top of the menu: the version and what UDSpace is doing.
     #[must_use]
     pub fn status_line(&self) -> String {
         let state = if !self.enabled {
-            "stopped".to_owned()
+            "paused".to_owned()
         } else if self.mode != MAIN_MODE && !self.mode.is_empty() {
             format!("mode {}", self.mode)
         } else {
@@ -284,9 +313,9 @@ impl Status {
         }
         entries.push(Entry::Item {
             title: if self.enabled {
-                "Stop arranging windows".to_owned()
+                "Pause".to_owned()
             } else {
-                "Arrange windows again".to_owned()
+                "Resume".to_owned()
             },
             action: Action::SetEnabled(!self.enabled),
             checked: false,
@@ -584,28 +613,28 @@ alt-shift-2 = ['workspace 2', 'mode main']
     #[test]
     fn when_a_workspace_is_active_then_the_title_is_its_name() {
         let mut sim = Sim::single("");
-        assert_eq!(status(&sim).title(&[]), "1");
+        assert_eq!(status(&sim).title(&[]).plain(), "1");
         sim.command("workspace web");
-        assert_eq!(status(&sim).title(&[]), "web");
+        assert_eq!(status(&sim).title(&[]).plain(), "web");
     }
 
     #[test]
     fn when_another_mode_is_active_then_the_title_names_it() {
         let mut sim = Sim::single(CONFIG);
         sim.command("mode resize");
-        assert_eq!(status(&sim).title(&[]), "1 · resize");
+        assert_eq!(status(&sim).title(&[]).plain(), "1 · resize");
         sim.command("mode main");
-        assert_eq!(status(&sim).title(&[]), "1");
+        assert_eq!(status(&sim).title(&[]).plain(), "1");
     }
 
     #[test]
     fn when_two_monitors_are_connected_then_the_title_lists_both_and_marks_the_active_one() {
         let mut sim = two_monitors(CONFIG);
-        assert_eq!(status(&sim).title(&[]), "*1 | 2");
+        assert_eq!(status(&sim).title(&[]).plain(), "*1 | 2");
         sim.command("focus-monitor right");
-        assert_eq!(status(&sim).title(&[]), "1 | *2");
+        assert_eq!(status(&sim).title(&[]).plain(), "1 | *2");
         sim.command("workspace web");
-        assert_eq!(status(&sim).title(&[]), "1 | *web");
+        assert_eq!(status(&sim).title(&[]).plain(), "1 | *web");
     }
 
     #[test]
@@ -613,20 +642,20 @@ alt-shift-2 = ['workspace 2', 'mode main']
         let mut sim = two_monitors(CONFIG);
         sim.command("mode resize");
         let status = Status::of(&sim.engine, true, vec!["a problem".to_owned()]);
-        assert_eq!(status.title(&[]), "*1 | 2 · resize !");
+        assert_eq!(status.title(&[]).plain(), "*1 | 2 · resize !");
     }
 
     #[test]
     fn when_the_second_monitor_comes_and_goes_then_the_title_changes_form() {
         let mut sim = Sim::single("");
-        assert_eq!(status(&sim).title(&[]), "1");
+        assert_eq!(status(&sim).title(&[]).plain(), "1");
         sim.connect(vec![
             monitor("main", 0, 1200, 900),
             monitor("right", 1200, 1200, 900),
         ]);
-        assert_eq!(status(&sim).title(&[]), "*1 | 2");
+        assert_eq!(status(&sim).title(&[]).plain(), "*1 | 2");
         sim.connect(vec![monitor("main", 0, 1200, 900)]);
-        assert_eq!(status(&sim).title(&[]), "1");
+        assert_eq!(status(&sim).title(&[]).plain(), "1");
     }
 
     #[test]
@@ -634,12 +663,12 @@ alt-shift-2 = ['workspace 2', 'mode main']
         let sim = Sim::single("");
         let error = "config.toml, line 3: unknown command `wrkspace`".to_owned();
         let status = Status::of(&sim.engine, true, vec![error.clone()]);
-        assert_eq!(status.title(&[]), "1 !");
+        assert_eq!(status.title(&[]).plain(), "1 !");
         assert!(status.has_unread(&[]));
         assert_eq!(status.entries()[2], Entry::Text(error.clone()));
 
         let seen = status.problems.clone();
-        assert_eq!(status.title(&seen), "1");
+        assert_eq!(status.title(&seen).plain(), "1");
         assert!(!status.has_unread(&seen));
         assert_eq!(
             status.entries()[2],
@@ -648,7 +677,11 @@ alt-shift-2 = ['workspace 2', 'mode main']
         );
 
         let newer = Status::of(&sim.engine, true, vec!["something else".to_owned()]);
-        assert_eq!(newer.title(&seen), "1 !", "a new message is unread again");
+        assert_eq!(
+            newer.title(&seen).plain(),
+            "1 !",
+            "a new message is unread again"
+        );
     }
 
     #[test]
@@ -667,7 +700,7 @@ alt-shift-2 = ['workspace 2', 'mode main']
         let stopped = Status::of(&sim.engine, false, Vec::new());
         assert_eq!(
             line(&stopped),
-            Entry::Text(format!("UDSpace {VERSION} · stopped"))
+            Entry::Text(format!("UDSpace {VERSION} · paused"))
         );
         assert_eq!(stopped.entries()[1], Entry::Separator);
     }
@@ -901,13 +934,20 @@ alt-shift-2 = ['workspace 2', 'mode main']
     }
 
     #[test]
-    fn when_udspace_is_switched_off_then_the_title_says_so_and_the_menu_offers_to_go_on() {
+    fn when_udspace_is_paused_then_the_title_is_the_pause_symbol_and_the_menu_offers_to_resume() {
         let sim = Sim::single("");
         let status = Status::of(&sim.engine, false, Vec::new());
-        assert_eq!(status.title(&[]), "off");
+        assert_eq!(
+            status.title(&[]),
+            Title {
+                paused: true,
+                text: String::new(),
+            }
+        );
+        assert_eq!(status.title(&[]).plain(), "⏸");
         let entries = status.entries();
         assert!(entries.contains(&Entry::Item {
-            title: "Arrange windows again".to_owned(),
+            title: "Resume".to_owned(),
             action: Action::SetEnabled(true),
             checked: false,
         }));
@@ -917,6 +957,26 @@ alt-shift-2 = ['workspace 2', 'mode main']
                 .any(|entry| matches!(entry, Entry::Submenu { .. })),
             "{entries:?}"
         );
+    }
+
+    #[test]
+    fn when_udspace_is_paused_with_an_unread_message_then_the_symbol_has_the_mark() {
+        let sim = Sim::single(CONFIG);
+        let status = Status::of(&sim.engine, false, vec!["a problem".to_owned()]);
+        assert_eq!(status.title(&[]).plain(), "⏸ !");
+        assert_eq!(status.title(&status.problems).plain(), "⏸");
+    }
+
+    #[test]
+    fn when_udspace_arranges_then_the_title_has_no_symbol_and_the_menu_offers_to_pause() {
+        let sim = Sim::single("");
+        let status = status(&sim);
+        assert!(!status.title(&[]).paused);
+        assert!(status.entries().contains(&Entry::Item {
+            title: "Pause".to_owned(),
+            action: Action::SetEnabled(false),
+            checked: false,
+        }));
     }
 
     #[test]

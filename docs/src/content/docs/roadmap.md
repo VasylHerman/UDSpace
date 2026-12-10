@@ -44,7 +44,8 @@ what works.
 | Floating windows; dialogs float and popups are left alone | ✅ |
 | Dragging and resizing tiled windows with the pointer | ✅ |
 | Focus follows mouse | ✅ |
-| Menu-bar icon: workspace and mode, messages, switch off and on, quit | ✅ |
+| Menu-bar icon: workspace and mode, messages, pause and resume with a pause symbol, quit | ✅ |
+| Message panel: confirms a reload of the config, a pause and a resume | ✅ |
 | Menu-bar menu: applications on each workspace, grouping by monitor, a submenu of windows, key hints, status line | ✅ |
 | Windows come back into sight on quit, on a termination signal, when switched off and after a fault | ✅ |
 | Layout kept across display sleep, computer sleep and screen lock | ✅ |

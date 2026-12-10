@@ -10,14 +10,14 @@ UDSpace shows a short text in the menu bar, next to the clock.
 | `*1 \| 4` | With several monitors: the workspace each monitor shows, from left to right. The star marks the active one. |
 | `1 · resize` | The active binding mode is `resize`. The `main` mode is not shown. |
 | `1 !` | There is a message you have not read yet. Open the menu to read it; the `!` goes away. |
-| `off` | UDSpace is not arranging windows. |
+| ⏸ | The pause symbol: UDSpace is paused and does not arrange windows. It follows the light and the dark menu bar. |
 
 ## The menu
 
 Click the text to open the menu.
 
 - **The status line** at the top shows the version and what UDSpace is doing:
-  `UDSpace 0.0.44 · arranging`, `· stopped` while it is switched off, or `· mode resize` while a
+  `UDSpace 0.0.44 · arranging`, `· paused` while it is paused, or `· mode resize` while a
   binding mode other than `main` is active. It cannot be chosen.
 - **Messages**, when there are any, follow it: a config that could not be reloaded,
   key bindings macOS refused, an application that has locked keyboard input, or a start at
@@ -41,11 +41,27 @@ Click the text to open the menu.
   the workspace as well. Below it is one line per window, with its application and title; floating windows end
   with `(floating)`, and windows in the full screen of macOS with `(full screen)`. Choose a window to focus it; when its workspace is not shown, UDSpace shows
   it first.
-- **Stop arranging windows** brings every window back into sight, switches the key bindings off
-  and leaves windows where you put them. **Arrange windows again** restores the layout and the
-  key bindings. Use it when UDSpace is in the way, for example while sharing your screen.
+- **Pause** brings every window back into sight, switches the key bindings off and leaves
+  windows where you put them. **Resume** restores the layout and the key bindings. Use it when
+  UDSpace is in the way, for example while sharing your screen.
 - **Reload config** reads the config file again.
 - **Open config** opens the config file in your text editor. When there is no file yet, UDSpace
   first writes one with the built-in config, so that you have something to edit.
 - **Open documentation** opens this site.
 - **Quit UDSpace** brings every window back into sight and ends UDSpace.
+
+## The message panel
+
+A small rounded panel at the top centre of the monitor that has focus, just below the menu bar,
+confirms what you did. It shows one line for about two seconds and fades:
+
+| Message | When |
+| --- | --- |
+| `Config reloaded` | The config was read again, by a key, by **Reload config** or because you saved the file. |
+| `Config has problems: line 3: …` | The config was read again and has problems; the first one is shown and the running config stays. The menu lists the message too. |
+| `Paused` | You chose **Pause**. |
+| `Resumed` | You chose **Resume**. |
+
+A new message replaces the one that is showing. The panel never takes focus and lets clicks
+through to what is under it, and no window moves when it appears or goes. To switch it off, set
+`show-message-panel = false` in the [config](../configuration/#settings).
