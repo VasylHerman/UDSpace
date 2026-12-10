@@ -332,3 +332,116 @@ fn when_the_backend_is_told_everything_again_then_the_fullscreen_window_is_asked
     let effects = sim.engine.resync();
     assert_eq!(moves_of(&effects, "a"), [1200]);
 }
+
+/// One workspace with the tiled windows `a` and `b` and the window `mail` in the fullscreen of
+/// the system, which has focus, after `b` had it.
+fn fullscreen_beside_tiled() -> Sim {
+    let mut sim = Sim::single("");
+    for name in ["a", "b", "mail"] {
+        sim.open(name);
+    }
+    sim.click("b");
+    sim.click("mail");
+    sim.set_state("mail", WindowState::NativeFullscreen);
+    assert_eq!(sim.screen(), "fullscreen mail");
+    sim
+}
+
+#[test]
+fn when_the_focused_workspace_is_asked_for_then_focus_goes_between_fullscreen_and_tiled() {
+    let mut sim = fullscreen_beside_tiled();
+
+    sim.command("workspace 1");
+    assert_eq!(sim.focused(), "b");
+    assert_eq!(sim.screen(), "desktop");
+    assert_eq!(workspace_of(&sim, "mail"), "1");
+
+    sim.command("workspace 1");
+    assert_eq!(sim.focused(), "mail");
+    assert_eq!(sim.screen(), "fullscreen mail");
+
+    sim.command("workspace 1");
+    assert_eq!(sim.focused(), "b");
+    assert_eq!(sim.screen(), "desktop");
+}
+
+#[test]
+fn when_a_floating_window_was_focused_last_then_focus_returns_to_it() {
+    let mut sim = fullscreen_beside_tiled();
+    sim.click("a");
+    sim.command("layout floating");
+    sim.command("workspace 1");
+    assert_eq!(sim.focused(), "mail");
+
+    sim.command("workspace 1");
+    assert_eq!(sim.focused(), "a");
+}
+
+#[test]
+fn when_a_workspace_has_several_fullscreen_windows_then_each_gets_focus_before_the_tiled_one() {
+    let mut sim = Sim::single("");
+    for name in ["a", "f1", "f2", "f3"] {
+        sim.open(name);
+    }
+    for name in ["f1", "f2", "f3"] {
+        sim.set_state(name, WindowState::NativeFullscreen);
+    }
+    sim.click("a");
+    sim.click("f2");
+
+    // From f2 through the others in their order to `a`, then back to the one left last.
+    let mut seen = Vec::new();
+    for _ in 0..5 {
+        sim.command("workspace 1");
+        seen.push(sim.focused().to_owned());
+    }
+    assert_eq!(seen, ["f3", "f1", "a", "f1", "f2"]);
+    assert_eq!(sim.screen(), "fullscreen f2");
+}
+
+#[test]
+fn when_the_focused_workspace_has_no_fullscreen_window_then_asking_for_it_changes_nothing() {
+    let mut sim = Sim::single("");
+    sim.open("a");
+    sim.open("b");
+    sim.click("a");
+    sim.take_effects();
+
+    sim.command("workspace 1");
+    assert_eq!(sim.focused(), "a");
+    assert_eq!(sim.take_effects(), []);
+}
+
+#[test]
+fn when_the_fullscreen_window_is_alone_on_its_workspace_then_asking_for_it_changes_nothing() {
+    let mut sim = mail_in_fullscreen();
+    sim.take_effects();
+
+    sim.command("workspace 2");
+    assert_eq!(sim.focused(), "mail");
+    assert_eq!(sim.screen(), "fullscreen mail");
+    assert_eq!(sim.take_effects(), []);
+}
+
+#[test]
+fn when_the_other_window_is_minimized_then_focus_stays_on_the_fullscreen_window() {
+    let mut sim = fullscreen_beside_tiled();
+    sim.set_state("a", WindowState::Minimized);
+    sim.set_state("b", WindowState::Minimized);
+    sim.click("mail");
+
+    sim.command("workspace 1");
+    assert_eq!(sim.focused(), "mail");
+    assert_eq!(sim.screen(), "fullscreen mail");
+}
+
+#[test]
+fn when_another_workspace_is_asked_for_then_its_window_focused_last_gets_focus_as_before() {
+    let mut sim = fullscreen_beside_tiled();
+    sim.command("workspace 2");
+    assert_eq!(sim.screen(), "desktop");
+
+    sim.command("workspace 1");
+    assert_eq!(sim.focused(), "mail");
+    assert_eq!(sim.screen(), "fullscreen mail");
+}

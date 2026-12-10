@@ -39,6 +39,7 @@ what works.
 | macOS backend: minimized windows, the fullscreen of macOS, hidden applications, other desktops | ✅ |
 | Windows in the fullscreen of macOS stay on their workspace, also after a restart | ✅ |
 | Windows in the fullscreen of macOS follow their workspace to another monitor | ✅ |
+| `workspace <name>` on the focused workspace switches between its fullscreen and other windows | ✅ |
 | Workspaces: hide and show windows | ✅ |
 | Multiple monitors, pinning, per-monitor gaps; plugging, unplugging and rearranging | ✅ |
 | Hotkeys and binding modes | ✅ |

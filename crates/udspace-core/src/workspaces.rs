@@ -6,7 +6,7 @@ use crate::command::{Cycle, MonitorTarget};
 use crate::config::Config;
 use crate::focus::Focus;
 use crate::monitors::{MonitorId, Monitors};
-use crate::tree::{Location, NodeId, Normalization, Target, Tree, WindowId, WorkspaceId};
+use crate::tree::{Location, NodeId, Normalization, Slot, Target, Tree, WindowId, WorkspaceId};
 
 /// Why a command changed nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -159,9 +159,57 @@ impl Workspaces<'_> {
     }
 
     /// `workspace <name>`: shows a workspace on its monitor and focuses it.
+    ///
+    /// On the workspace that is focused already, with a window in the fullscreen of the system
+    /// and another window that can take focus, it switches between the two kinds: see
+    /// [`Self::other_kind`].
     pub fn switch_to(&mut self, name: &str) {
         let workspace = self.named(name);
+        let again = workspace == self.focus.workspace();
         self.switch(workspace);
+        if again && let Some(window) = self.other_kind(workspace) {
+            self.focus.focus_window(self.tree, &window);
+        }
+    }
+
+    /// The window that `workspace <name>` gives focus to on the workspace that is focused
+    /// already, or `None` when the workspace lacks windows in the fullscreen of the system or
+    /// other windows that can take focus.
+    ///
+    /// From an ordinary window it is the window in fullscreen focused last. From a window in
+    /// fullscreen it is the next window in fullscreen not focused since an ordinary window
+    /// was, in the order of the workspace, and once all were, the ordinary window focused last.
+    fn other_kind(&self, workspace: WorkspaceId) -> Option<WindowId> {
+        let in_fullscreen = self.tree.slot(workspace, Slot::NativeFullscreen);
+        let ordered = self.focus.windows_by_recency(self.tree, workspace);
+        let (&current, _) = ordered.split_first()?;
+        let ordinary = ordered
+            .iter()
+            .copied()
+            .find(|node| !in_fullscreen.contains(node))?;
+        let next = if in_fullscreen.contains(&current) {
+            // The windows in fullscreen focused since the ordinary window was.
+            let visited: Vec<NodeId> = ordered
+                .iter()
+                .copied()
+                .take_while(|node| *node != ordinary)
+                .collect();
+            let start = in_fullscreen.iter().position(|node| *node == current)?;
+            in_fullscreen
+                .iter()
+                .cycle()
+                .skip(start + 1)
+                .take(in_fullscreen.len())
+                .copied()
+                .find(|node| !visited.contains(node))
+                .unwrap_or(ordinary)
+        } else {
+            ordered
+                .iter()
+                .copied()
+                .find(|node| in_fullscreen.contains(node))?
+        };
+        self.tree.window(next).cloned()
     }
 
     /// `workspace-back-and-forth`: returns to the workspace that was active before.

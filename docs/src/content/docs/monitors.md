@@ -46,6 +46,9 @@ A window in the full screen of macOS belongs to its workspace like any other win
 
 - `workspace <name>` with its workspace shows the window in full screen. Switching to another
   workspace on that monitor leaves it, also when the other workspace is empty.
+- `workspace <name>` with the workspace that is focused already switches between the window in
+  full screen and the other windows of the workspace, there and back. Several windows in full
+  screen get focus one after another before the other windows do again.
 - `move-workspace-to-monitor`, `summon-workspace` and `move-node-to-monitor` take the window to
   the other monitor, and it is in full screen there. macOS shows the window leaving and entering
   full screen, which takes about two seconds.
