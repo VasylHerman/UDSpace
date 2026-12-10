@@ -19,5 +19,8 @@ udspace-core = { path = "../udspace-core" }
 [target.'cfg(target_os = "macos")'.dependencies]
 udspace-macos = { path = "../udspace-macos" }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+udspace-linux = { path = "../udspace-linux" }
+
 [lints]
 workspace = true

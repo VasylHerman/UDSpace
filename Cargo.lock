@@ -230,6 +230,7 @@ name = "udspace"
 version = "1.0.1"
 dependencies = [
  "udspace-core",
+ "udspace-linux",
  "udspace-macos",
 ]
 
@@ -241,6 +242,15 @@ dependencies = [
  "serde",
  "serde_json",
  "toml",
+]
+
+[[package]]
+name = "udspace-linux"
+version = "1.0.1"
+dependencies = [
+ "serde",
+ "serde_json",
+ "udspace-core",
 ]
 
 [[package]]

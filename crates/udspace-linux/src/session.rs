@@ -1,0 +1,540 @@
+//! The window manager as the extension sees it: lines in, lines out.
+//!
+//! [`Session`] owns the engine of the core and knows which connection is the extension. It
+//! does no I/O: [`crate::server`] gives it what arrives and carries out the [`Output`]s it
+//! returns, and a test can do the same with a recorded session.
+//!
+//! The extension can end at any time, and UDSpace can end and start again while the extension
+//! runs. Either way the extension connects again, and the session asks it for a snapshot of
+//! every monitor and window. The snapshot is a scan for the core, after which everything the
+//! core wants is said again, so both sides agree whatever was missed.
+
+use std::collections::BTreeSet;
+
+use udspace_core::command::{Chain, Command};
+use udspace_core::config::Config;
+use udspace_core::engine::{Capabilities, Effect, Engine, Event, WindowState};
+use udspace_core::ipc::{Answer, EXIT_FAILED, EXIT_OK};
+use udspace_core::keys::KeyCombo;
+use udspace_core::query;
+use udspace_core::tree::WindowId;
+
+use crate::protocol::{self, FromShell, Greeting, PROTOCOL, ShellWindow, ToShell};
+use crate::translate;
+
+/// Identifies one connection to the socket of the extension.
+pub type Connection = u64;
+
+/// Something the server must do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Output {
+    /// Send a message on a connection.
+    Send(Connection, ToShell),
+    /// End a connection, after what was sent on it before.
+    Close(Connection),
+}
+
+/// Reads the config file again. Returns a sentence for the user when the file cannot be used.
+pub type ReadConfig = Box<dyn FnMut() -> Result<Config, String> + Send>;
+
+/// The connection that said hello.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Shell {
+    connection: Connection,
+    /// Whether its snapshot arrived. Until then its reports are older than the snapshot and
+    /// are not used, and effects are not sent: the snapshot is followed by all of them.
+    ready: bool,
+}
+
+/// The UDSpace side of the extension.
+pub struct Session {
+    engine: Engine,
+    read_config: ReadConfig,
+    shell: Option<Shell>,
+    /// The windows the core manages, by the reports of the extension.
+    managed: BTreeSet<WindowId>,
+}
+
+impl Session {
+    /// A session with no extension yet. `read_config` reads the config file again when a
+    /// command or a change of the file asks for it.
+    #[must_use]
+    pub fn new(config: Config, read_config: ReadConfig) -> Self {
+        Self {
+            engine: Engine::new(config, Capabilities::default()),
+            read_config,
+            shell: None,
+            managed: BTreeSet::new(),
+        }
+    }
+
+    /// The window manager.
+    #[must_use]
+    pub fn engine(&self) -> &Engine {
+        &self.engine
+    }
+
+    /// Whether an extension is connected and its snapshot arrived.
+    #[must_use]
+    pub fn is_ready(&self) -> bool {
+        self.shell.is_some_and(|shell| shell.ready)
+    }
+
+    /// Takes in one line that arrived on a connection, without its line break.
+    pub fn line(&mut self, connection: Connection, line: &str) -> Vec<Output> {
+        match self.shell {
+            Some(shell) if shell.connection == connection => self.report(line),
+            _ => self.greet(connection, line),
+        }
+    }
+
+    /// A connection ended.
+    pub fn closed(&mut self, connection: Connection) -> Vec<Output> {
+        if self
+            .shell
+            .is_some_and(|shell| shell.connection == connection)
+        {
+            self.shell = None;
+            log("the shell extension disconnected; waiting for it to connect again");
+        }
+        Vec::new()
+    }
+
+    /// Runs the words of a command line, such as `workspace 2` or `list-windows --json`, and
+    /// returns the answer for the command line.
+    pub fn command(&mut self, words: &[String]) -> (Answer, Vec<Output>) {
+        match query::parse(words) {
+            Some(Err(problem)) => (Answer::usage(problem), Vec::new()),
+            Some(Ok((query, as_json))) => (
+                Answer::ok(query::answer(&self.engine, query, as_json)),
+                Vec::new(),
+            ),
+            None => match Chain::parse(&words.join(" ")) {
+                Err(error) => (Answer::usage(error.to_string()), Vec::new()),
+                Ok(chain) => self.chain(&chain),
+            },
+        }
+    }
+
+    /// The config file changed: it is read again as with the `reload-config` command.
+    pub fn config_file_changed(&mut self) -> Vec<Output> {
+        match Command::parse("reload-config") {
+            Ok(reload) => {
+                let effects = self.engine.handle(Event::Command(reload));
+                self.carry_out(effects)
+            }
+            Err(_) => Vec::new(),
+        }
+    }
+
+    // The first line of a connection.
+
+    fn greet(&mut self, connection: Connection, line: &str) -> Vec<Output> {
+        let refuse = |reason: String| {
+            log(&format!(
+                "refused a connection of the shell extension: {reason}"
+            ));
+            vec![
+                Output::Send(connection, ToShell::Refuse { reason }),
+                Output::Close(connection),
+            ]
+        };
+        match protocol::greeting(line) {
+            Greeting::NotHello => refuse(
+                "The extension did not start with a hello; UDSpace ended the connection."
+                    .to_owned(),
+            ),
+            Greeting::Hello(number) if number != PROTOCOL => refuse(format!(
+                "This version of the UDSpace extension speaks protocol {number}, and UDSpace {} \
+                 speaks protocol {PROTOCOL}. Install the extension of the same release as UDSpace.",
+                env!("CARGO_PKG_VERSION")
+            )),
+            Greeting::Hello(_) if self.shell.is_some() => {
+                refuse("UDSpace is already connected to another copy of its extension.".to_owned())
+            }
+            Greeting::Hello(_) => {
+                self.shell = Some(Shell {
+                    connection,
+                    ready: false,
+                });
+                log("the shell extension connected");
+                vec![
+                    Output::Send(
+                        connection,
+                        ToShell::Hello {
+                            protocol: PROTOCOL,
+                            udspace: env!("CARGO_PKG_VERSION").to_owned(),
+                        },
+                    ),
+                    Output::Send(connection, ToShell::SendSnapshot {}),
+                ]
+            }
+        }
+    }
+
+    // Reports of the extension.
+
+    fn report(&mut self, line: &str) -> Vec<Output> {
+        let message = match FromShell::decode(line) {
+            Ok(message) => message,
+            Err(problem) => {
+                log(&format!(
+                    "a line of the shell extension is not used: {problem}"
+                ));
+                return Vec::new();
+            }
+        };
+        let events = match message {
+            FromShell::Snapshot {
+                monitors,
+                windows,
+                focused,
+            } => return self.snapshot(&monitors, &windows, focused),
+            _ if !self.is_ready() => return Vec::new(),
+            FromShell::Hello { .. } => {
+                log("the shell extension said hello twice; the second one is not used");
+                return Vec::new();
+            }
+            FromShell::WindowOpened { window } => self.opened(&window),
+            FromShell::WindowClosed { window } => {
+                let window = WindowId::new(window);
+                if self.managed.remove(&window) {
+                    vec![Event::WindowGone(window)]
+                } else {
+                    Vec::new()
+                }
+            }
+            FromShell::WindowFrame { window, frame } => self
+                .known(window)
+                .map(|window| Event::WindowMoved {
+                    window,
+                    frame: frame.into(),
+                })
+                .into_iter()
+                .collect(),
+            FromShell::WindowState { window, state } => self
+                .known(window)
+                .map(|window| Event::WindowState {
+                    window,
+                    state: translate::window_state(state),
+                })
+                .into_iter()
+                .collect(),
+            FromShell::WindowFocused { window } => self
+                .known(window)
+                .map(Event::WindowFocused)
+                .into_iter()
+                .collect(),
+            FromShell::MonitorsChanged { monitors } => vec![Event::MonitorsChanged(
+                monitors.iter().map(translate::monitor).collect(),
+            )],
+            FromShell::KeyPressed { keys } => match KeyCombo::parse(&keys) {
+                Ok(combo) => vec![Event::HotkeyPressed(combo)],
+                Err(problem) => {
+                    log(&format!(
+                        "the shell extension reported the keys `{keys}`: {problem}"
+                    ));
+                    Vec::new()
+                }
+            },
+        };
+        let mut outputs = Vec::new();
+        for event in events {
+            let effects = self.engine.handle(event);
+            outputs.extend(self.carry_out(effects));
+        }
+        outputs
+    }
+
+    /// A window the core manages, by its number.
+    fn known(&self, window: String) -> Option<WindowId> {
+        let window = WindowId::new(window);
+        self.managed.contains(&window).then_some(window)
+    }
+
+    /// The events of a window that opened: what the system did to it comes first, so that a
+    /// window that opens in full screen is never tiled.
+    fn opened(&mut self, window: &ShellWindow) -> Vec<Event> {
+        let Some(info) = translate::window_info(window) else {
+            return Vec::new();
+        };
+        self.managed.insert(info.id.clone());
+        let state = translate::window_state(window.state);
+        let mut events = Vec::new();
+        if state != WindowState::Normal {
+            events.push(Event::WindowState {
+                window: info.id.clone(),
+                state,
+            });
+        }
+        events.push(Event::WindowAppeared(info));
+        events
+    }
+
+    /// Everything the shell shows: a scan for the core, then everything the core wants, said
+    /// again, because the extension may be new and know nothing.
+    fn snapshot(
+        &mut self,
+        monitors: &[protocol::ShellMonitor],
+        windows: &[ShellWindow],
+        focused: Option<String>,
+    ) -> Vec<Output> {
+        let Some(shell) = self.shell.as_mut() else {
+            return Vec::new();
+        };
+        shell.ready = true;
+        let infos: Vec<_> = windows.iter().filter_map(translate::window_info).collect();
+        self.managed = infos.iter().map(|info| info.id.clone()).collect();
+        let mut effects = Vec::new();
+        // What the system did to each window comes before the scan; a window that is normal
+        // again is said to be, in case it was not while the extension was away.
+        for window in windows {
+            let id = WindowId::new(window.id.as_str());
+            if self.managed.contains(&id) {
+                effects.extend(self.engine.handle(Event::WindowState {
+                    window: id,
+                    state: translate::window_state(window.state),
+                }));
+            }
+        }
+        let focused = focused
+            .map(WindowId::new)
+            .filter(|window| self.managed.contains(window));
+        effects.extend(self.engine.handle(Event::Scan {
+            monitors: monitors.iter().map(translate::monitor).collect(),
+            windows: infos,
+            focused,
+        }));
+        effects.extend(self.engine.resync());
+        // Each effect says what must be true, so one that comes again later is said once,
+        // where it comes last.
+        let mut kept = Vec::with_capacity(effects.len());
+        for (index, effect) in effects.iter().enumerate() {
+            if !effects[index + 1..].contains(effect) {
+                kept.push(effect.clone());
+            }
+        }
+        self.carry_out(kept)
+    }
+
+    // Commands.
+
+    /// Runs a command text from the command line. What the window manager would tell the user
+    /// goes back to the command line instead: a problem as an error, a confirmation as the
+    /// answer. A config that the text reloaded and that cannot be used fails it too.
+    fn chain(&mut self, chain: &Chain) -> (Answer, Vec<Output>) {
+        let (result, done) = self.engine.handle_chain(chain);
+        let mut failed = result.is_err();
+        let mut said = Vec::new();
+        let mut answered = String::new();
+        let mut effects = Vec::new();
+        let mut reload = false;
+        for effect in done {
+            match effect {
+                Effect::ShowMessage(text) => said.push(text),
+                Effect::ReloadConfig => reload = true,
+                Effect::WindowRulesApplied { changed } => {
+                    answered.push_str(&rules_applied(changed));
+                    answered.push('\n');
+                }
+                other => effects.push(other),
+            }
+        }
+        let mut outputs = self.carry_out(effects);
+        if reload {
+            match (self.read_config)() {
+                Ok(config) => {
+                    let effects = self.engine.handle(Event::ConfigChanged(Box::new(config)));
+                    outputs.extend(self.carry_out(effects));
+                }
+                Err(problem) => {
+                    failed = true;
+                    said.push(format!(
+                        "the config was not reloaded: {problem}; run `udspace --check-config` \
+                         to see why"
+                    ));
+                }
+            }
+        }
+        let answer = Answer {
+            exit: if failed { EXIT_FAILED } else { EXIT_OK },
+            stderr: said.join("\n"),
+            ..Answer::ok(answered)
+        };
+        (answer, outputs)
+    }
+
+    // Effects.
+
+    /// The messages that carry out effects. The ones for the process itself are done here.
+    /// Without an extension that is ready nothing is sent: when one is, it hears everything.
+    fn carry_out(&mut self, effects: Vec<Effect>) -> Vec<Output> {
+        let mut outputs = Vec::new();
+        let mut queue = std::collections::VecDeque::from(effects);
+        while let Some(effect) = queue.pop_front() {
+            let message = match effect {
+                Effect::ReloadConfig => {
+                    let text = match (self.read_config)() {
+                        Ok(config) => {
+                            queue
+                                .extend(self.engine.handle(Event::ConfigChanged(Box::new(config))));
+                            "Config reloaded".to_owned()
+                        }
+                        Err(problem) => format!("Config has problems: {problem}"),
+                    };
+                    ToShell::Message { text }
+                }
+                Effect::WindowRulesApplied { changed } => ToShell::Message {
+                    text: rules_applied(changed),
+                },
+                other => match translate::message(&other) {
+                    Some(message) => message,
+                    None => continue,
+                },
+            };
+            if let ToShell::Message { text } = &message {
+                log(text);
+            }
+            if let Some(shell) = self.shell.filter(|shell| shell.ready) {
+                outputs.push(Output::Send(shell.connection, message));
+            }
+        }
+        outputs
+    }
+}
+
+/// What `run-callback on-window-detected` confirms.
+fn rules_applied(changed: usize) -> String {
+    match changed {
+        0 => "Window rules applied: nothing to change".to_owned(),
+        1 => "Window rules applied: 1 window changed".to_owned(),
+        changed => format!("Window rules applied: {changed} windows changed"),
+    }
+}
+
+fn log(text: &str) {
+    eprintln!("udspace: {text}");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn session() -> Session {
+        Session::new(Config::built_in(), Box::new(|| Ok(Config::built_in())))
+    }
+
+    fn hello(protocol: u32) -> String {
+        FromShell::Hello {
+            protocol,
+            shell: "50.1".to_owned(),
+            extension: "1".to_owned(),
+        }
+        .encode()
+    }
+
+    #[test]
+    fn when_the_extension_says_hello_then_udspace_answers_and_asks_for_a_snapshot() {
+        let mut session = session();
+        let outputs = session.line(1, &hello(PROTOCOL));
+        assert_eq!(
+            outputs,
+            vec![
+                Output::Send(
+                    1,
+                    ToShell::Hello {
+                        protocol: PROTOCOL,
+                        udspace: env!("CARGO_PKG_VERSION").to_owned()
+                    }
+                ),
+                Output::Send(1, ToShell::SendSnapshot {}),
+            ]
+        );
+        assert!(!session.is_ready());
+    }
+
+    #[test]
+    fn when_the_protocol_is_unknown_then_the_extension_is_told_why_and_disconnected() {
+        let mut session = session();
+        let outputs = session.line(1, &hello(PROTOCOL + 1));
+        let [
+            Output::Send(1, ToShell::Refuse { reason }),
+            Output::Close(1),
+        ] = outputs.as_slice()
+        else {
+            panic!("refused: {outputs:?}");
+        };
+        assert!(reason.contains("protocol 2"), "{reason}");
+        assert!(session.shell.is_none());
+    }
+
+    #[test]
+    fn when_the_first_line_is_not_a_hello_then_the_connection_is_refused() {
+        let mut session = session();
+        let outputs = session.line(1, r#"{"window_closed":{"window":"1"}}"#);
+        assert!(matches!(
+            outputs.as_slice(),
+            [Output::Send(1, ToShell::Refuse { .. }), Output::Close(1)]
+        ));
+    }
+
+    #[test]
+    fn when_a_second_extension_connects_then_it_is_refused_and_the_first_stays() {
+        let mut session = session();
+        session.line(1, &hello(PROTOCOL));
+        let outputs = session.line(2, &hello(PROTOCOL));
+        assert!(matches!(
+            outputs.as_slice(),
+            [Output::Send(2, ToShell::Refuse { .. }), Output::Close(2)]
+        ));
+        assert_eq!(session.shell.map(|shell| shell.connection), Some(1));
+        // The other one closing changes nothing.
+        session.closed(2);
+        assert_eq!(session.shell.map(|shell| shell.connection), Some(1));
+    }
+
+    #[test]
+    fn when_the_extension_goes_away_then_another_may_connect() {
+        let mut session = session();
+        session.line(1, &hello(PROTOCOL));
+        session.closed(1);
+        let outputs = session.line(2, &hello(PROTOCOL));
+        assert!(matches!(
+            outputs.as_slice(),
+            [
+                Output::Send(2, ToShell::Hello { .. }),
+                Output::Send(2, ToShell::SendSnapshot {})
+            ]
+        ));
+    }
+
+    #[test]
+    fn when_a_line_is_not_a_message_then_it_is_left_out_and_the_connection_stays() {
+        let mut session = session();
+        session.line(1, &hello(PROTOCOL));
+        assert_eq!(session.line(1, "{\"something_new\":{}}"), Vec::new());
+        assert_eq!(session.line(1, "garbage"), Vec::new());
+        assert!(session.shell.is_some());
+    }
+
+    #[test]
+    fn when_a_command_runs_without_an_extension_then_it_answers_and_sends_nothing() {
+        let mut session = session();
+        let (answer, outputs) = session.command(&["workspace".to_owned(), "2".to_owned()]);
+        assert_eq!(answer.exit, EXIT_OK, "{answer:?}");
+        assert_eq!(outputs, Vec::new());
+        let (answer, _) = session.command(&["list-workspaces".to_owned()]);
+        assert!(answer.stdout.contains('2'), "{answer:?}");
+    }
+
+    #[test]
+    fn when_the_config_cannot_be_reloaded_from_the_command_line_then_the_command_fails() {
+        let mut session = Session::new(
+            Config::built_in(),
+            Box::new(|| Err("line 1: broken".to_owned())),
+        );
+        let (answer, _) = session.command(&["reload-config".to_owned()]);
+        assert_eq!(answer.exit, EXIT_FAILED);
+        assert!(answer.stderr.contains("line 1: broken"), "{answer:?}");
+    }
+}

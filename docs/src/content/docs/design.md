@@ -171,6 +171,111 @@ The same threads carry out what the core decides:
   report held back is believed. See
   [decision 26](../decisions/0026-a-focus-order-holds-back-late-focus-reports/).
 
+## The Linux backend
+
+On GNOME only the shell can move the windows of other applications. A shell extension reports
+what happens and carries out effects; the crate `udspace-linux` is the side of the UDSpace process
+that serves it. See [decision 38](../decisions/0038-on-gnome-a-shell-extension-carries-out-what-the-core-decides/).
+
+```
+ GNOME Shell extension            reports, carries out, decides nothing, never waits
+      │   ▲
+      ▼   │  $XDG_RUNTIME_DIR/udspace/shell.sock, lines of JSON
+ reader and writer threads        one of each per connection
+      │   ▲
+      ▼   │  one channel, together with the command line and the config watcher
+ owner thread                     the session and the engine: all the state
+```
+
+- **The process listens, the extension connects.** The socket is in a directory of its own in
+  the runtime directory of the user, made for that user alone (mode 0700, the socket 0600).
+  The extension tries again with a growing pause while UDSpace is not running.
+- **One extension at a time.** A second connection that says hello while one is connected is
+  refused.
+- **The owner thread never waits for the extension.** A writer thread per connection sends the
+  lines; an extension that does not take a line in 5 seconds is stuck, and its connection is
+  ended. A line longer than 4 MiB ends the connection too.
+- **The backend never asks a question and waits.** It works from what the extension reported,
+  and asks for a snapshot of every monitor and window when the extension connects.
+- **Either side may end at any time.** When the connection ends, the extension shows every
+  window it hid and gives back every key combination; UDSpace keeps its state. When it connects
+  again, the snapshot is a scan for the core, which drops the windows that closed meanwhile and
+  places the ones that opened, and then everything the core wants is said again: frames, hidden
+  windows, focus and keys. A UDSpace that starts again starts from the snapshot.
+- **Which windows are managed** is decided by the process from the kind the shell reports: an
+  ordinary window tiles, unless it belongs to another window; dialogs, utility windows, toolbars
+  and splash screens float; menus, tooltips, notifications, docks, the desktop and kinds this
+  build does not know are left alone. A window of an X11 application without an application
+  identifier is identified by its window class.
+
+### Protocol
+
+Every line is one JSON object with one key that names the message. The first line each way is a
+hello; every other message has an object of fields, `{}` when it has none. Window numbers are
+strings. A frame is `{"x":0,"y":32,"width":960,"height":1048}` in logical pixels, with the origin
+at the top-left corner of the desktop. A message that UDSpace cannot read is logged and left out,
+and the connection stays.
+
+The connection starts like this:
+
+```text
+extension → {"hello":{"protocol":1,"shell":"50.1","extension":"1"}}
+UDSpace   → {"hello":{"protocol":1,"udspace":"1.0.1"}}
+UDSpace   → {"send_snapshot":{}}
+extension → {"snapshot":{"monitors":[...],"windows":[...],"focused":"101"}}
+```
+
+When UDSpace does not know the protocol number, or the first line is not a hello, it answers
+`{"refuse":{"reason":"..."}}` and closes the connection; `reason` is a sentence the extension
+shows to the user. Reports that arrive before the snapshot are not used, and UDSpace sends no
+effects before it.
+
+From the extension:
+
+| Message | Fields | Meaning |
+| --- | --- | --- |
+| `hello` | `protocol`, `shell`, `extension` | The first line: the protocol number and the versions of GNOME Shell and the extension. |
+| `snapshot` | `monitors`, `windows`, `focused` | Everything the shell shows; the answer to `send_snapshot`. `focused` is a window number or `null`. |
+| `window_opened` | `window` | A window opened. |
+| `window_closed` | `window` | The window with this number closed. |
+| `window_frame` | `window`, `frame` | The frame a window really took, once it stopped changing. |
+| `window_state` | `window`, `state` | The user or the system changed the state of a window. |
+| `window_focused` | `window` | A window got keyboard focus. |
+| `monitors_changed` | `monitors` | Monitors were connected, disconnected or rearranged: all of them now. |
+| `key_pressed` | `keys` | A combination of `bind_keys` was pressed, written the same way. |
+
+A monitor is `{"id","name","frame","usable","primary","built_in"}`: `id` is the name of the
+connector, such as `DP-1`, and `usable` is the frame without the top bar. A window is
+`{"id","app_id","wm_class","app_name","title","kind","transient_for","frame","state"}`: `kind` is
+the kind of window of the shell in lower case with underscores (`normal`, `dialog`,
+`modal_dialog`, `utility`, `popup_menu` and the others), `transient_for` is the number of the
+window it belongs to, and `app_id`, `wm_class` and `transient_for` may be left out. `state` is
+`normal`, `minimized` or `fullscreen`; a window the extension minimized to hide its workspace is
+`normal`.
+
+To the extension:
+
+| Message | Fields | Meaning |
+| --- | --- | --- |
+| `hello` | `protocol`, `udspace` | The answer to a hello whose protocol UDSpace knows. |
+| `refuse` | `reason` | The answer to a hello UDSpace cannot accept; the connection ends after it. |
+| `send_snapshot` | | Send a `snapshot`. |
+| `set_frame` | `window`, `frame` | Put a window at this frame. For an X11 window the position and the size are asked for in two calls. |
+| `focus` | `window` | Give a window keyboard focus. |
+| `hide` | `window` | Minimize a window, without animation: its workspace is not shown. |
+| `show` | `window` | Show a window that `hide` minimized. |
+| `close` | `window` | Ask a window to close. |
+| `move_pointer` | `x`, `y`, `unless_within` | Move the pointer, unless it is inside the frame `unless_within` when that is given. |
+| `bind_keys` | `keys` | Take exactly these key combinations and give back every other. A combination is modifiers and a key joined by dashes, such as `alt-shift-h`; `cmd` is the Super key. |
+| `move_fullscreen` | `window`, `to` | Have a window in full screen on the monitor whose usable frame is `to`. |
+| `message` | `text` | Tell the user something. |
+
+The types of every message are in `crates/udspace-linux/src/protocol.rs`, which the tests use to
+stand in for the extension. A recorded session of the extension,
+`crates/udspace-linux/tests/sessions/two-monitors.jsonl`, is replayed against the backend, and
+the tests end the extension and UDSpace in turn and check that the windows the shell shows are
+the ones the core says are visible, where the core put them.
+
 ## Events and effects
 
 The core is one object, the engine. A backend sends it an event; it answers with a list of
