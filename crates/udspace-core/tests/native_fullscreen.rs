@@ -239,3 +239,96 @@ fn when_two_windows_of_one_application_are_found_in_another_order_then_each_keep
         WindowState::NativeFullscreen
     );
 }
+
+/// The monitors a fullscreen window was asked to move to, as the left edge of each.
+fn moves_of(effects: &[Effect], window: &str) -> Vec<i32> {
+    effects
+        .iter()
+        .filter_map(|effect| match effect {
+            Effect::MoveFullscreen { window: id, to } if id.as_str() == window => Some(to.x),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Two monitors, with `a` in the fullscreen of the system on the left one.
+fn fullscreen_on_the_left_of_two() -> Sim {
+    let mut sim = Sim::new(
+        "",
+        vec![
+            monitor("left", 0, 1200, 900),
+            monitor("right", 1200, 1000, 800),
+        ],
+    );
+    sim.open("a");
+    sim.set_state("a", WindowState::NativeFullscreen);
+    sim.take_effects();
+    sim
+}
+
+#[test]
+fn when_a_workspace_moves_to_another_monitor_then_its_fullscreen_window_is_asked_to_follow() {
+    let mut sim = fullscreen_on_the_left_of_two();
+
+    sim.command("move-workspace-to-monitor --wrap-around next");
+    assert_eq!(moves_of(&sim.take_effects(), "a"), [1200]);
+
+    // Once asked, it is not asked again.
+    sim.command("workspace 3");
+    sim.command("workspace 1");
+    assert_eq!(moves_of(&sim.take_effects(), "a"), [] as [i32; 0]);
+
+    sim.command("move-workspace-to-monitor --wrap-around next");
+    assert_eq!(moves_of(&sim.take_effects(), "a"), [0]);
+}
+
+#[test]
+fn when_a_fullscreen_window_stays_on_its_monitor_then_it_is_not_moved() {
+    let mut sim = fullscreen_on_the_left_of_two();
+
+    sim.command("workspace 3");
+    sim.command("workspace 1");
+    sim.set_state("a", WindowState::Normal);
+    sim.set_state("a", WindowState::NativeFullscreen);
+    assert_eq!(moves_of(&sim.take_effects(), "a"), [] as [i32; 0]);
+}
+
+#[test]
+fn when_a_fullscreen_window_goes_to_a_workspace_not_shown_then_it_moves_when_that_is_shown() {
+    let mut sim = fullscreen_on_the_left_of_two();
+
+    sim.command("move-node-to-workspace 5");
+    assert_eq!(moves_of(&sim.take_effects(), "a"), [] as [i32; 0]);
+
+    sim.command("focus-monitor next");
+    sim.command("workspace 5");
+    assert_eq!(moves_of(&sim.take_effects(), "a"), [1200]);
+}
+
+#[test]
+fn when_a_fullscreen_window_is_sent_to_another_monitor_then_it_is_asked_to_move_there() {
+    let mut sim = fullscreen_on_the_left_of_two();
+
+    sim.command("move-node-to-monitor --wrap-around next");
+    assert_eq!(moves_of(&sim.take_effects(), "a"), [1200]);
+}
+
+#[test]
+fn when_a_workspace_with_a_fullscreen_window_is_summoned_then_the_window_is_asked_to_follow() {
+    let mut sim = fullscreen_on_the_left_of_two();
+
+    sim.command("focus-monitor next");
+    sim.command("summon-workspace 1");
+    assert_eq!(moves_of(&sim.take_effects(), "a"), [1200]);
+}
+
+#[test]
+fn when_the_backend_is_told_everything_again_then_the_fullscreen_window_is_asked_for_too() {
+    let mut sim = fullscreen_on_the_left_of_two();
+    sim.command("move-workspace-to-monitor --wrap-around next");
+    sim.take_effects();
+
+    // What was asked may not have been carried out, as while the screen was locked.
+    let effects = sim.engine.resync();
+    assert_eq!(moves_of(&effects, "a"), [1200]);
+}

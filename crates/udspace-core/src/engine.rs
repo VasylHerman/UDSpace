@@ -227,6 +227,16 @@ pub enum Effect {
     /// fullscreen of the system on a workspace that is no longer shown, and the focused
     /// workspace has no window to focus that would bring the desktop back by itself.
     ShowDesktop,
+    /// Have a window that is in the fullscreen of the system on this monitor, in fullscreen:
+    /// its workspace is shown there. The system does not move such a window by itself, so the
+    /// backend takes it out of fullscreen, moves it and puts it back. A window that is on the
+    /// monitor already is left alone.
+    MoveFullscreen {
+        /// The window.
+        window: WindowId,
+        /// The part of the monitor windows may use.
+        to: Rect,
+    },
 }
 
 /// The window manager.
@@ -250,6 +260,11 @@ pub struct Engine {
     hidden: BTreeSet<WindowId>,
     /// Windows the system minimized or put in its own fullscreen.
     states: BTreeMap<WindowId, WindowState>,
+    /// The monitor the system shows each window on that is in its fullscreen.
+    fullscreen_on: BTreeMap<WindowId, MonitorId>,
+    /// Whether to ask again for every such window to be on the monitor of its workspace: the
+    /// backend may not have carried out what was asked before.
+    fullscreen_again: bool,
     /// Applications the system has hidden.
     hidden_apps: BTreeSet<String>,
     /// Where each window was before the system took it out of the layout.
@@ -296,6 +311,8 @@ impl Engine {
             restore: BTreeMap::new(),
             hidden: BTreeSet::new(),
             states: BTreeMap::new(),
+            fullscreen_on: BTreeMap::new(),
+            fullscreen_again: false,
             hidden_apps: BTreeSet::new(),
             homes: BTreeMap::new(),
             backend_focus: None,
@@ -444,6 +461,7 @@ impl Engine {
         self.hidden.clear();
         self.requested.clear();
         self.backend_focus = None;
+        self.fullscreen_again = true;
         self.register_hotkeys();
         self.sync();
         std::mem::take(&mut self.effects)
@@ -615,19 +633,71 @@ impl Engine {
         if self.states.get(&info.id) != Some(&WindowState::NativeFullscreen) {
             return focused;
         }
-        let (x, y) = (
-            info.frame.x.saturating_add(info.frame.width / 2),
-            info.frame.y.saturating_add(info.frame.height / 2),
-        );
-        self.monitors
-            .list()
-            .iter()
-            .find(|monitor| {
-                let area = monitor.frame;
-                x >= area.x && x < area.right() && y >= area.y && y < area.bottom()
-            })
+        self.monitor_at(info.frame)
             .and_then(|monitor| self.monitors.shown_on(&monitor.id))
             .unwrap_or(focused)
+    }
+
+    /// The monitor that holds the centre of a frame.
+    fn monitor_at(&self, frame: Rect) -> Option<&Monitor> {
+        let (x, y) = (
+            frame.x.saturating_add(frame.width / 2),
+            frame.y.saturating_add(frame.height / 2),
+        );
+        self.monitors.list().iter().find(|monitor| {
+            let area = monitor.frame;
+            x >= area.x && x < area.right() && y >= area.y && y < area.bottom()
+        })
+    }
+
+    /// Asks for every window in the fullscreen of the system to be on the monitor that shows
+    /// its workspace. Nothing is asked for a workspace that no monitor shows: the window is
+    /// moved when the workspace comes into view. After [`Engine::resync`] it is asked for every
+    /// such window that is shown, and the backend leaves alone the ones that are there already.
+    fn move_native_fullscreen(&mut self) {
+        let again = std::mem::take(&mut self.fullscreen_again);
+        let in_fullscreen: Vec<WindowId> = self
+            .states
+            .iter()
+            .filter(|(_, state)| **state == WindowState::NativeFullscreen)
+            .map(|(window, _)| window.clone())
+            .collect();
+        self.fullscreen_on
+            .retain(|window, _| in_fullscreen.contains(window));
+        for window in in_fullscreen {
+            let Some(info) = self.windows.get(&window) else {
+                continue;
+            };
+            let wanted = self
+                .tree
+                .node_of(&window)
+                .and_then(|node| self.tree.workspace_of(node))
+                .and_then(|workspace| self.monitors.showing(workspace));
+            // Where the system shows it is where it was when it entered fullscreen.
+            let known = self
+                .fullscreen_on
+                .get(&window)
+                .filter(|monitor| self.monitors.get(monitor).is_some())
+                .cloned()
+                .or_else(|| {
+                    self.monitor_at(info.frame)
+                        .map(|monitor| monitor.id.clone())
+                });
+            let Some(wanted) = wanted else {
+                if let Some(known) = known {
+                    self.fullscreen_on.insert(window, known);
+                }
+                continue;
+            };
+            let (to, wanted) = (wanted.visible, wanted.id.clone());
+            if again || known.is_some_and(|known| known != wanted) {
+                self.effects.push(Effect::MoveFullscreen {
+                    window: window.clone(),
+                    to,
+                });
+            }
+            self.fullscreen_on.insert(window, wanted);
+        }
     }
 
     /// A new tiled window goes right after the focused one, or after the window used last.
@@ -1044,6 +1114,8 @@ impl Engine {
                 }
             }
         }
+
+        self.move_native_fullscreen();
 
         // Visibility first, so a window is not seen moving into place.
         let managed: Vec<WindowId> = self

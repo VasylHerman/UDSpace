@@ -40,6 +40,18 @@ Any gap value can be a list that picks a value per monitor, with a default last:
     outer.top = [{ monitor.built-in = 3 }, 12]
 ```
 
+## Windows in full screen
+
+A window in the full screen of macOS belongs to its workspace like any other window:
+
+- `workspace <name>` with its workspace shows the window in full screen. Switching to another
+  workspace on that monitor leaves it, also when the other workspace is empty.
+- `move-workspace-to-monitor`, `summon-workspace` and `move-node-to-monitor` take the window to
+  the other monitor, and it is in full screen there. macOS shows the window leaving and entering
+  full screen, which takes about two seconds.
+- UDSpace finds such windows when it starts, and each one is on the workspace it was on before.
+- When the window leaves full screen, it returns to its place in the layout.
+
 ## When a monitor is unplugged
 
 Its workspaces keep their windows and can be opened on a remaining monitor. The workspace you were

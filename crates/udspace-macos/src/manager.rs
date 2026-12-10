@@ -947,6 +947,11 @@ impl Manager {
                     worker.close(window);
                 }
             }
+            Effect::MoveFullscreen { window, to } => {
+                if let Some(worker) = worker_of(&window) {
+                    worker.move_fullscreen(window, to);
+                }
+            }
             Effect::ShowDesktop => {
                 // macOS leaves the fullscreen of macOS only for an application with a window
                 // on the desktop. UDSpace keeps one there and comes to the front with it.

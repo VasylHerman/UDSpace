@@ -30,6 +30,8 @@ const CALL_TIMEOUT_SECONDS: f32 = 1.0;
 const SETTLING: Duration = Duration::from_secs(5);
 /// How often it looks while settling.
 const SETTLING_STEP: Duration = Duration::from_millis(50);
+/// How long macOS gets to take a window into or out of its fullscreen.
+const FULLSCREEN_WAIT: Duration = Duration::from_secs(4);
 /// How long to wait before a window that came back into sight is parked once more.
 const PARK_AGAIN_PAUSE: Duration = Duration::from_millis(250);
 /// How often it tries to listen to an application that still does not accept it after that.
@@ -117,6 +119,8 @@ enum Request {
     Dump(Sender<String>),
     /// Press the close button of this window.
     Close(WindowId),
+    /// Move this window, which is in the fullscreen of macOS, to the monitor with this area.
+    MoveFullscreen(WindowId, Rect),
     /// Show the application again after the system hid it.
     Unhide,
     /// Another desktop came into view.
@@ -247,6 +251,11 @@ impl Worker {
         let _ = self.requests.send(Request::Unhide);
     }
 
+    /// Orders a window in the fullscreen of macOS to the monitor with this area for windows.
+    pub fn move_fullscreen(&self, window: WindowId, to: Rect) {
+        let _ = self.requests.send(Request::MoveFullscreen(window, to));
+    }
+
     /// Orders a window closed, the way its close button does.
     pub fn close(&self, window: WindowId) {
         let _ = self.requests.send(Request::Close(window));
@@ -348,7 +357,8 @@ impl State {
                     | Request::Orders
                     | Request::Focus(_)
                     | Request::Monitors(_)
-                    | Request::DesktopChanged,
+                    | Request::DesktopChanged
+                    | Request::MoveFullscreen(..),
                 )
                 | Err(RecvTimeoutError::Timeout)
                     if self.away => {}
@@ -383,6 +393,7 @@ impl State {
                 }
                 Ok(Request::Orders) => self.carry_out_orders(),
                 Ok(Request::Close(window)) => self.close(&window),
+                Ok(Request::MoveFullscreen(window, to)) => self.move_fullscreen(&window, to),
                 Ok(Request::Dump(answer)) => {
                     let _ = answer.send(self.dump());
                 }
@@ -728,6 +739,39 @@ impl State {
         }
     }
 
+    /// Moves a window in the fullscreen of macOS to another monitor. macOS keeps such a window
+    /// on the monitor where it entered fullscreen, so it is taken out, moved and put back.
+    /// Nothing is reported in between: for the layout the window never left fullscreen.
+    fn move_fullscreen(&mut self, id: &WindowId, to: Rect) {
+        let Some(window) = self.known.handle_of(id).cloned() else {
+            return;
+        };
+        if window.flag("AXFullScreen") != Ok(true) {
+            return;
+        }
+        // On that monitor already: nothing to do.
+        if window.frame().is_ok_and(|frame| centre_is_in(frame, to)) {
+            return;
+        }
+        if window.set_flag("AXFullScreen", false).is_err()
+            || !settles(&window, false, FULLSCREEN_WAIT)
+        {
+            eprintln!("udspace: {id} did not leave fullscreen to move to another monitor");
+            return;
+        }
+        if let Ok(frame) = window.frame() {
+            let _ = window.set_size(frame.width.min(to.width), frame.height.min(to.height));
+        }
+        let _ = window.set_position(to.x, to.y);
+        if window.set_flag("AXFullScreen", true).is_err()
+            || !settles(&window, true, FULLSCREEN_WAIT)
+        {
+            eprintln!("udspace: {id} did not enter fullscreen again on the other monitor");
+        }
+        // What macOS announced meanwhile is told now, with the state the window ended in.
+        self.check_state(id, &window);
+    }
+
     /// Presses the close button of a window, so the application may ask about unsaved work.
     fn close(&self, id: &WindowId) {
         let Some(window) = self.known.handle_of(id) else {
@@ -915,4 +959,28 @@ impl State {
             _ => {}
         }
     }
+}
+
+/// Waits until a window is in the fullscreen of macOS, or out of it, and has stopped changing
+/// its frame. Returns whether that happened in time.
+fn settles(window: &Element, fullscreen: bool, wait: Duration) -> bool {
+    const STEP: Duration = Duration::from_millis(100);
+    let until = Instant::now() + wait;
+    let mut before = None;
+    while Instant::now() < until {
+        std::thread::sleep(STEP);
+        let frame = window.frame().ok();
+        if window.flag("AXFullScreen") == Ok(fullscreen) && frame.is_some() && frame == before {
+            return true;
+        }
+        before = frame;
+    }
+    false
+}
+
+/// Whether the centre of a frame is inside an area.
+fn centre_is_in(frame: Rect, area: Rect) -> bool {
+    let x = frame.x.saturating_add(frame.width / 2);
+    let y = frame.y.saturating_add(frame.height / 2);
+    x >= area.x && x < area.right() && y >= area.y && y < area.bottom()
 }
