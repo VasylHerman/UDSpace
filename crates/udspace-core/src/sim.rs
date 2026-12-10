@@ -2,7 +2,8 @@
 //!
 //! It exists for scenario tests, which read like a session: open windows, press keys, look at
 //! the frames. It behaves like a well-mannered system: a new window gets focus, a window asked
-//! to close does close, and every frame that is set is taken.
+//! to close does close, and every frame that is set is taken, except by a window opened with
+//! a smallest size by [`Sim::open_with_min_size`].
 //!
 //! A window in the fullscreen of the system is shown on a screen of its own, the way macOS
 //! does it: focusing it brings that screen, focusing any other window or
@@ -26,6 +27,8 @@ struct SimWindow {
     info: WindowInfo,
     hidden: bool,
     state: WindowState,
+    /// The smallest width and height the window takes.
+    min_size: Option<(i32, i32)>,
 }
 
 /// A simulated session.
@@ -124,6 +127,7 @@ impl Sim {
                     info,
                     hidden: false,
                     state: window.state,
+                    min_size: window.min_size,
                 };
                 (renamed(id), window)
             })
@@ -192,9 +196,24 @@ impl Sim {
     /// Carries out one effect and returns the event the system would report back, if any.
     fn obey(&mut self, effect: &Effect) -> Option<Event> {
         match effect {
-            Effect::SetFrame { window, frame } => {
-                if let Some(window) = self.windows.get_mut(window) {
-                    window.info.frame = *frame;
+            Effect::SetFrame { window: id, frame } => {
+                if let Some(window) = self.windows.get_mut(id) {
+                    // A window with a smallest size keeps its top-left corner and grows to it,
+                    // and the system reports the frame it really took.
+                    let (width, height) = window.min_size.unwrap_or((0, 0));
+                    let took = Rect::new(
+                        frame.x,
+                        frame.y,
+                        frame.width.max(width),
+                        frame.height.max(height),
+                    );
+                    window.info.frame = took;
+                    if took != *frame {
+                        return Some(Event::WindowResized {
+                            window: id.clone(),
+                            frame: took,
+                        });
+                    }
                 }
             }
             Effect::Focus(window) => {
@@ -253,6 +272,13 @@ impl Sim {
         self.open_window(name, name, name, WindowKind::Normal);
     }
 
+    /// Opens a tiled window that is never smaller than `width` by `height`, as an application
+    /// with a smallest size: given a smaller frame, it keeps the top-left corner, takes its
+    /// smallest size, and the system reports the frame it took.
+    pub fn open_with_min_size(&mut self, name: &str, width: i32, height: i32) {
+        self.open_any(name, name, name, WindowKind::Normal, Some((width, height)));
+    }
+
     /// Opens a window that floats, such as a dialog.
     pub fn open_dialog(&mut self, name: &str) {
         self.open_window(name, name, name, WindowKind::Dialog);
@@ -261,6 +287,17 @@ impl Sim {
     /// Opens a window with every detail given. The system focuses it, unless a window rule
     /// sent it to a workspace that is not shown.
     pub fn open_window(&mut self, id: &str, app_id: &str, title: &str, kind: WindowKind) {
+        self.open_any(id, app_id, title, kind, None);
+    }
+
+    fn open_any(
+        &mut self,
+        id: &str,
+        app_id: &str,
+        title: &str,
+        kind: WindowKind,
+        min_size: Option<(i32, i32)>,
+    ) {
         let info = WindowInfo {
             id: WindowId::new(id),
             app_id: app_id.to_owned(),
@@ -276,6 +313,7 @@ impl Sim {
                 info: info.clone(),
                 hidden: false,
                 state: WindowState::Normal,
+                min_size,
             },
         );
         self.send(Event::WindowAppeared(info));
@@ -412,11 +450,14 @@ impl Sim {
         let chain = Chain::parse(text)
             .unwrap_or_else(|error| panic!("'{text}' is not a command text: {error:?}"));
         let (result, effects) = self.engine.handle_chain(&chain);
+        // The system carries out every effect, then reports what came of them, as `send` does.
+        let mut reports = Vec::new();
         for effect in effects {
-            if let Some(event) = self.obey(&effect) {
-                self.send(event);
-            }
+            reports.extend(self.obey(&effect));
             self.effects.push(effect);
+        }
+        for event in reports {
+            self.send(event);
         }
         result
     }

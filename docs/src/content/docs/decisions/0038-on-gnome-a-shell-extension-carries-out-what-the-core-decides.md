@@ -29,7 +29,7 @@ A proof of concept tried the first way on Ubuntu 26.04 with GNOME Shell 50, in a
 - The extension never waits. Every read and write is asynchronous.
 - A window of a workspace that is not shown is minimized by the extension, without animation. The extension remembers which windows it minimized itself, so a window the user minimizes is still reported as minimized. When the user picks a hidden window in the window switcher or the overview, the shell reports the focus and the core shows the workspace of that window.
 - GNOME's own workspaces are not used. UDSpace keeps every window on the GNOME workspace it is on.
-- The extension reports the frame a window really took, when it has stopped changing. For a window of an X11 application it asks for the position and the size in two calls.
+- The extension reports the frame a window really took, when it has stopped changing. It asks for the position and the size in two calls: first both, then the position alone. Checking the placement of windows later showed that a terminal on Wayland given less than its smallest size also ignores the position asked for with the size.
 - A key combination the shell refuses is reported to the user with the name of the GNOME shortcut that holds it. The combinations of the settings service are looked up in the settings, because the shell does not refuse them.
 - When the connection ends, the extension shows every window it had hidden and gives back every key combination.
 - Supported: the current and the previous Ubuntu LTS with their default GNOME session on Wayland. Each release of GNOME may change the calls of the shell, so the extension names the versions it was tried on and is checked on each of them.

@@ -25,6 +25,12 @@ import { Reports, appIdOf, enumName, monitorNames, windowState } from './reports
 export const SETTLE_MS = 100;
 
 /**
+ * How long a window that was given a frame may take to start changing, in milliseconds. A
+ * window that has not changed by then refused the frame, and the frame it has is reported.
+ */
+export const FIRST_CHANGE_MS = 500;
+
+/**
  * How often the parents of the windows are looked at, in milliseconds. The shell has no signal
  * for a window that gets or loses its parent after it was shown, on Wayland or on X11, and no
  * property to watch: GNOME 46 to 50 were checked.
@@ -139,6 +145,23 @@ export class Reporter {
     }
 
     /**
+     * UDSpace asked for a frame and the window was given it. The frame the window really takes
+     * is reported once it stopped changing, when it is not this one. A minimized window takes
+     * its frame only when it is shown, and is reported then.
+     *
+     * @param {Meta.Window} window
+     * @param {Frame} frame
+     */
+    placed(window, frame) {
+        const tracked = this.#tracked.get(window);
+        if (tracked === undefined)
+            return;
+        this.#reports.asked(windowId(window), frame);
+        if (!window.minimized)
+            this.#settle(tracked, FIRST_CHANGE_MS);
+    }
+
+    /**
      * @param {Connected & { connect(name: string, handler: (...args: any[]) => void): number }} object
      * @param {string} name
      * @param {(...args: any[]) => void} handler
@@ -199,14 +222,15 @@ export class Reporter {
     }
 
     /**
-     * The frame of a window changed: it is reported when it has not changed for
-     * {@link SETTLE_MS}.
+     * The frame of a window changed, or was asked for: it is reported when it has not changed
+     * for `pause`.
      *
      * @param {Tracked} tracked
+     * @param {number} [pause] - milliseconds, {@link SETTLE_MS} unless given
      */
-    #settle(tracked) {
+    #settle(tracked, pause = SETTLE_MS) {
         this.#clearTimer(tracked, 'settleTimer');
-        tracked.settleTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, SETTLE_MS, () => {
+        tracked.settleTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, pause, () => {
             tracked.settleTimer = 0;
             this.#sendAll(this.#reports.frame(windowId(tracked.window), frameOf(tracked.window)));
             return GLib.SOURCE_REMOVE;

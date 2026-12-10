@@ -9,7 +9,7 @@ use crate::layout::{LayoutInput, Rect, layout, tiled_rects};
 use crate::tree::{NodeId, Orientation, WindowId, WorkspaceId};
 
 /// A change of size below this many points is not meant: applications round their sizes.
-const MEANT: i32 = 8;
+pub(super) const MEANT: i32 = 8;
 
 /// The smallest size a window keeps when a neighbour is pulled over it, in points.
 const SMALLEST: f64 = 60.0;
@@ -72,11 +72,11 @@ impl Engine {
             };
             if wider.abs() >= MEANT {
                 let at_start = now.x != held.from.x;
-                self.pull_edge(node, Orientation::Horizontal, at_start, wider, &input);
+                let _ = self.pull_edge(node, Orientation::Horizontal, at_start, wider, &input);
             }
             if taller.abs() >= MEANT {
                 let at_start = now.y != held.from.y;
-                self.pull_edge(node, Orientation::Vertical, at_start, taller, &input);
+                let _ = self.pull_edge(node, Orientation::Vertical, at_start, taller, &input);
             }
             return;
         }
@@ -137,15 +137,15 @@ impl Engine {
 
     /// Gives a window `grow` more points along `orientation`, taken from the neighbour on the
     /// side of the edge that was pulled: before the window when `at_start`, after it
-    /// otherwise. Without a neighbour on that side nothing changes.
-    fn pull_edge(
+    /// otherwise. Without a neighbour on that side nothing changes and false is returned.
+    pub(super) fn pull_edge(
         &mut self,
         node: NodeId,
         orientation: Orientation,
         at_start: bool,
         grow: i32,
         input: &LayoutInput,
-    ) {
+    ) -> bool {
         // Climb to the container that divides this direction and has a neighbour there.
         let mut child = node;
         let mut found = None;
@@ -171,17 +171,17 @@ impl Engine {
             child = container;
         }
         let Some((container, own, neighbour)) = found else {
-            return;
+            return false;
         };
         let Some(workspace) = self.tree.workspace_of(node) else {
-            return;
+            return false;
         };
         let Some(rect) = tiled_rects(&self.tree, workspace, input)
             .into_iter()
             .find(|placement| placement.node == container)
             .map(|placement| placement.rect)
         else {
-            return;
+            return false;
         };
         let siblings = self.tree.children(container).to_vec();
         let count = i32::try_from(siblings.len()).unwrap_or(i32::MAX);
@@ -206,5 +206,6 @@ impl Engine {
         for (sibling, size) in siblings.iter().zip(sizes) {
             let _ = self.tree.set_weight(*sibling, size);
         }
+        true
     }
 }

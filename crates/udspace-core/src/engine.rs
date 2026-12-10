@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod grab;
 mod hover;
+mod min_size;
 mod persist;
 
 use crate::arrange::{Arrange, Fullscreen};
@@ -397,6 +398,7 @@ impl Engine {
                 if let Some(info) = self.windows.get_mut(&window) {
                     info.frame = frame;
                 }
+                self.took_frame(&window, frame);
             }
             Event::WindowState { window, state } => {
                 if state == WindowState::Normal {

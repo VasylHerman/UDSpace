@@ -222,6 +222,20 @@ export class Reports {
     }
 
     /**
+     * UDSpace asked for this frame and the window was given it. UDSpace takes it for the frame
+     * of the window from then on, so it is remembered as reported: the frame the window really
+     * takes is reported when it is another one, also when the window does not change at all.
+     *
+     * @param {string} id
+     * @param {Frame} frame
+     */
+    asked(id, frame) {
+        const known = this.#windows.get(id);
+        if (known !== undefined)
+            known.frame = { ...frame };
+    }
+
+    /**
      * The frame a window took, once it stopped changing.
      *
      * @param {string} id

@@ -400,7 +400,9 @@ fn when_the_user_drags_a_tiled_window_then_it_is_put_back() {
 #[test]
 fn when_a_window_keeps_refusing_its_frame_then_the_engine_stops_insisting() {
     let mut sim = three_windows();
-    let stubborn = Rect::new(400, 0, 500, 900);
+    // It keeps its size and refuses the position; a window that takes more room than its place
+    // is given the room instead (see the scenarios of `min_size.rs`).
+    let stubborn = Rect::new(430, 20, 400, 900);
 
     sim.drag("b", stubborn);
     sim.drag("b", stubborn);
@@ -408,7 +410,7 @@ fn when_a_window_keeps_refusing_its_frame_then_the_engine_stops_insisting() {
     sim.drag("b", stubborn);
 
     assert_eq!(sim.take_effects(), []);
-    assert!(sim.frames().contains("b 400,0 500x900"));
+    assert!(sim.frames().contains("b 430,20 400x900"));
 
     sim.press("alt-q");
     assert_eq!(
