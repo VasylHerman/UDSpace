@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+#MISE description="Disable and enable the extension in the session of ext:session and check the shell log stays clean: [count] [24.04|26.04]"
+. "$(dirname "$0")/../../lib/common.sh"
+. "$ROOT/mise/lib/extension.sh"
+
+count="${1:-10}"
+[[ "$count" =~ ^[0-9]+$ ]] || die "the count must be a number, not '$count'"
+release="$(ext_release "${2:-}")"
+vm="$(ext_vm "$release")"
+
+say "disabling and enabling the extension $count times in $vm"
+ext_vm_run "$vm" "$(ext_uuid)" "$count" <<'SCRIPT'
+uuid="$1"; count="$2"
+[[ -s "$EXT_SESSION/bus" ]] && pgrep -f '^gnome-shell --headless' >/dev/null \
+  || { echo "error: no session is running; start one with mise run ext:session" >&2; exit 1; }
+start_line=$(($(wc -l < "$EXT_SESSION/shell.log") + 1))
+for _ in $(seq "$count"); do
+  ext_call DisableExtension "$uuid" >/dev/null
+  ext_wait "$uuid" INACTIVE
+  ext_call EnableExtension "$uuid" >/dev/null
+  ext_wait "$uuid" ACTIVE
+done
+sleep 1
+# Every warning, critical message and JavaScript error the shell wrote since the first disable.
+found="$(tail -n "+$start_line" "$EXT_SESSION/shell.log" | grep -E 'WARNING|CRITICAL|JS ERROR|Error:' || true)"
+if [[ -n "$found" ]]; then
+  echo "error: the shell log has warnings since the first disable:" >&2
+  echo "$found" >&2
+  exit 1
+fi
+echo "==> $count times disabled and enabled; the extension is $(ext_state "$uuid"); no warning in the shell log"
+SCRIPT

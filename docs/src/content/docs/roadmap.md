@@ -71,6 +71,7 @@ approach.
 | Core test suite runs on Linux | ✅ |
 | Proof of concept and decision on the approach | ✅ |
 | Backend that serves the shell extension | ✅ |
+| Shell extension: install, connect, enable and disable cleanly | ✅ |
 | Shell extension: events, frames, focus | ⬜ |
 | Workspaces per monitor on GNOME | ⬜ |
 | Key bindings and conflicts with GNOME shortcuts | ⬜ |

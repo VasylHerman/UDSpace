@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+#MISE description="Pack the GNOME Shell extension into target/extension/<uuid>.shell-extension.zip"
+. "$(dirname "$0")/../../lib/common.sh"
+. "$ROOT/mise/lib/extension.sh"
+
+zip="$(ext_zip)"
+mkdir -p "$(dirname "$zip")"
+rm -f "$zip"
+# The extension is metadata.json and the modules next to it; the tooling and the tests stay out.
+(cd "$EXT_DIR" && zip -qX "$zip" metadata.json ./*.js)
+say "packed $(basename "$zip"): $(unzip -Z1 "$zip" | tr '\n' ' ')"
