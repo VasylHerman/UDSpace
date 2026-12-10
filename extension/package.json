@@ -1,0 +1,10 @@
+{
+  "name": "udspace-gnome-extension",
+  "private": true,
+  "type": "module",
+  "description": "Tooling for the GNOME Shell extension of UDSpace: type checking and tests. The extension itself has no dependencies.",
+  "devDependencies": {
+    "@girs/gnome-shell": "50.0.4",
+    "typescript": "7.0.2"
+  }
+}

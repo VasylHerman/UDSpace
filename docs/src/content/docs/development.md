@@ -18,7 +18,13 @@ mise tasks          # list every task
 | `mise run lint` | Check formatting and run clippy with warnings as errors. |
 | `mise run fmt` | Format all Rust code. |
 | `mise run audit` | Check dependencies for security advisories, banned licenses and unknown sources. |
-| `mise run ci` | Everything a CI run must pass: lint, test, audit, release build, docs build. |
+| `mise run ci` | Everything a CI run must pass: lint, test, audit, release build, docs build, extension checks. |
+| `mise run ext:lint` | Type-check the GNOME Shell extension and check that it never makes a call that waits. |
+| `mise run ext:test` | Run the tests of the extension's pure modules with Node.js. |
+| `mise run ext:pack` | Pack the extension into `target/extension/`. |
+| `mise run ext:install [release]` | Install the packed extension here on GNOME, or in the virtual machine of `ext:session`. |
+| `mise run ext:session [release]` | Start a headless GNOME session with two monitors and the extension in a virtual machine. |
+| `mise run ext:cycle [count] [release]` | Disable and enable the extension in that session and check the shell log stays clean. |
 | `mise run docs:build` | Build this site, all languages, into `docs/dist`, and check its links. |
 | `mise run docs:check` | Check that each translated page matches the English page in structure. |
 | `mise run docs:links` | Check that every link inside the built site leads to a page. |
@@ -204,6 +210,83 @@ Linux. `mise run test:linux` runs clippy and the tests of `udspace-core`, `udspa
   its path, so checks of different worktrees never mix their builds. `mise run agent:land`
   removes it together with the worktree.
 
+## Working on the GNOME Shell extension
+
+On GNOME, UDSpace has two parts: the UDSpace process and a GNOME Shell extension in `extension/`.
+The extension reports what happens and carries out what UDSpace decides; it decides nothing
+itself. See [decision 38](../decisions/0038-on-gnome-a-shell-extension-carries-out-what-the-core-decides/).
+
+| File | Contents |
+| --- | --- |
+| `metadata.json` | The identifier, name and supported GNOME Shell versions (46 to 50: Ubuntu 24.04 and 26.04). |
+| `extension.js` | `enable` and `disable`: the top-bar icon and the connection. |
+| `connection.js` | The connection to UDSpace: connect, hello, read and write lines, connect again. |
+| `protocol.js` | The messages and the pauses between attempts. Pure: it runs under Node.js for its tests. |
+| `indicator.js` | The icon in the top bar, which shows the state of the connection. |
+
+Rules for every module:
+
+- **Plain JavaScript, types in doc comments.** The modules are loaded by GNOME Shell as they are;
+  there is no build step. `mise run ext:lint` checks them with TypeScript against the types of
+  GNOME Shell. Node.js and these tools are needed only for the checks, never by the extension.
+- **Never wait.** The extension runs on the thread that draws the desktop: a call that waits
+  freezes the whole session. Every connect, read, write and close is asynchronous, and a pause is
+  a timer. `ext:lint` fails on a call whose name ends in `_sync`.
+- **`disable` undoes everything `enable` did**: every signal is disconnected, every key
+  combination given back, every actor destroyed, every timer removed, every hidden window shown.
+- **No logic.** No layout, no rules, no workspaces: those belong to the core.
+
+### The connection
+
+UDSpace listens on `$XDG_RUNTIME_DIR/udspace/shell.sock`. The extension connects and sends its
+hello line first:
+
+```json
+{"hello":{"protocol":1,"shell":"50.1","extension":"1"}}
+```
+
+UDSpace answers `{"hello":{"protocol":1,"udspace":"1.0.1"}}`, or `{"refuse":{"reason":"..."}}`
+and closes the connection when it does not know the protocol number. Every other message is one
+JSON object with one key that names it, on a line of its own.
+
+- When the socket is not there, the connection fails or ends, or UDSpace does not answer the hello
+  within five seconds, the extension tries again after a pause that doubles from half a second up
+  to thirty seconds. A good connection starts the pauses over.
+- A refusal is shown to the user once, as a notification with the reason, and in the menu of the
+  top-bar icon. The extension then tries again every thirty seconds, as UDSpace may have been
+  updated in the meantime.
+- The icon in the top bar is dimmed while UDSpace is not connected; its menu says why.
+
+### Trying it in a virtual machine
+
+On a Mac the extension is tried in a [Lima](https://lima-vm.io) virtual machine with a GNOME
+Shell that has no screen and two virtual monitors, 1920 by 1080 and 1280 by 1024.
+
+```sh
+brew install lima
+mise run ext:session          # Ubuntu 26.04; or: mise run ext:session 24.04
+mise run ext:cycle            # disable and enable it ten times, then check the shell log
+```
+
+- `ext:session` creates the virtual machine `udspace-gnome-2604` (or `udspace-gnome-2404`) the
+  first time and installs GNOME Shell in it. Then it packs and installs the extension, stops an
+  earlier session, removes the X11 sockets it left behind (with them the next session hangs at
+  start), and starts GNOME Shell inside `dbus-run-session` with the extension enabled. It fails
+  when the shell does not accept the extension, and prints the end of the shell log.
+- GNOME on Wayland loads a new version of an extension only when the shell starts, so run
+  `ext:session` again after every change.
+- The shell log is `~/.cache/udspace-session/shell.log` in the virtual machine. The session has
+  a D-Bus of its own, whose address is in `~/.cache/udspace-session/bus`.
+- The tasks enable, disable and look at the extension through the shell's own D-Bus interface,
+  `org.gnome.Shell.Extensions`, not with the `gnome-extensions` command: on GNOME 46 that command
+  needs a service that does not start in a session without a screen.
+- `ext:cycle` fails when the extension does not come back after an enable, or when the shell
+  wrote a warning, a critical message or a JavaScript error after the first disable.
+- `limactl stop udspace-gnome-2604` stops the virtual machine; `limactl delete` removes it.
+
+On a machine that runs GNOME itself, `mise run ext:install` installs the extension there. Log out
+and in to load it, then enable it with `gnome-extensions enable udspace@vasylherman.github.io`.
+
 ## Writing a scenario test
 
 A scenario test drives the whole core through a simulated backend: fake monitors and windows
@@ -301,6 +384,7 @@ everything once.
 | `crates/udspace-macos` | The macOS backend: the only crate that calls macOS and uses `unsafe`. |
 | `crates/udspace-linux` | The Linux backend: serves the GNOME Shell extension over a Unix socket. |
 | `crates/udspace` | The `udspace` binary. |
+| `extension` | The GNOME Shell extension: JavaScript modules, their tests and their type-checking tooling. |
 | `packaging` | The `Info.plist` template of the app bundle. |
 | `docs` | This site: pages in `docs/src/content/docs`, translations in a folder per language. |
 | `mise/tasks` | Build, test and release scripts. |

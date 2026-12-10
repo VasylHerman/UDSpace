@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+#MISE description="Type-check the GNOME Shell extension and check that it never makes a call that waits"
+. "$(dirname "$0")/../../lib/common.sh"
+. "$ROOT/mise/lib/extension.sh"
+
+ext_deps
+say "type-checking the extension"
+(cd "$EXT_DIR" && npx --no-install tsc -p .)
+
+# Everything in the extension runs on the thread that draws the desktop: a call that waits stops
+# the whole desktop. The GObject libraries name such calls with `_sync`.
+if grep -nE '_sync\b|\bGLib\.usleep\b' "$EXT_DIR"/*.js; then
+  die "the lines above make a call that waits; use the asynchronous call instead"
+fi
+say "the extension is clean"

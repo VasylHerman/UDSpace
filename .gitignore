@@ -4,3 +4,4 @@
 /docs/.astro
 .DS_Store
 .claude/settings.local.json
+/extension/node_modules

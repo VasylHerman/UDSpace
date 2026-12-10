@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+#MISE description="Pack the GNOME Shell extension and install it here, or in the virtual machine of ext:session: [24.04|26.04]"
+. "$(dirname "$0")/../../lib/common.sh"
+. "$ROOT/mise/lib/extension.sh"
+
+"$ROOT/mise/tasks/ext/pack"
+zip="$(ext_zip)"
+
+if ext_local_shell; then
+  gnome-extensions install --force "$zip"
+  say "installed; log out and in to load it (GNOME on Wayland loads an extension only at login),"
+  say "then: gnome-extensions enable $(ext_uuid)"
+  exit 0
+fi
+
+release="$(ext_release "${1:-}")"
+vm="$(ext_vm "$release")"
+ext_vm_up "$release"
+limactl copy "$zip" "$vm:/tmp/udspace.shell-extension.zip"
+ext_vm_run "$vm" <<'SCRIPT'
+set -euo pipefail
+gnome-extensions install --force /tmp/udspace.shell-extension.zip
+rm -f /tmp/udspace.shell-extension.zip
+SCRIPT
+say "installed in $vm; mise run ext:session $release loads it"

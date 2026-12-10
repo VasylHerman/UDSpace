@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+#MISE description="Run the tests of the GNOME Shell extension's pure modules with Node.js"
+. "$(dirname "$0")/../../lib/common.sh"
+. "$ROOT/mise/lib/extension.sh"
+
+cd "$EXT_DIR"
+node --test --test-reporter=dot test/

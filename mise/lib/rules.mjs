@@ -41,7 +41,13 @@ const NAMES = new Set([
 const PRIVATE_ADDRESS =
   /(?<![\d.])(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01])|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\.\d{1,3}\.\d{1,3}(?![\d.])/g;
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
-const ALLOWED_EMAIL = [/@example\.(com|org|net)$/, /@users\.noreply\.github\.com$/, /^git@github\.com$/];
+// The identifier of the GNOME Shell extension has the form of an address but is none.
+const ALLOWED_EMAIL = [
+  /@example\.(com|org|net)$/,
+  /@users\.noreply\.github\.com$/,
+  /^git@github\.com$/,
+  /^udspace@vasylherman\.github\.io$/,
+];
 // Generated files: their content is not written by hand.
 const SKIP = /(^|\/)(Cargo\.lock|package-lock\.json)$/;
 

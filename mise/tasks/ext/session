@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+#MISE description="Start a headless GNOME session with two monitors and the extension in a Lima virtual machine: [24.04|26.04]"
+. "$(dirname "$0")/../../lib/common.sh"
+. "$ROOT/mise/lib/extension.sh"
+
+release="$(ext_release "${1:-}")"
+vm="$(ext_vm "$release")"
+"$ROOT/mise/tasks/ext/install" "$release"
+
+say "starting GNOME Shell in $vm"
+# An earlier session is stopped first, and the X11 sockets it left behind are removed: with them
+# the next session hangs at start.
+ext_vm_run "$vm" "$(ext_uuid)" "${EXT_MONITORS[@]}" <<'SCRIPT'
+uuid="$1"; shift
+mkdir -p "$EXT_SESSION"
+pkill -f '^gnome-shell --headless' 2>/dev/null || true
+for _ in $(seq 50); do pgrep -f '^gnome-shell --headless' >/dev/null || break; sleep 0.1; done
+pkill -KILL -f '^gnome-shell --headless' 2>/dev/null || true
+sudo rm -f /tmp/.X11-unix/X* /tmp/.X*-lock
+rm -f "$EXT_SESSION/bus"
+UDSPACE_UUID="$uuid" setsid nohup dbus-run-session -- bash -c '
+  gsettings set org.gnome.shell disable-user-extensions false
+  gsettings set org.gnome.shell enabled-extensions "[\"$UDSPACE_UUID\"]"
+  echo "$DBUS_SESSION_BUS_ADDRESS" > "$HOME/.cache/udspace-session/bus"
+  exec gnome-shell --headless --wayland "$@"
+' bash "$@" > "$EXT_SESSION/shell.log" 2>&1 < /dev/null &
+
+# The shell's own validation of the extension decides its state once the shell has started.
+state=none
+for _ in $(seq 120); do
+  if [[ -s "$EXT_SESSION/bus" ]]; then
+    state="$(ext_state "$uuid")"
+    [[ "$state" == none || "$state" == INACTIVE ]] || break
+  fi
+  sleep 0.5
+done
+if [[ "$state" != ACTIVE ]]; then
+  echo "error: the extension did not start (state: $state); the end of the shell log:" >&2
+  tail -n 40 "$EXT_SESSION/shell.log" >&2
+  exit 1
+fi
+echo "==> the extension is ACTIVE"
+SCRIPT
+say "GNOME Shell runs in $vm with the extension. Its log:"
+say "  limactl shell $vm tail -f .cache/udspace-session/shell.log"
+say "Commands for the session need its D-Bus, whose address is in ~/.cache/udspace-session/bus."
+say "Stop the virtual machine with: limactl stop $vm"
