@@ -12,15 +12,25 @@ path="$(worktree_of_branch "$branch")"
 
 if [[ -n "$path" && "$path" != "$ROOT" ]]; then
   [[ -z "$(git -C "$path" status --porcelain)" ]] || die "the worker has uncommitted changes in $path"
-  workspace=""
+  # Agents and shells still running in the folder write to it while it is deleted, which leaves
+  # it half removed. So their workspace is closed first.
   if [[ "${HERDR_ENV:-}" == "1" ]]; then
     workspace="$(herdr worktree list --cwd "$ROOT" | jq -r --arg path "$path" '[.result.worktrees[] | select(.path == $path)][0].open_workspace_id // empty')"
+    if [[ -n "$workspace" ]]; then
+      herdr workspace close "$workspace" >/dev/null # the panes of the worker and the reviewer
+    fi
   fi
-  if [[ -n "$workspace" ]]; then
-    herdr worktree remove --workspace "$workspace" >/dev/null # closes the panes of the worker and the reviewer
-  else
-    git -C "$ROOT" worktree remove "$path"
+  for _ in 1 2 3 4 5; do
+    git -C "$ROOT" worktree remove --force "$path" 2>/dev/null && break
+    sleep 1 # a process that was just closed may still be leaving
+  done
+  # `path` is a linked worktree of this repository without uncommitted changes (checked above).
+  # Once git has let go of it, what is left are build files.
+  if [[ -z "$(worktree_of_branch "$branch")" || ! -e "$path/.git" ]]; then
+    rm -rf "$path"
+    git -C "$ROOT" worktree prune
   fi
+  [[ ! -e "$path" ]] || die "could not remove the worktree $path"
 fi
 
 git -C "$ROOT" fetch --quiet origin main
