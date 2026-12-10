@@ -46,6 +46,25 @@ workspace_version() {
   sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' "$ROOT/Cargo.toml"
 }
 
+# Starts a coding agent in a Herdr pane: start_agent <name> <pane> <settings-file> <model>.
+# The shell of a new pane needs a moment before it takes a command, and a start before that is
+# refused as busy. So a busy pane is tried again, for up to $UDSPACE_AGENT_START_SECONDS seconds
+# (20 by default). Returns 1 with the last answer of Herdr on stderr when the agent did not start.
+start_agent() {
+  local name="$1" pane="$2" settings="$3" model="$4" answer
+  local deadline=$((SECONDS + ${UDSPACE_AGENT_START_SECONDS:-20}))
+  while true; do
+    if answer="$(herdr agent start "$name" --kind claude --pane "$pane" -- --model "$model" --settings "$settings" 2>&1)"; then
+      return 0
+    fi
+    if [[ "$answer" != *agent_pane_busy* ]] || ((SECONDS >= deadline)); then
+      echo "$answer" >&2
+      return 1
+    fi
+    sleep 0.5
+  done
+}
+
 # Identity of the macOS application. The Accessibility permission is tied to the bundle
 # identifier and the signing certificate: changing either makes every user grant it again.
 BUNDLE_ID="io.github.vasylherman.UDSpace"

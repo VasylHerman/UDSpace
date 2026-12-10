@@ -32,8 +32,7 @@ HOOK
 fi
 
 # The settings come from the main checkout, so a worker cannot loosen them on its own branch.
-herdr agent start "work-$issue" --kind claude --pane "$pane" -- \
-  --model "${UDSPACE_WORKER_MODEL:-opus}" --settings "$ROOT/.claude/worker.settings.json" >/dev/null \
-  || die "the worker did not become ready; look at pane $pane (herdr agent read work-$issue)"
+start_agent "work-$issue" "$pane" "$ROOT/.claude/worker.settings.json" "${UDSPACE_WORKER_MODEL:-opus}" \
+  || die "the worker did not start in pane $pane; its worktree is $path (remove it with: mise run agent:land $issue)"
 herdr agent prompt "work-$issue" "You are the worker for issue #$issue of this repository. Read it with 'gh issue view $issue', then follow the section 'Working with several agents' in CLAUDE.md. Work only in this worktree and only on this issue. When 'mise run ci' passes, commit on this branch and report what you changed, what you checked and what you could not check. Never push." >/dev/null
 say "worker 'work-$issue' is working on #$issue in $path (branch $branch)"
