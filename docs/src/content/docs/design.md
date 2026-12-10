@@ -284,15 +284,42 @@ To the extension:
 | `hello` | `protocol`, `udspace` | The answer to a hello whose protocol UDSpace knows. |
 | `refuse` | `reason` | The answer to a hello UDSpace cannot accept; the connection ends after it. |
 | `send_snapshot` | | Send a `snapshot`. |
-| `set_frame` | `window`, `frame` | Put a window at this frame. For an X11 window the position and the size are asked for in two calls. |
-| `focus` | `window` | Give a window keyboard focus. |
+| `set_frame` | `window`, `frame` | Put a window at this frame. The position is asked for again in a call of its own. |
+| `focus` | `window` | Give a window keyboard focus and raise it. |
 | `hide` | `window` | Minimize a window, without animation: its workspace is not shown. |
 | `show` | `window` | Show a window that `hide` minimized. |
-| `close` | `window` | Ask a window to close. |
+| `close` | `window` | Ask a window to close, as its close button does. |
 | `move_pointer` | `x`, `y`, `unless_within` | Move the pointer, unless it is inside the frame `unless_within` when that is given. |
 | `bind_keys` | `keys` | Take exactly these key combinations and give back every other. A combination is modifiers and a key joined by dashes, such as `alt-shift-h`; `cmd` is the Super key. |
 | `move_fullscreen` | `window`, `to` | Have a window in full screen on the monitor whose usable frame is `to`. |
 | `message` | `text` | Tell the user something. |
+
+How the extension carries out the orders that place windows:
+
+- **`set_frame`** first leaves the maximized state, which includes a window tiled to half the
+  screen: the shell keeps a maximized window at the size of the monitor. GNOME 46 names the
+  calls for that state differently from GNOME 50; the extension looks for the old call rather
+  than guess from the version. Then it asks for the frame. A window that refuses the size also
+  ignores the position asked for in the same call, a window of an X11 application as well as a
+  terminal on Wayland given less than its smallest size, so every window gets a second call for
+  the position alone.
+- **The frame a window really took** comes a moment after the call. The reporter takes the frame
+  asked for as the frame UDSpace knows, and sends `window_frame` once the window has not changed
+  for 0.1 s when the frame is another one, such as a terminal that sizes in steps of a
+  character. A window that does not change at all within 0.5 s refused the frame, and its frame
+  is sent then. A minimized window takes its frame only when it is shown, and is reported then.
+- **A window larger than its place** that kept the top-left corner it was given has a smallest
+  size: the core remembers it and takes the room from its neighbour, as when the user pulls an
+  edge, down to the neighbour's own smallest size. A report of a frame asked for earlier is late
+  and only leads to asking again. Any other frame that is not the one asked for is asked for
+  again at most twice, then kept. See
+  [decision 40](../decisions/0040-a-window-that-needs-more-room-takes-it-from-its-neighbour/).
+- **`focus`** activates the window with the current time of the shell, which works without an
+  action of the user, and raises it. **`close`** asks the window to close; an application may
+  ask the user first. A message for a window that is gone is left out.
+- **`move_pointer`** reads where the pointer is and leaves it there when it is inside
+  `unless_within`.
+- An order that is not as the protocol says is logged by the extension and left out.
 
 The types of every message are in `crates/udspace-linux/src/protocol.rs`, which the tests use to
 stand in for the extension. A session recorded from the extension on GNOME Shell 46,

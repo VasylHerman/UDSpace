@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod grab;
 mod hover;
+mod min_size;
 mod persist;
 
 use crate::arrange::{Arrange, Fullscreen};
@@ -261,6 +262,10 @@ pub struct Engine {
     windows: BTreeMap<WindowId, WindowInfo>,
     /// The frame last asked for, and how often it was asked again after the window left it.
     requested: BTreeMap<WindowId, (Rect, u8)>,
+    /// The last frames asked for each window, newest last: a report of one of them is old.
+    asked_before: BTreeMap<WindowId, Vec<Rect>>,
+    /// The smallest size learned for each window that took more room than its place.
+    smallest: BTreeMap<WindowId, min_size::Smallest>,
     /// Frames of floating windows from before they went fullscreen.
     restore: BTreeMap<WindowId, Rect>,
     hidden: BTreeSet<WindowId>,
@@ -317,6 +322,8 @@ impl Engine {
             mode: MAIN_MODE.to_owned(),
             windows: BTreeMap::new(),
             requested: BTreeMap::new(),
+            asked_before: BTreeMap::new(),
+            smallest: BTreeMap::new(),
             restore: BTreeMap::new(),
             hidden: BTreeSet::new(),
             states: BTreeMap::new(),
@@ -397,6 +404,7 @@ impl Engine {
                 if let Some(info) = self.windows.get_mut(&window) {
                     info.frame = frame;
                 }
+                self.took_frame(&window, frame);
             }
             Event::WindowState { window, state } => {
                 if state == WindowState::Normal {
@@ -823,6 +831,8 @@ impl Engine {
         let _ = self.tree.remove_window(window);
         self.windows.remove(window);
         self.requested.remove(window);
+        self.asked_before.remove(window);
+        self.smallest.remove(window);
         self.restore.remove(window);
         self.hidden.remove(window);
         self.states.remove(window);
@@ -1232,6 +1242,7 @@ impl Engine {
                     self.restore.entry(window.clone()).or_insert(info.frame);
                 }
                 info.frame = frame;
+                min_size::remember_asked(&mut self.asked_before, &window, frame);
                 self.effects.push(Effect::SetFrame { window, frame });
             }
         }

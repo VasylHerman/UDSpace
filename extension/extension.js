@@ -12,6 +12,7 @@ import * as Config from 'resource:///org/gnome/shell/misc/config.js';
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import { Actions } from './actions.js';
 import { Connection, socketPath } from './connection.js';
 import { Indicator } from './indicator.js';
 import { Reporter } from './reporter.js';
@@ -34,6 +35,7 @@ export default class UDSpaceExtension extends Extension {
 
         const reporter = new Reporter(line => this._connection?.send(line));
         this._reporter = reporter;
+        const actions = new Actions(reporter);
 
         const connection = new Connection({
             path: socketPath(),
@@ -49,9 +51,11 @@ export default class UDSpaceExtension extends Extension {
                         this._toldRefusal = '';
                     }
                 },
-                onMessage: name => {
+                onMessage: (name, body) => {
                     if (name === 'send_snapshot')
                         reporter.sendSnapshot();
+                    else
+                        actions.handle(name, body);
                 },
             },
         });

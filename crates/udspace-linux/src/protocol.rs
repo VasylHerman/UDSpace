@@ -222,8 +222,8 @@ pub enum ToShell {
     },
     /// Send a [`FromShell::Snapshot`]. Reports sent before the snapshot are not used.
     SendSnapshot {},
-    /// Put a window at this frame. For a window of an X11 application, ask for the position
-    /// and the size in two calls.
+    /// Put a window at this frame: ask for the position and the size, then for the position
+    /// alone, which a window that refuses the size ignores in the first call.
     SetFrame {
         /// Its number.
         window: String,

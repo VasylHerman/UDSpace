@@ -70,6 +70,34 @@ test('a frame is reported when it differs from the one reported last', () => {
     assert.deepEqual(reports.frame('8', frame), [], 'a window not reported has no frame to report');
 });
 
+test('a window that refuses the frame asked for is reported with the frame it has', () => {
+    const reports = new Reports();
+    reports.opened(window());
+    const asked = { x: 0, y: 32, width: 400, height: 1048 };
+    reports.asked('7', asked);
+    // It did not change at all: the frame it still has is not the one UDSpace takes it to have.
+    assert.deepEqual(
+        JSON.parse(reports.frame('7', window().frame)[0]),
+        { window_frame: { window: '7', frame: window().frame } });
+});
+
+test('a window that took the frame asked for is not reported again', () => {
+    const reports = new Reports();
+    reports.opened(window());
+    const asked = { x: 0, y: 32, width: 400, height: 1048 };
+    reports.asked('7', asked);
+    assert.deepEqual(reports.frame('7', { ...asked }), []);
+    // A terminal sizes in steps of a character.
+    assert.deepEqual(names(reports.frame('7', { ...asked, width: 397, height: 1039 })), ['window_frame']);
+});
+
+test('a frame asked for a window that was not reported is not remembered', () => {
+    const reports = new Reports();
+    reports.asked('9', { x: 0, y: 0, width: 10, height: 10 });
+    assert.equal(reports.has('9'), false);
+    assert.deepEqual(reports.frame('9', { x: 0, y: 0, width: 20, height: 20 }), []);
+});
+
 test('a change of the title reports the whole window with the frame and state reported last', () => {
     const reports = new Reports();
     reports.opened(window());
