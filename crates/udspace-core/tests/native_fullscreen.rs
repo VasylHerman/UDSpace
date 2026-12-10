@@ -216,3 +216,26 @@ fn when_udspace_starts_with_a_fullscreen_window_on_the_second_monitor_then_it_go
     assert_eq!(sim.focused(), "a-new");
     assert_eq!(sim.hidden(), "");
 }
+
+#[test]
+fn when_two_windows_of_one_application_are_found_in_another_order_then_each_keeps_its_workspace() {
+    let mut sim = Sim::single("");
+    sim.command("workspace 7");
+    sim.open_window("web.1", "web", "Start", WindowKind::Normal);
+    sim.set_state("web.1", WindowState::NativeFullscreen);
+    sim.command("workspace 3");
+    sim.open_window("web.2", "web", "Start", WindowKind::Normal);
+    let saved = sim.engine.saved();
+
+    // After the restart the windows are numbered the other way round.
+    let sim = sim.restart("", Some(saved), |id| {
+        if id == "web.1" { "web.2" } else { "web.1" }.to_owned()
+    });
+
+    assert_eq!(workspace_of(&sim, "web.2"), "7", "{}", sim.tree());
+    assert_eq!(workspace_of(&sim, "web.1"), "3", "{}", sim.tree());
+    assert_eq!(
+        sim.engine.window_state(&WindowId::new("web.2")),
+        WindowState::NativeFullscreen
+    );
+}

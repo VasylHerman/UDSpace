@@ -93,6 +93,18 @@ pub struct Window {
     pub app: String,
     /// Its title.
     pub title: String,
+    /// Whether it is in the fullscreen of the system, on a desktop of its own. It tells two
+    /// windows of one application apart that have the same title.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub fullscreen: bool,
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "the signature serde asks for"
+)]
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 impl Saved {
@@ -143,13 +155,21 @@ impl Saved {
 /// Decides which window of now is which saved window. The answer maps the identifier of a
 /// saved window to the identifier of the window that takes its place.
 ///
-/// The closest match wins: first the same identifier, application and title; then the same
-/// application and title; then the same identifier and application; last any window of the
-/// same application, in order. A window takes the place of one saved window at most.
+/// The closest match wins. Windows in the same state (in the fullscreen of the system or not)
+/// are matched first: the same identifier, application and title; then the same application
+/// and title; then the same identifier and application; then any window of the same
+/// application, in order. The identifier counts for less than it seems: it holds the order in
+/// which the windows of an application were found, which can differ from one start to the
+/// next. Windows left over are then matched the same way without looking at the state. A
+/// window takes the place of one saved window at most.
 #[must_use]
 pub fn pair(saved: &[&Window], now: &[Window]) -> BTreeMap<String, String> {
     type Same = fn(&Window, &Window) -> bool;
-    let rounds: [Same; 4] = [
+    let rounds: [Same; 8] = [
+        |a, b| a.fullscreen == b.fullscreen && a.app == b.app && a.id == b.id && a.title == b.title,
+        |a, b| a.fullscreen == b.fullscreen && a.app == b.app && a.title == b.title,
+        |a, b| a.fullscreen == b.fullscreen && a.app == b.app && a.id == b.id,
+        |a, b| a.fullscreen == b.fullscreen && a.app == b.app,
         |a, b| a.app == b.app && a.id == b.id && a.title == b.title,
         |a, b| a.app == b.app && a.title == b.title,
         |a, b| a.app == b.app && a.id == b.id,
@@ -184,6 +204,14 @@ mod tests {
             id: id.to_owned(),
             app: app.to_owned(),
             title: title.to_owned(),
+            fullscreen: false,
+        }
+    }
+
+    fn fullscreen(id: &str, app: &str, title: &str) -> Window {
+        Window {
+            fullscreen: true,
+            ..window(id, app, title)
         }
     }
 
@@ -205,6 +233,36 @@ mod tests {
             paired(&windows, &windows),
             pairs(&[("1.1", "1.1"), ("1.2", "1.2")])
         );
+    }
+
+    #[test]
+    fn when_two_windows_with_one_title_were_found_in_another_order_then_the_state_decides() {
+        let saved = [
+            fullscreen("1.1", "web", "Start"),
+            window("1.2", "web", "Start"),
+        ];
+        let now = [
+            window("1.1", "web", "Start"),
+            fullscreen("1.2", "web", "Start"),
+        ];
+        assert_eq!(
+            paired(&saved, &now),
+            pairs(&[("1.1", "1.2"), ("1.2", "1.1")])
+        );
+    }
+
+    #[test]
+    fn when_a_window_left_fullscreen_meanwhile_then_it_is_still_matched() {
+        let saved = [fullscreen("1.1", "web", "Start")];
+        let now = [window("1.1", "web", "Start")];
+        assert_eq!(paired(&saved, &now), pairs(&[("1.1", "1.1")]));
+    }
+
+    #[test]
+    fn when_a_layout_was_saved_without_the_state_then_it_still_reads() {
+        let window: Window =
+            serde_json::from_str(r#"{"id":"1.1","app":"web","title":"Start"}"#).unwrap();
+        assert!(!window.fullscreen);
     }
 
     #[test]

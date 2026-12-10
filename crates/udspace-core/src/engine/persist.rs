@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{Engine, Home, WindowInfo};
+use super::{Engine, Home, WindowInfo, WindowState};
 use crate::config::Layout;
 use crate::monitors::MonitorId;
 use crate::saved::{self, Saved};
@@ -117,6 +117,7 @@ impl Engine {
             id: id.as_str().to_owned(),
             app: info.app_id.clone(),
             title: info.title.clone(),
+            fullscreen: self.states.get(id) == Some(&WindowState::NativeFullscreen),
         })
     }
 
@@ -206,6 +207,7 @@ impl Engine {
                 id: info.id.as_str().to_owned(),
                 app: info.app_id.clone(),
                 title: info.title.clone(),
+                fullscreen: self.states.get(&info.id) == Some(&WindowState::NativeFullscreen),
             })
             .collect();
         let pairs = saved::pair(&saved.windows(), &now);
