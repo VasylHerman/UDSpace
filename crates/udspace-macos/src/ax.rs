@@ -9,10 +9,21 @@ use std::ptr::{self, NonNull};
 
 use objc2_application_services::{AXError, AXObserver, AXUIElement, AXValue, AXValueType};
 use objc2_core_foundation::{
-    CFArray, CFBoolean, CFRetained, CFRunLoop, CFRunLoopSource, CFString, CFType, CGPoint, CGSize,
-    kCFRunLoopDefaultMode,
+    CFArray, CFBoolean, CFData, CFRetained, CFRunLoop, CFRunLoopSource, CFString, CFType, CGPoint,
+    CGSize, kCFRunLoopDefaultMode,
 };
 use udspace_core::layout::Rect;
+
+#[link(name = "ApplicationServices", kind = "framework")]
+unsafe extern "C" {
+    /// Makes the handle of an element from the token that identifies it. The function is not
+    /// in the public headers of the Accessibility framework, but it is part of it and needs
+    /// no other permission. See decision 35 of the docs.
+    fn _AXUIElementCreateWithRemoteToken(token: &CFData) -> *mut AXUIElement;
+}
+
+/// The tag in a token that marks an element of an application's own interface.
+const TOKEN_TAG: i32 = 0x636f_636f;
 
 /// Why an Accessibility call gave no value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,6 +77,23 @@ impl Element {
     pub fn application(pid: i32) -> Self {
         // SAFETY: the function accepts any process identifier and returns a new object.
         Self(unsafe { AXUIElement::new_application(pid) })
+    }
+
+    /// The handle of the element an application numbered `number`, whether or not it exists.
+    /// Unlike the list of windows, this reaches windows on desktops that are not shown, such
+    /// as the one of a window in the fullscreen of macOS. Asks nothing of the application.
+    #[must_use]
+    pub fn by_number(pid: i32, number: u64) -> Option<Self> {
+        let mut token = [0_u8; 20];
+        token[0..4].copy_from_slice(&pid.to_ne_bytes());
+        token[8..12].copy_from_slice(&TOKEN_TAG.to_ne_bytes());
+        token[12..20].copy_from_slice(&number.to_ne_bytes());
+        let token = CFData::from_bytes(&token);
+        // SAFETY: the token is a valid data object for the whole call; the function reads it
+        // and returns a new element or null.
+        let element = NonNull::new(unsafe { _AXUIElementCreateWithRemoteToken(&token) })?;
+        // SAFETY: the function follows the "create" rule, so the caller owns the object.
+        Some(Self(unsafe { CFRetained::from_raw(element) }))
     }
 
     /// The process the element belongs to. Asks nothing of the application.

@@ -62,6 +62,11 @@ const APPLICATION_NOTICES: [&str; 10] = [
 /// The announcement that a window closed, listened to on each window.
 const DESTROYED: &str = "AXUIElementDestroyed";
 
+/// How many element numbers of an application are tried when looking for its windows in the
+/// fullscreen of macOS, and for how long at most.
+const ELEMENT_NUMBERS: u64 = 1000;
+const ELEMENT_SEARCH: Duration = Duration::from_millis(250);
+
 /// What a worker found out.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Report {
@@ -111,6 +116,8 @@ enum Request {
     Close(WindowId),
     /// Show the application again after the system hid it.
     Unhide,
+    /// Bring the application to the front, with whatever window it gives focus to.
+    BringToFront,
     /// Another desktop came into view.
     DesktopChanged,
     /// The screen went out of use (`true`) or is in use again (`false`).
@@ -238,6 +245,11 @@ impl Worker {
         let _ = self.requests.send(Request::Unhide);
     }
 
+    /// Orders the application to the front. macOS shows the desktop it has windows on.
+    pub fn bring_to_front(&self) {
+        let _ = self.requests.send(Request::BringToFront);
+    }
+
     /// Orders a window closed, the way its close button does.
     pub fn close(&self, window: WindowId) {
         let _ = self.requests.send(Request::Close(window));
@@ -301,6 +313,7 @@ impl State {
         self.element.set_timeout(CALL_TIMEOUT_SECONDS);
         self.listen();
         self.scan();
+        self.find_fullscreen_elsewhere();
         self.check_states();
         (self.report)(Report::Looked);
         loop {
@@ -336,7 +349,8 @@ impl State {
                     | Request::Orders
                     | Request::Focus(_)
                     | Request::Monitors(_)
-                    | Request::DesktopChanged,
+                    | Request::DesktopChanged
+                    | Request::BringToFront,
                 )
                 | Err(RecvTimeoutError::Timeout)
                     if self.away => {}
@@ -358,6 +372,9 @@ impl State {
                 }
                 Ok(Request::Unhide) => {
                     let _ = self.element.set_flag("AXHidden", false);
+                }
+                Ok(Request::BringToFront) => {
+                    let _ = self.element.set_flag("AXFrontmost", true);
                 }
                 Err(RecvTimeoutError::Timeout) => {
                     self.listen();
@@ -516,10 +533,18 @@ impl State {
         // An application can close a window and keep it for later. Such a window still
         // answers, so the list of the application decides: a window that is not on it is
         // closed. It is remembered until it is destroyed, in case it is shown again.
+        // A window in the fullscreen of macOS is on a desktop of its own, listed only while
+        // that desktop is shown: being missing says nothing about it.
+        let in_fullscreen: Vec<Element> = self
+            .states
+            .iter()
+            .filter(|(_, state)| **state == WindowState::NativeFullscreen)
+            .filter_map(|(id, _)| self.known.handle_of(id).cloned())
+            .collect();
         let closed = self
             .known
             .put_away_where(Instant::now(), NEW_WINDOW_GRACE, |window| {
-                !windows.contains(window)
+                !windows.contains(window) && !in_fullscreen.contains(window)
             });
         // Whether a missing window is closed is decided a moment later: look again then.
         if self.known.has_unexplained_missing() {
@@ -532,6 +557,37 @@ impl State {
         self.known
             .forget_put_away_where(|window| window.string("AXRole") == Err(Failure::Gone));
         self.report_focus(false);
+    }
+
+    /// Reports the windows in the fullscreen of macOS that are on a desktop not shown now. The
+    /// list of windows of an application leaves them out, so its elements are tried by number.
+    /// Other windows found this way are left alone: they are on another desktop.
+    fn find_fullscreen_elsewhere(&mut self) {
+        let Ok(listed) = self.element.windows() else {
+            return;
+        };
+        let started = Instant::now();
+        for number in 0..ELEMENT_NUMBERS {
+            if started.elapsed() >= ELEMENT_SEARCH {
+                break;
+            }
+            let Some(element) = Element::by_number(self.app.pid, number) else {
+                continue;
+            };
+            if listed.contains(&element) || self.known.id_of(&element).is_some() {
+                continue;
+            }
+            element.set_timeout(CALL_TIMEOUT_SECONDS);
+            match element.string("AXRole") {
+                Ok(role) if role == "AXWindow" => {}
+                // An application that does not answer is not asked a thousand times.
+                Err(Failure::NoAnswer) => return,
+                _ => continue,
+            }
+            if element.flag("AXFullScreen") == Ok(true) {
+                self.admit(&element);
+            }
+        }
     }
 
     /// Reports as gone every known window that does not exist any more.

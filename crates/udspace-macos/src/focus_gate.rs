@@ -4,6 +4,9 @@
 //! report the window that had focus before. Believing such a late report would undo the
 //! command. So after an order, reports about other windows are held back until macOS reports
 //! the ordered window or a short time is over.
+//!
+//! An order can also be for no window: the desktop is brought back, and the application that
+//! shows it reports a window of its own that UDSpace did not ask for. Such reports are dropped.
 
 use std::time::{Duration, Instant};
 
@@ -15,8 +18,8 @@ const WAIT: Duration = Duration::from_millis(500);
 /// Decides which focus reports of macOS reach the window manager.
 #[derive(Debug, Default)]
 pub struct FocusGate {
-    /// The window UDSpace ordered focused, and until when to wait for it.
-    ordered: Option<(WindowId, Instant)>,
+    /// The window UDSpace ordered focused, or `None` for the desktop, and until when to wait.
+    ordered: Option<(Option<WindowId>, Instant)>,
     /// The last report held back while waiting.
     held: Option<WindowId>,
 }
@@ -24,7 +27,13 @@ pub struct FocusGate {
 impl FocusGate {
     /// UDSpace ordered this window focused.
     pub fn order(&mut self, window: WindowId, now: Instant) {
-        self.ordered = Some((window, now + WAIT));
+        self.ordered = Some((Some(window), now + WAIT));
+        self.held = None;
+    }
+
+    /// UDSpace ordered the desktop shown, with no window focused.
+    pub fn order_desktop(&mut self, now: Instant) {
+        self.ordered = Some((None, now + WAIT));
         self.held = None;
     }
 
@@ -33,7 +42,7 @@ impl FocusGate {
     pub fn report(&mut self, window: WindowId, now: Instant) -> Option<WindowId> {
         match &self.ordered {
             Some((ordered, until)) if now < *until => {
-                if *ordered == window {
+                if ordered.as_ref() == Some(&window) {
                     self.ordered = None;
                     self.held = None;
                     Some(window)
@@ -60,9 +69,11 @@ impl FocusGate {
     /// one never got focus: that is where focus really is.
     pub fn expire(&mut self, now: Instant) -> Option<WindowId> {
         match &self.ordered {
-            Some((_, until)) if now >= *until => {
+            Some((ordered, until)) if now >= *until => {
+                let for_a_window = ordered.is_some();
                 self.ordered = None;
-                self.held.take()
+                let held = self.held.take();
+                held.filter(|_| for_a_window)
             }
             _ => None,
         }
@@ -126,6 +137,20 @@ mod tests {
         assert_eq!(gate.expire(now + Duration::from_millis(100)), None);
         assert_eq!(gate.expire(now + WAIT), Some(id("a")));
         assert_eq!(gate.deadline(), None);
+    }
+
+    #[test]
+    fn when_the_desktop_was_ordered_then_reports_meanwhile_are_dropped() {
+        let mut gate = FocusGate::default();
+        let now = Instant::now();
+        gate.order_desktop(now);
+        assert_eq!(gate.report(id("a"), now + Duration::from_millis(20)), None);
+        assert_eq!(gate.expire(now + WAIT), None);
+        assert_eq!(gate.deadline(), None);
+        assert_eq!(
+            gate.report(id("a"), now + WAIT + Duration::from_millis(10)),
+            Some(id("a"))
+        );
     }
 
     #[test]

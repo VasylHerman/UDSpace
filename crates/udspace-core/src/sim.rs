@@ -3,13 +3,17 @@
 //! It exists for scenario tests, which read like a session: open windows, press keys, look at
 //! the frames. It behaves like a well-mannered system: a new window gets focus, a window asked
 //! to close does close, and every frame that is set is taken.
+//!
+//! A window in the fullscreen of the system is shown on a screen of its own, the way macOS
+//! does it: focusing it brings that screen, focusing any other window or
+//! [`Effect::ShowDesktop`] brings the desktop back. [`Sim::screen`] tells which is shown.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use crate::command::Command;
 use crate::config::Config;
-use crate::engine::{Capabilities, Effect, Engine, Event, WindowInfo, WindowKind};
+use crate::engine::{Capabilities, Effect, Engine, Event, WindowInfo, WindowKind, WindowState};
 use crate::keys::KeyCombo;
 use crate::layout::Rect;
 use crate::monitors::{Monitor, MonitorId};
@@ -20,6 +24,7 @@ use crate::tree::WindowId;
 struct SimWindow {
     info: WindowInfo,
     hidden: bool,
+    state: WindowState,
 }
 
 /// A simulated session.
@@ -30,6 +35,8 @@ pub struct Sim {
     monitors: Vec<Monitor>,
     windows: BTreeMap<WindowId, SimWindow>,
     focused: Option<WindowId>,
+    /// The window in the fullscreen of the system whose screen is shown instead of the desktop.
+    fullscreen_screen: Option<WindowId>,
     pointer: (i32, i32),
     hotkeys: Vec<KeyCombo>,
     messages: Vec<String>,
@@ -68,6 +75,7 @@ impl Sim {
             monitors,
             windows: BTreeMap::new(),
             focused: None,
+            fullscreen_screen: None,
             pointer: (0, 0),
             hotkeys: Vec::new(),
             messages: Vec::new(),
@@ -86,7 +94,9 @@ impl Sim {
 
     /// UDSpace ends and starts again on the same system: the monitors and windows stay, the
     /// window manager is new and is given `saved` to build. Every window is in sight again,
-    /// as after UDSpace ended, and gets the identifier `new_id` makes from its old one.
+    /// as after UDSpace ended, and gets the identifier `new_id` makes from its old one. What
+    /// the system did to a window, such as fullscreen, is reported before the first scan, as
+    /// the macOS backend does.
     ///
     /// # Panics
     ///
@@ -112,6 +122,7 @@ impl Sim {
                 let window = SimWindow {
                     info,
                     hidden: false,
+                    state: window.state,
                 };
                 (renamed(id), window)
             })
@@ -121,6 +132,7 @@ impl Sim {
             monitors: self.monitors.clone(),
             windows,
             focused: self.focused.as_ref().map(renamed),
+            fullscreen_screen: self.fullscreen_screen.as_ref().map(renamed),
             pointer: self.pointer,
             hotkeys: Vec::new(),
             messages: Vec::new(),
@@ -129,6 +141,18 @@ impl Sim {
         };
         if let Some(saved) = saved {
             sim.engine.restore(saved);
+        }
+        let states: Vec<Event> = sim
+            .windows
+            .iter()
+            .filter(|(_, window)| window.state != WindowState::Normal)
+            .map(|(id, window)| Event::WindowState {
+                window: id.clone(),
+                state: window.state,
+            })
+            .collect();
+        for event in states {
+            sim.send(event);
         }
         sim.scan();
         sim
@@ -172,7 +196,18 @@ impl Sim {
                     window.info.frame = *frame;
                 }
             }
-            Effect::Focus(window) => self.focused = Some(window.clone()),
+            Effect::Focus(window) => {
+                self.focused = Some(window.clone());
+                self.fullscreen_screen = self
+                    .windows
+                    .get(window)
+                    .filter(|known| known.state == WindowState::NativeFullscreen)
+                    .map(|_| window.clone());
+            }
+            Effect::ShowDesktop => {
+                self.fullscreen_screen = None;
+                self.focused = None;
+            }
             Effect::Hide(window) => {
                 if let Some(window) = self.windows.get_mut(window) {
                     window.hidden = true;
@@ -238,6 +273,7 @@ impl Sim {
             SimWindow {
                 info: info.clone(),
                 hidden: false,
+                state: WindowState::Normal,
             },
         );
         self.send(Event::WindowAppeared(info));
@@ -255,6 +291,30 @@ impl Sim {
             self.focused = None;
         }
         self.send(Event::WindowGone(id));
+    }
+
+    /// The system minimizes a window, puts it in its own fullscreen, or undoes that. A window
+    /// put in fullscreen gets a screen of its own, which is shown and has focus.
+    pub fn set_state(&mut self, name: &str, state: WindowState) {
+        let id = WindowId::new(name);
+        if let Some(window) = self.windows.get_mut(&id) {
+            window.state = state;
+        }
+        match state {
+            WindowState::NativeFullscreen => {
+                self.fullscreen_screen = Some(id.clone());
+                self.focused = Some(id.clone());
+            }
+            _ if self.fullscreen_screen.as_ref() == Some(&id) => self.fullscreen_screen = None,
+            _ => {}
+        }
+        self.send(Event::WindowState {
+            window: id.clone(),
+            state,
+        });
+        if state == WindowState::NativeFullscreen {
+            self.send(Event::WindowFocused(id));
+        }
     }
 
     /// The user clicks a window.
@@ -374,6 +434,15 @@ impl Sim {
             .map(|(id, _)| id.as_str())
             .collect();
         names.join(" ")
+    }
+
+    /// What the fake system shows: `desktop`, or `fullscreen <name>` for the screen of a window
+    /// in its fullscreen.
+    #[must_use]
+    pub fn screen(&self) -> String {
+        self.fullscreen_screen
+            .as_ref()
+            .map_or_else(|| "desktop".to_owned(), |id| format!("fullscreen {id}"))
     }
 
     /// The name of the window the fake system has focused, or `-`.

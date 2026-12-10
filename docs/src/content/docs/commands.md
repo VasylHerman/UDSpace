@@ -133,7 +133,13 @@ These commands work on tiled windows. On a floating window they change nothing a
   and then turns the container each time; `layout floating tiling` takes a window out of the
   tiles and puts it back.
 - **`fullscreen`** makes the focused window cover its monitor, without gaps, and ends that when
-  repeated. One window per workspace can be fullscreen.
+  repeated. One window per workspace can be fullscreen. The window stays on the desktop with the
+  others, and switching workspaces is instant.
+- **The full screen of macOS**, from the green button of a window or from the **View** menu, is
+  another thing: macOS gives the window a desktop of its own and slides to it. UDSpace leaves such
+  a window out of the tiles but keeps it on its workspace. Switching to that workspace brings its
+  desktop; switching to another workspace brings the desktop back, also when that workspace is
+  empty. When the window leaves the full screen, it returns to its place.
 - **`flatten-workspace-tree`** removes all nested containers: every window sits directly on the
   workspace with an equal share.
 
