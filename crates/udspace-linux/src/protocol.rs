@@ -58,7 +58,7 @@ impl From<Frame> for Rect {
 }
 
 /// A monitor as the shell reports it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ShellMonitor {
     /// The name of the connector, such as `DP-1`. It stays the same when the monitor is
     /// unplugged and plugged in again.
@@ -69,10 +69,19 @@ pub struct ShellMonitor {
     pub frame: Frame,
     /// The part windows may use: the frame without the top bar.
     pub usable: Frame,
+    /// How many pixels of the monitor make one logical pixel, such as 2 on a display of high
+    /// density.
+    #[serde(default = "one")]
+    pub scale: f64,
     /// Whether the shell treats it as the primary monitor.
     pub primary: bool,
     /// Whether it is the display built into the computer.
     pub built_in: bool,
+}
+
+/// The scale of a monitor that does not say.
+fn one() -> f64 {
+    1.0
 }
 
 /// What the user or the system did to a window. A window the extension minimized itself to
@@ -85,6 +94,8 @@ pub enum State {
     Normal,
     /// Minimized by the user or by its application.
     Minimized,
+    /// Maximized by the user or by its application.
+    Maximized,
     /// In full screen.
     Fullscreen,
 }
@@ -122,7 +133,7 @@ pub struct ShellWindow {
 }
 
 /// A message from the extension.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FromShell {
     /// The first line of a connection.
@@ -149,6 +160,12 @@ pub enum FromShell {
     /// A window opened.
     WindowOpened {
         /// The window.
+        window: ShellWindow,
+    },
+    /// What the shell says about a window changed: its title, application or kind. The frame
+    /// and the state are the ones reported last.
+    WindowChanged {
+        /// The window as it is now.
         window: ShellWindow,
     },
     /// A window closed.

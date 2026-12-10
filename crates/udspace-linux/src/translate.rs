@@ -51,7 +51,8 @@ pub fn window_info(window: &ShellWindow) -> Option<WindowInfo> {
 #[must_use]
 pub fn window_state(state: State) -> WindowState {
     match state {
-        State::Normal => WindowState::Normal,
+        // A maximized window is still in the layout: the core puts it back in its place.
+        State::Normal | State::Maximized => WindowState::Normal,
         State::Minimized => WindowState::Minimized,
         State::Fullscreen => WindowState::NativeFullscreen,
     }

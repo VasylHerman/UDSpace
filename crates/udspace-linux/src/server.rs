@@ -133,6 +133,9 @@ fn listen_within(
 ) -> io::Result<Listening> {
     if let Some(dir) = path.parent() {
         DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+        // A directory that was there already keeps the mode it had, as one made by an older
+        // UDSpace or another program: the mode is set whether it was made here or not.
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
     }
     if UnixStream::connect(path).is_ok() {
         return Err(io::Error::new(
@@ -327,6 +330,19 @@ mod tests {
         assert_eq!(mode(path.parent().expect("a directory")), 0o700);
         listening.stop();
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn when_the_directory_of_the_socket_is_open_to_others_then_it_is_closed_to_them() {
+        let path = socket("open-directory");
+        let dir = path.parent().expect("a directory");
+        fs::create_dir_all(dir).expect("made");
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o775)).expect("opened");
+        let (inputs, _received) = mpsc::channel();
+        let listening = listen(&path, inputs).expect("listening");
+        let mode = fs::metadata(dir).expect("there").permissions().mode() & 0o777;
+        assert_eq!(mode, 0o700);
+        listening.stop();
     }
 
     #[test]

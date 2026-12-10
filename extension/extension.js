@@ -14,13 +14,16 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import { Connection, socketPath } from './connection.js';
 import { Indicator } from './indicator.js';
+import { Reporter } from './reporter.js';
 
-/** The extension: an icon in the top bar and the connection to UDSpace. */
+/** The extension: an icon in the top bar, the connection to UDSpace and what it reports. */
 export default class UDSpaceExtension extends Extension {
     /** @type {Indicator | null} */
     _indicator = null;
     /** @type {Connection | null} */
     _connection = null;
+    /** @type {Reporter | null} */
+    _reporter = null;
     /** The last refusal the user was told about, so that a retry does not tell it again. */
     _toldRefusal = '';
 
@@ -29,7 +32,10 @@ export default class UDSpaceExtension extends Extension {
         this._indicator = indicator;
         Main.panel.addToStatusArea(this.uuid, indicator.button);
 
-        this._connection = new Connection({
+        const reporter = new Reporter(line => this._connection?.send(line));
+        this._reporter = reporter;
+
+        const connection = new Connection({
             path: socketPath(),
             shell: Config.PACKAGE_VERSION,
             extension: String(this.metadata['version-name'] ?? this.metadata.version ?? '0'),
@@ -43,17 +49,22 @@ export default class UDSpaceExtension extends Extension {
                         this._toldRefusal = '';
                     }
                 },
-                onMessage: () => {
-                    // Messages after the hello are handled by the issues that add them.
+                onMessage: name => {
+                    if (name === 'send_snapshot')
+                        reporter.sendSnapshot();
                 },
             },
         });
-        this._connection.start();
+        this._connection = connection;
+        reporter.start();
+        connection.start();
     }
 
     disable() {
         this._connection?.stop();
         this._connection = null;
+        this._reporter?.stop();
+        this._reporter = null;
         this._indicator?.destroy();
         this._indicator = null;
         this._toldRefusal = '';

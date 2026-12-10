@@ -27,7 +27,7 @@ All conditions in one rule must match.
 
 | Key | Matches when |
 | --- | --- |
-| `if.app-id` | The application's identifier equals this value: on macOS the bundle identifier, on Linux the application identifier, such as `org.gnome.Nautilus`, or the window class of an X11 application that has none. |
+| `if.app-id` | The application's identifier equals this value (on macOS, the bundle identifier; on Linux, the name of its `.desktop` file or its window class). |
 | `if.app-name-regex-substring` | The application name contains a match for this regular expression (case-insensitive). |
 | `if.window-title-regex-substring` | The window title contains a match for this regular expression (case-insensitive). |
 | `if.workspace` | The window appeared on this workspace. |
@@ -106,6 +106,20 @@ run = 'move-node-to-workspace M'
 Rules for one platform only can also go in `[[platform.macos.on-window-detected]]` or
 `[[platform.linux.on-window-detected]]`; they are checked after the shared rules. See
 [One file for macOS and Linux](../configuration/#one-file-for-macos-and-linux).
+
+## Finding an application's identifier on Linux
+
+On GNOME the identifier of an application is the name of its `.desktop` file without
+`.desktop`, such as `org.gnome.Nautilus` for `org.gnome.Nautilus.desktop`. An application that
+has no `.desktop` file of its own is known by the identifier it gives its windows. An X11
+application with no `.desktop` file has no identifier of its own: its window class stands in,
+such as `XTerm`.
+
+`udspace list-windows --json` shows the identifier of every open window as `app-id`.
+
+```sh
+udspace list-windows --json
+```
 
 ## Applying rules to windows that are already open
 
