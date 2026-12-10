@@ -39,8 +39,7 @@ OPTIONS:
 
 `udspace <COMMAND> --help` describes one command, for example `udspace resize --help`.
 
-UDSpace has not reached version 1 yet: settings and behaviour can still change.
-Start it with `open -a UDSpace`, so macOS asks for UDSpace and not for your
+Start UDSpace with `open -a UDSpace`, so macOS asks for UDSpace and not for your
 terminal. Stop it from its menu-bar icon or with `pkill -x udspace`.
 Docs: https://vasylherman.github.io/UDSpace/";
 
