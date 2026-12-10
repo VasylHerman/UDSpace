@@ -5,10 +5,8 @@
 //! command. So after an order, reports about other windows are held back until macOS reports
 //! the ordered window or a short time is over.
 //!
-//! An order can also be for no window: the desktop is brought back. The application that shows
-//! the desktop may report a window of its own that UDSpace did not ask for; its reports are
-//! dropped while the wait runs. Reports about other windows are held back as for any order, and
-//! the last one is believed when the wait ends.
+//! An order can also be for no window: the desktop is brought back. Reports about windows are
+//! held back as for any order, and the last one is believed when the wait ends.
 
 use std::time::{Duration, Instant};
 
@@ -58,16 +56,6 @@ impl FocusGate {
                 self.held = None;
                 Some(window)
             }
-        }
-    }
-
-    /// macOS reported that a window of the application that shows the desktop has focus.
-    /// While UDSpace waits for the desktop, that is the desktop coming, not a choice of the
-    /// user: the report is dropped. Otherwise it is treated like [`FocusGate::report`].
-    pub fn report_from_desktop_app(&mut self, window: WindowId, now: Instant) -> Option<WindowId> {
-        match &self.ordered {
-            Some((None, until)) if now < *until => None,
-            _ => self.report(window, now),
         }
     }
 
@@ -150,32 +138,11 @@ mod tests {
     }
 
     #[test]
-    fn when_the_desktop_was_ordered_then_the_desktop_app_is_not_followed() {
-        let mut gate = FocusGate::default();
-        let now = Instant::now();
-        gate.order_desktop(now);
-        let soon = now + Duration::from_millis(20);
-        assert_eq!(gate.report_from_desktop_app(id("finder"), soon), None);
-        assert_eq!(gate.expire(now + WAIT), None);
-        assert_eq!(gate.deadline(), None);
-        // Once the wait is over, a window of that application is followed like any other.
-        let later = now + WAIT + Duration::from_millis(10);
-        assert_eq!(
-            gate.report_from_desktop_app(id("finder"), later),
-            Some(id("finder"))
-        );
-    }
-
-    #[test]
     fn when_another_window_is_focused_while_the_desktop_comes_then_it_is_believed_at_the_end() {
         let mut gate = FocusGate::default();
         let now = Instant::now();
         gate.order_desktop(now);
         assert_eq!(gate.report(id("a"), now + Duration::from_millis(20)), None);
-        assert_eq!(
-            gate.report_from_desktop_app(id("finder"), now + Duration::from_millis(30)),
-            None
-        );
         assert_eq!(gate.report(id("b"), now + Duration::from_millis(40)), None);
         assert_eq!(gate.expire(now + Duration::from_millis(100)), None);
         assert_eq!(gate.expire(now + WAIT), Some(id("b")));
