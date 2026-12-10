@@ -2,8 +2,7 @@
 title: "Status and roadmap"
 ---
 
-UDSpace works on macOS and has not reached version 1 yet. This page is the source of truth for
-what works.
+UDSpace has reached version 1 on macOS. This page is the source of truth for what works.
 
 | Legend | |
 | --- | --- |

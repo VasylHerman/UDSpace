@@ -2,11 +2,6 @@
 title: "Install"
 ---
 
-:::caution
-UDSpace is in early development and has not reached version 1 yet. See
-[Status and roadmap](../roadmap/) for what works and what is still planned.
-:::
-
 ## Homebrew (macOS)
 
 ```sh
