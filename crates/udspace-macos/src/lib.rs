@@ -27,6 +27,7 @@ pub mod on_top;
 pub mod orders;
 pub mod output;
 pub mod panel;
+pub mod park_gate;
 pub mod parking;
 pub mod permission;
 pub mod pointer;
