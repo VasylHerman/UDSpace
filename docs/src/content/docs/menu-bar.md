@@ -33,12 +33,12 @@ Click the text to open the menu.
     web   Mail, Calendar         alt-w
   ```
 
-  The check mark is the active workspace. At the end of a line is the key that switches to the
+  Choose a line to switch to its workspace. The check mark is the active workspace. At the end of a line is the key that switches to the
   workspace, when the `main` mode binds one to `workspace <name>` alone.
 - **With several monitors** the lines are grouped under the name of each monitor, and a dot `•`
   marks the workspace each monitor shows now.
-- **Each workspace line opens a submenu**. Its first line, **Show workspace**, switches to the
-  workspace. Below it is one line per window, with its application and title; floating windows end
+- **Each workspace line also opens a submenu**. Its first line, **Show workspace**, switches to
+  the workspace as well. Below it is one line per window, with its application and title; floating windows end
   with `(floating)`. Choose a window to focus it; when its workspace is not shown, UDSpace shows
   it first.
 - **Stop arranging windows** brings every window back into sight, switches the key bindings off

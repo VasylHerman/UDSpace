@@ -172,10 +172,16 @@ fn build_menu(
             }
             Entry::Submenu {
                 title,
+                action,
                 checked,
                 entries,
             } => {
-                let line = new_line(mtm, title, false);
+                // A click on the line itself sends its action; resting on it opens the submenu.
+                let line = new_line(mtm, title, true);
+                // SAFETY: the target outlives the menu: both are kept in `BAR`.
+                unsafe { line.setTarget(Some(target)) };
+                line.setTag(isize::try_from(actions.len()).unwrap_or(isize::MAX));
+                actions.push(action.clone());
                 set_checked(&line, *checked);
                 line.setSubmenu(Some(&build_menu(mtm, entries, target, actions)));
                 line

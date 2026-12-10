@@ -112,10 +112,12 @@ pub enum Entry {
         /// Whether it has a check mark.
         checked: bool,
     },
-    /// A line that opens a menu of its own.
+    /// A line that opens a menu of its own and can also be chosen itself.
     Submenu {
         /// What the line says.
         title: String,
+        /// What choosing the line itself does.
+        action: Action,
         /// Whether it has a check mark.
         checked: bool,
         /// The lines of the menu it opens.
@@ -334,6 +336,7 @@ impl Status {
             }
             Entry::Submenu {
                 title: title.trim_end().to_owned(),
+                action: Action::Workspace(line.name.clone()),
                 checked: line.focused,
                 entries: windows_menu(line),
             }
@@ -719,6 +722,29 @@ alt-shift-2 = ['workspace 2', 'mode main']
                 "-• 3   notes",
                 "# right",
                 "✓• 2   browser",
+            ]
+        );
+    }
+
+    #[test]
+    fn when_a_workspace_row_is_chosen_then_it_switches_to_that_workspace() {
+        let mut sim = two_monitors(CONFIG);
+        sim.open("editor");
+        sim.command("workspace web");
+        sim.open("browser");
+        let actions: Vec<Action> = status(&sim)
+            .entries()
+            .into_iter()
+            .filter_map(|entry| match entry {
+                Entry::Submenu { action, .. } => Some(action),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            actions,
+            [
+                Action::Workspace("1".to_owned()),
+                Action::Workspace("web".to_owned()),
             ]
         );
     }
