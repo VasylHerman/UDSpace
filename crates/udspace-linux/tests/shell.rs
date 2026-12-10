@@ -25,7 +25,7 @@ use udspace_linux::server::{self, Input, Listening};
 use udspace_linux::session::{Output, Session};
 use udspace_linux::translate;
 
-/// What the session was recorded with.
+/// The config the recorded session is replayed with.
 const CONFIG: &str = "
 [mode.main.binding]
 alt-1 = 'workspace 1'
@@ -33,9 +33,19 @@ alt-3 = 'workspace 3'
 alt-shift-3 = 'move-node-to-workspace 3'
 ";
 
-/// The extension on GNOME Shell 50 with two monitors: windows open, close, are minimized and
-/// change their frame, keys move a window and switch workspaces, a monitor is unplugged.
+/// Recorded from the extension on GNOME Shell 46 in a session with two monitors, with a test
+/// application on Wayland (Notes) and one on X11 (Sketch). Each opens a dialog, a popup menu
+/// and a utility window and closes them, is maximized, in full screen and normal again, and
+/// is resized. Notes ends minimized; Sketch ends with its utility window open. Then the second
+/// monitor is turned off. UDSpace was not running: the frames are the ones the shell chose.
 const RECORDED: &str = include_str!("sessions/two-monitors.jsonl");
+
+/// The window of Notes, the test application on Wayland.
+const NOTES: &str = "2700537403";
+/// The window of Sketch, the test application on X11.
+const SKETCH: &str = "2700537404";
+/// The utility window Sketch leaves open.
+const COLOURS: &str = "2700537411";
 
 /// How long anything over a socket may take.
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -111,6 +121,15 @@ impl FakeShell {
                         hidden: false,
                     },
                 );
+            }
+            FromShell::WindowChanged { window } => {
+                if let Some(known) = self.windows.get_mut(&window.id) {
+                    known.window = ShellWindow {
+                        frame: known.window.frame,
+                        state: known.window.state,
+                        ..window.clone()
+                    };
+                }
             }
             FromShell::WindowClosed { window } => {
                 self.windows.remove(window);
@@ -349,19 +368,52 @@ fn when_a_recorded_session_is_replayed_then_the_shell_shows_what_the_core_decide
     assert!(session.is_ready());
     assert_eq!(shell.refused, None);
     assert_eq!(shell.keys, ["alt-1", "alt-3", "alt-shift-3"]);
+    assert_eq!(shell.monitors.len(), 1, "the second monitor was turned off");
     let (listed, _) = session.command(&list_windows());
-    let placed = workspaces(&listed.stdout);
-    // The menu and the tooltip are not managed, the closed windows are gone, the browser was
-    // moved to workspace 3, and the dialog went along with the window it belongs to.
-    assert_eq!(
-        placed.keys().map(String::as_str).collect::<Vec<_>>(),
-        ["101", "102", "103", "106"]
-    );
-    assert_eq!(placed["106"], "3");
-    assert!(shell.windows["106"].hidden, "workspace 3 is not shown");
-    assert!(!shell.windows["101"].hidden);
-    // The terminal reported a frame it did not keep to and was put back.
-    assert_ne!(shell.windows["101"].window.frame.width, 637);
+    let windows: Vec<Value> = serde_json::from_str(&listed.stdout).expect("JSON");
+    let window = |id: &str| {
+        windows
+            .iter()
+            .find(|window| window["id"] == id)
+            .unwrap_or_else(|| panic!("the core manages {id}"))
+            .clone()
+    };
+    // The dialogs, menus and utility windows that closed are gone, and the menus were never
+    // managed.
+    assert_eq!(windows.len(), 3, "{windows:#?}");
+    // A window of an X11 application has its window class for an application identifier.
+    assert_eq!(window(SKETCH)["app-id"], "Sketch");
+    assert_eq!(window(NOTES)["app-id"], "org.udspace.Notes");
+    assert_eq!(window(NOTES)["title"], "Notes - draft");
+    // The utility window floats, the main window of the X11 application is tiled.
+    assert_eq!(window(COLOURS)["floating"], true);
+    assert_eq!(window(SKETCH)["floating"], false);
+    assert_eq!(shell.windows[NOTES].window.state, State::Minimized);
+}
+
+#[test]
+fn when_dialogs_utility_windows_and_menus_open_then_none_of_them_is_tiled() {
+    let mut session = session();
+    let mut shell = FakeShell::default();
+    for message in recorded() {
+        play(&mut session, &mut shell, &message);
+        let (listed, _) = session.command(&list_windows());
+        let windows: Vec<Value> = serde_json::from_str(&listed.stdout).expect("JSON");
+        for window in &windows {
+            let id = window["id"].as_str().unwrap_or_default();
+            let kind = &shell.windows[id].window.kind;
+            if id != NOTES && id != SKETCH {
+                assert_eq!(window["floating"], true, "{kind} {id} floats");
+            }
+        }
+        if let FromShell::WindowOpened { window } = &message {
+            let listed = windows
+                .iter()
+                .any(|known| known["id"] == window.id.as_str());
+            let menu = window.kind.ends_with("_menu");
+            assert_eq!(listed, !menu, "a {} is managed: {listed}", window.kind);
+        }
+    }
 }
 
 // Over the socket, with either side ending and starting again.
@@ -539,14 +591,23 @@ fn when_the_extension_ends_and_connects_again_then_the_layout_is_kept_and_consis
     let udspace = Udspace::start(&path);
     let mut stand_in = StandIn::connect(&path, FakeShell::default());
     stand_in.play_recorded();
+    // Sketch goes to workspace 3, which is not shown.
+    stand_in.shell.focused = Some(SKETCH.to_owned());
+    stand_in.send(&FromShell::WindowFocused {
+        window: SKETCH.to_owned(),
+    });
+    settle(&udspace, &mut stand_in);
+    udspace.ask(vec!["move-node-to-workspace".to_owned(), "3".to_owned()]);
     let before = workspaces(&settle(&udspace, &mut stand_in));
+    assert_eq!(before[SKETCH], "3");
+    assert!(stand_in.shell.windows[SKETCH].hidden);
     let keys = stand_in.shell.keys.clone();
 
     let mut shell = stand_in.end();
     assert!(shell.windows.values().all(|window| !window.hidden));
     // While the extension was away a window closed and another opened.
     shell.sent(&FromShell::WindowClosed {
-        window: "103".to_owned(),
+        window: COLOURS.to_owned(),
     });
     shell.open("108", "org.gnome.TextEditor");
 
@@ -554,12 +615,12 @@ fn when_the_extension_ends_and_connects_again_then_the_layout_is_kept_and_consis
     stand_in.greet();
     let after = workspaces(&settle(&udspace, &mut stand_in));
     assert_eq!(stand_in.shell.keys, keys);
-    assert!(stand_in.shell.windows["106"].hidden);
+    assert!(stand_in.shell.windows[SKETCH].hidden);
     assert_eq!(
-        after["106"], before["106"],
+        after[SKETCH], before[SKETCH],
         "the workspace of a window is kept"
     );
-    assert!(!after.contains_key("103"));
+    assert!(!after.contains_key(COLOURS));
     assert!(after.contains_key("108"));
     udspace.stop();
 }
@@ -581,7 +642,7 @@ fn when_udspace_ends_and_starts_again_then_the_layout_is_consistent() {
     let mut stand_in = StandIn::connect(&path, shell);
     stand_in.greet();
     let listed = settle(&udspace, &mut stand_in);
-    assert_eq!(workspaces(&listed).len(), 4);
+    assert_eq!(workspaces(&listed).len(), 3);
     assert_eq!(stand_in.shell.keys, ["alt-1", "alt-3", "alt-shift-3"]);
     udspace.stop();
 }

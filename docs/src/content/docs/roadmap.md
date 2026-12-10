@@ -72,7 +72,8 @@ approach.
 | Proof of concept and decision on the approach | ✅ |
 | Backend that serves the shell extension | ✅ |
 | Shell extension: install, connect, enable and disable cleanly | ✅ |
-| Shell extension: events, frames, focus | ⬜ |
+| Shell extension: report windows, applications and monitors | ✅ |
+| Shell extension: apply frames, focus, close and pointer moves | ⬜ |
 | Workspaces per monitor on GNOME | ⬜ |
 | Key bindings and conflicts with GNOME shortcuts | ⬜ |
 | Pointer drag, resize, focus follows mouse | ⬜ |

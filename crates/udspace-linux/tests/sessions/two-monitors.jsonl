@@ -1,14 +1,49 @@
-{"hello":{"protocol":1,"shell":"50.1","extension":"1"}}
-{"snapshot":{"monitors":[{"id":"DP-1","name":"External monitor","frame":{"x":0,"y":0,"width":1920,"height":1080},"usable":{"x":0,"y":32,"width":1920,"height":1048},"primary":true,"built_in":false},{"id":"eDP-1","name":"Built-in display","frame":{"x":1920,"y":0,"width":1280,"height":1024},"usable":{"x":1920,"y":32,"width":1280,"height":992},"primary":false,"built_in":true}],"windows":[{"id":"101","app_id":"org.gnome.Terminal","app_name":"Terminal","title":"~","kind":"normal","frame":{"x":100,"y":100,"width":800,"height":600}},{"id":"102","app_id":"org.gnome.Nautilus","app_name":"Files","title":"Home","kind":"normal","frame":{"x":400,"y":200,"width":900,"height":700}},{"id":"103","app_id":"org.gnome.Nautilus","app_name":"Files","title":"Properties","kind":"dialog","transient_for":"102","frame":{"x":600,"y":300,"width":400,"height":300}},{"id":"104","app_id":"org.gnome.Terminal","app_name":"Terminal","title":"","kind":"popup_menu","frame":{"x":120,"y":140,"width":200,"height":300}},{"id":"105","wm_class":"XTerm","app_name":"","title":"xterm","kind":"normal","frame":{"x":2000,"y":100,"width":640,"height":480}}],"focused":"101"}}
-{"window_opened":{"window":{"id":"106","app_id":"org.mozilla.firefox","app_name":"Firefox","title":"New Tab","kind":"normal","frame":{"x":300,"y":300,"width":1000,"height":700}}}}
-{"window_focused":{"window":"106"}}
-{"window_frame":{"window":"101","frame":{"x":0,"y":32,"width":637,"height":1039}}}
-{"window_state":{"window":"102","state":"minimized"}}
-{"key_pressed":{"keys":"alt-shift-3"}}
-{"key_pressed":{"keys":"alt-3"}}
-{"key_pressed":{"keys":"alt-1"}}
-{"window_closed":{"window":"104"}}
-{"window_closed":{"window":"105"}}
-{"window_opened":{"window":{"id":"107","app_id":"org.mozilla.firefox","app_name":"","title":"","kind":"tooltip","frame":{"x":500,"y":500,"width":120,"height":30}}}}
-{"monitors_changed":{"monitors":[{"id":"DP-1","name":"External monitor","frame":{"x":0,"y":0,"width":1920,"height":1080},"usable":{"x":0,"y":32,"width":1920,"height":1048},"primary":true,"built_in":false}]}}
-{"window_state":{"window":"102","state":"normal"}}
+{"hello":{"protocol":1,"shell":"46.0","extension":"1"}}
+{"snapshot":{"monitors":[{"id":"Meta-0","name":"MetaVendor","frame":{"x":0,"y":0,"width":1920,"height":1080},"usable":{"x":0,"y":32,"width":1920,"height":1048},"scale":1,"primary":true,"built_in":false},{"id":"Meta-1","name":"MetaVendor","frame":{"x":1920,"y":0,"width":1280,"height":1024},"usable":{"x":1920,"y":0,"width":1280,"height":1024},"scale":1,"primary":false,"built_in":false}],"windows":[{"id":"2700537403","app_name":"notes","title":"Notes","kind":"normal","frame":{"x":159,"y":168,"width":800,"height":637},"state":"normal","app_id":"org.udspace.Notes"}],"focused":null}}
+{"window_opened":{"window":{"id":"2700537404","app_name":"Sketch","title":"Sketch","kind":"normal","frame":{"x":959,"y":168,"width":800,"height":637},"state":"normal","wm_class":"Sketch"}}}
+{"window_changed":{"window":{"id":"2700537403","app_name":"","title":"Notes","kind":"normal","frame":{"x":159,"y":168,"width":800,"height":637},"state":"normal","app_id":"org.udspace.Notes"}}}
+{"window_changed":{"window":{"id":"2700537403","app_name":"Notes","title":"Notes","kind":"normal","frame":{"x":159,"y":168,"width":800,"height":637},"state":"normal","app_id":"org.udspace.Notes"}}}
+{"window_changed":{"window":{"id":"2700537404","app_name":"","title":"Sketch","kind":"normal","frame":{"x":959,"y":168,"width":800,"height":637},"state":"normal","wm_class":"Sketch"}}}
+{"window_changed":{"window":{"id":"2700537404","app_name":"Sketch","title":"Sketch","kind":"normal","frame":{"x":959,"y":168,"width":800,"height":637},"state":"normal","wm_class":"Sketch"}}}
+{"window_changed":{"window":{"id":"2700537403","app_name":"Notes","title":"Notes - draft","kind":"normal","frame":{"x":159,"y":168,"width":800,"height":637},"state":"normal","app_id":"org.udspace.Notes"}}}
+{"window_changed":{"window":{"id":"2700537404","app_name":"Sketch","title":"Sketch - draft","kind":"normal","frame":{"x":959,"y":168,"width":800,"height":637},"state":"normal","wm_class":"Sketch"}}}
+{"window_opened":{"window":{"id":"2700537405","app_name":"Notes","title":"Save changes?","kind":"modal_dialog","frame":{"x":0,"y":0,"width":0,"height":0},"state":"normal","app_id":"org.udspace.Notes","transient_for":"2700537403"}}}
+{"window_frame":{"window":"2700537405","frame":{"x":462,"y":355,"width":195,"height":75}}}
+{"window_opened":{"window":{"id":"2700537406","app_name":"Sketch","title":"Save changes?","kind":"modal_dialog","frame":{"x":1314,"y":486,"width":89,"height":75},"state":"normal","wm_class":"Sketch","transient_for":"2700537404"}}}
+{"window_closed":{"window":"2700537405"}}
+{"window_changed":{"window":{"id":"2700537406","app_name":"","title":"Save changes?","kind":"modal_dialog","frame":{"x":1314,"y":486,"width":89,"height":75},"state":"normal","wm_class":"Sketch","transient_for":"2700537404"}}}
+{"window_closed":{"window":"2700537406"}}
+{"window_opened":{"window":{"id":"2700537407","app_name":"Notes","title":"","kind":"dropdown_menu","frame":{"x":133,"y":145,"width":0,"height":0},"state":"normal","app_id":"org.udspace.Notes","transient_for":"2700537403"}}}
+{"window_frame":{"window":"2700537407","frame":{"x":133,"y":145,"width":150,"height":80}}}
+{"window_opened":{"window":{"id":"2700537408","app_name":"Sketch","title":"sketch","kind":"popup_menu","frame":{"x":0,"y":0,"width":150,"height":80},"state":"normal","wm_class":"Sketch","transient_for":"2700537404"}}}
+{"window_changed":{"window":{"id":"2700537407","app_name":"","title":"","kind":"dropdown_menu","frame":{"x":133,"y":145,"width":150,"height":80},"state":"normal","transient_for":"2700537403"}}}
+{"window_closed":{"window":"2700537407"}}
+{"window_changed":{"window":{"id":"2700537408","app_name":"","title":"sketch","kind":"popup_menu","frame":{"x":0,"y":0,"width":150,"height":80},"state":"normal","wm_class":"Sketch","transient_for":"2700537404"}}}
+{"window_closed":{"window":"2700537408"}}
+{"window_opened":{"window":{"id":"2700537409","app_name":"Notes","title":"Colours","kind":"normal","frame":{"x":0,"y":0,"width":0,"height":0},"state":"normal","app_id":"org.udspace.Notes","transient_for":"2700537403"}}}
+{"window_frame":{"window":"2700537409","frame":{"x":459,"y":268,"width":200,"height":337}}}
+{"window_opened":{"window":{"id":"2700537410","app_name":"Sketch","title":"Colours","kind":"utility","frame":{"x":0,"y":32,"width":200,"height":337},"state":"normal","wm_class":"Sketch","transient_for":"2700537404"}}}
+{"window_closed":{"window":"2700537409"}}
+{"window_changed":{"window":{"id":"2700537410","app_name":"","title":"Colours","kind":"utility","frame":{"x":0,"y":32,"width":200,"height":337},"state":"normal","wm_class":"Sketch","transient_for":"2700537404"}}}
+{"window_closed":{"window":"2700537410"}}
+{"window_state":{"window":"2700537403","state":"maximized"}}
+{"window_frame":{"window":"2700537403","frame":{"x":0,"y":32,"width":1920,"height":1048}}}
+{"window_state":{"window":"2700537404","state":"maximized"}}
+{"window_frame":{"window":"2700537404","frame":{"x":0,"y":32,"width":1920,"height":1048}}}
+{"window_state":{"window":"2700537403","state":"normal"}}
+{"window_frame":{"window":"2700537403","frame":{"x":159,"y":168,"width":800,"height":637}}}
+{"window_state":{"window":"2700537404","state":"normal"}}
+{"window_frame":{"window":"2700537404","frame":{"x":959,"y":168,"width":800,"height":637}}}
+{"window_state":{"window":"2700537403","state":"fullscreen"}}
+{"window_frame":{"window":"2700537403","frame":{"x":0,"y":0,"width":1920,"height":1080}}}
+{"window_state":{"window":"2700537404","state":"fullscreen"}}
+{"window_frame":{"window":"2700537404","frame":{"x":0,"y":0,"width":1920,"height":1080}}}
+{"window_state":{"window":"2700537403","state":"normal"}}
+{"window_frame":{"window":"2700537403","frame":{"x":159,"y":168,"width":800,"height":637}}}
+{"window_state":{"window":"2700537404","state":"normal"}}
+{"window_frame":{"window":"2700537404","frame":{"x":959,"y":168,"width":800,"height":637}}}
+{"window_frame":{"window":"2700537403","frame":{"x":159,"y":168,"width":640,"height":517}}}
+{"window_state":{"window":"2700537403","state":"minimized"}}
+{"window_opened":{"window":{"id":"2700537411","app_name":"Sketch","title":"Colours","kind":"utility","frame":{"x":0,"y":32,"width":200,"height":337},"state":"normal","wm_class":"Sketch","transient_for":"2700537404"}}}
+{"monitors_changed":{"monitors":[{"id":"Meta-0","name":"MetaVendor","frame":{"x":0,"y":0,"width":1920,"height":1080},"usable":{"x":0,"y":32,"width":1920,"height":1048},"scale":1,"primary":true,"built_in":false}]}}
+{"window_frame":{"window":"2700537404","frame":{"x":959,"y":168,"width":640,"height":517}}}

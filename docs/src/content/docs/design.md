@@ -241,6 +241,7 @@ From the extension:
 | `hello` | `protocol`, `shell`, `extension` | The first line: the protocol number and the versions of GNOME Shell and the extension. |
 | `snapshot` | `monitors`, `windows`, `focused` | Everything the shell shows; the answer to `send_snapshot`. `focused` is a window number or `null`. |
 | `window_opened` | `window` | A window opened. |
+| `window_changed` | `window` | The title, application, kind or parent of a window changed. The frame and the state in it are the ones reported last; UDSpace keeps the frame it knows. A window that became a dialog or got a parent floats, one that became ordinary without a parent is tiled, unless `layout floating` or `layout tiling` placed it, typed by the user or run by a window rule. |
 | `window_closed` | `window` | The window with this number closed. |
 | `window_frame` | `window`, `frame` | The frame a window really took, once it stopped changing. |
 | `window_state` | `window`, `state` | The user or the system changed the state of a window. |
@@ -248,14 +249,33 @@ From the extension:
 | `monitors_changed` | `monitors` | Monitors were connected, disconnected or rearranged: all of them now. |
 | `key_pressed` | `keys` | A combination of `bind_keys` was pressed, written the same way. |
 
-A monitor is `{"id","name","frame","usable","primary","built_in"}`: `id` is the name of the
-connector, such as `DP-1`, and `usable` is the frame without the top bar. A window is
-`{"id","app_id","wm_class","app_name","title","kind","transient_for","frame","state"}`: `kind` is
-the kind of window of the shell in lower case with underscores (`normal`, `dialog`,
-`modal_dialog`, `utility`, `popup_menu` and the others), `transient_for` is the number of the
-window it belongs to, and `app_id`, `wm_class` and `transient_for` may be left out. `state` is
-`normal`, `minimized` or `fullscreen`; a window the extension minimized to hide its workspace is
-`normal`.
+A monitor is `{"id","name","frame","usable","scale","primary","built_in"}`: `id` is the name of
+the connector, such as `DP-1`, `usable` is the frame without the top bar, and `scale` is how many
+pixels of the monitor make one logical pixel. Mirrored monitors are one monitor, named after the
+first of them. GNOME 47 and later give the connectors to the extension directly; on GNOME 46 the
+extension asks `org.gnome.Mutter.DisplayConfig` over D-Bus, without waiting, and sends the
+snapshot once the answer is there.
+
+A window is `{"id","app_id","wm_class","app_name","title","kind","transient_for","frame","state"}`:
+`id` is the window number of the shell, which stays the same while the window exists. `app_id` is
+the `.desktop` identifier the window tracker of the shell found for the window, without `.desktop`;
+a window of a native application with no `.desktop` file gives its own application identifier,
+and a window of an X11 application with none has no `app_id`. `wm_class` is the window class of a
+window of an X11 application, which UDSpace uses when there is no `app_id`. `kind` is the window
+type of the shell in lower case with underscores (`normal`, `dialog`, `modal_dialog`, `utility`,
+`dropdown_menu`, `popup_menu` and the others), `transient_for` is the number of the window it
+belongs to, and `app_id`, `wm_class` and `transient_for` may be left out. `state` is `normal`,
+`minimized`, `maximized` or `fullscreen`, in that order of weight: a minimized window in full
+screen is `minimized`. A window the extension minimized to hide its workspace is `normal`. A
+maximized window stays in the layout, so UDSpace treats it as `normal`.
+
+The extension reports a window once the shell has set it up, on the next turn of its main loop
+after the window was created, so that its application and kind are known. It reports a frame
+when the frame has not changed for 100 milliseconds: a window takes its frame a moment after it
+was asked for, and a drag changes it many times a second. It reports nothing that did not change
+since its last report, and on `send_snapshot` it starts again from the snapshot. The shell has no signal
+for a window that gets or loses its parent after it was shown, so the extension looks at the
+parents of the windows once a second and reports the ones that changed.
 
 To the extension:
 
@@ -275,8 +295,9 @@ To the extension:
 | `message` | `text` | Tell the user something. |
 
 The types of every message are in `crates/udspace-linux/src/protocol.rs`, which the tests use to
-stand in for the extension. A recorded session of the extension,
-`crates/udspace-linux/tests/sessions/two-monitors.jsonl`, is replayed against the backend, and
+stand in for the extension. A session recorded from the extension on GNOME Shell 46,
+`crates/udspace-linux/tests/sessions/two-monitors.jsonl`, with a native and an X11 test
+application that open dialogs, menus and utility windows, is replayed against the backend, and
 the tests end the extension and UDSpace in turn and check that the windows the shell shows are
 the ones the core says are visible, where the core put them.
 
@@ -288,7 +309,7 @@ effects. Nothing else crosses the boundary.
 | Events (what happened) | Effects (what must be true) |
 | --- | --- |
 | Scan of all monitors and windows | Set the frame of a window |
-| Window appeared, gone, moved, resized, focused | Focus a window |
+| Window appeared, changed, gone, moved, resized, focused | Focus a window |
 | Application launched, quit, hidden, shown | Hide or show a window |
 | Monitors changed | Close a window |
 | Hotkey pressed | Move the pointer |

@@ -202,6 +202,7 @@ impl Session {
                 return Vec::new();
             }
             FromShell::WindowOpened { window } => self.opened(&window),
+            FromShell::WindowChanged { window } => self.changed(&window),
             FromShell::WindowClosed { window } => {
                 let window = WindowId::new(window);
                 if self.managed.remove(&window) {
@@ -275,6 +276,24 @@ impl Session {
         }
         events.push(Event::WindowAppeared(info));
         events
+    }
+
+    /// The events of a window whose title, application, kind or parent changed. A window that
+    /// became one the core manages, as when an X11 application sets its kind after it opened,
+    /// is new to the core; one that stopped being one is gone. The core takes the rest: a
+    /// window that became a dialog or got a parent floats, one that became ordinary is tiled.
+    fn changed(&mut self, window: &ShellWindow) -> Vec<Event> {
+        let id = WindowId::new(window.id.as_str());
+        let was_managed = self.managed.contains(&id);
+        match translate::window_info(window) {
+            Some(info) if was_managed => vec![Event::WindowChanged(info)],
+            Some(_) => self.opened(window),
+            None if was_managed => {
+                self.managed.remove(&id);
+                vec![Event::WindowGone(id)]
+            }
+            None => Vec::new(),
+        }
     }
 
     /// Everything the shell shows: a scan for the core, then everything the core wants, said
@@ -525,6 +544,147 @@ mod tests {
         assert_eq!(session.line(1, "{\"something_new\":{}}"), Vec::new());
         assert_eq!(session.line(1, "garbage"), Vec::new());
         assert!(session.shell.is_some());
+    }
+
+    fn shell_window(id: &str, kind: &str, title: &str) -> ShellWindow {
+        ShellWindow {
+            id: id.to_owned(),
+            app_id: Some("org.gnome.Nautilus".to_owned()),
+            wm_class: None,
+            app_name: "Files".to_owned(),
+            title: title.to_owned(),
+            kind: kind.to_owned(),
+            transient_for: None,
+            frame: protocol::Frame {
+                x: 0,
+                y: 32,
+                width: 800,
+                height: 600,
+            },
+            state: protocol::State::Normal,
+        }
+    }
+
+    fn ready_session() -> Session {
+        let mut session = session();
+        session.line(1, &hello(PROTOCOL));
+        let snapshot = FromShell::Snapshot {
+            monitors: vec![protocol::ShellMonitor {
+                id: "DP-1".to_owned(),
+                name: "Monitor".to_owned(),
+                frame: protocol::Frame {
+                    x: 0,
+                    y: 0,
+                    width: 1920,
+                    height: 1080,
+                },
+                usable: protocol::Frame {
+                    x: 0,
+                    y: 32,
+                    width: 1920,
+                    height: 1048,
+                },
+                scale: 1.0,
+                primary: true,
+                built_in: false,
+            }],
+            windows: vec![shell_window("1", "normal", "Home")],
+            focused: Some("1".to_owned()),
+        };
+        session.line(1, &snapshot.encode());
+        assert!(session.is_ready());
+        session
+    }
+
+    fn info<'a>(session: &'a Session, id: &str) -> Option<&'a udspace_core::engine::WindowInfo> {
+        session
+            .engine()
+            .windows()
+            .find(|info| info.id.as_str() == id)
+    }
+
+    fn list_windows(session: &Session) -> String {
+        query::answer(
+            session.engine(),
+            query::parse(&["list-windows".to_owned(), "--json".to_owned()])
+                .and_then(Result::ok)
+                .map(|(query, _)| query)
+                .expect("a query"),
+            true,
+        )
+    }
+
+    fn changed(session: &mut Session, window: ShellWindow) {
+        session.line(1, &FromShell::WindowChanged { window }.encode());
+    }
+
+    #[test]
+    fn when_the_title_of_a_window_changes_then_the_core_knows_the_new_one() {
+        let mut session = ready_session();
+        changed(&mut session, shell_window("1", "normal", "Documents"));
+        let info = info(&session, "1");
+        assert_eq!(info.map(|info| info.title.as_str()), Some("Documents"));
+    }
+
+    #[test]
+    fn when_a_window_changes_then_its_frame_is_the_one_the_core_knows() {
+        let mut session = ready_session();
+        let before = info(&session, "1").map(|info| info.frame);
+        let mut window = shell_window("1", "normal", "Documents");
+        window.frame.width = 1;
+        changed(&mut session, window);
+        assert_eq!(info(&session, "1").map(|info| info.frame), before);
+    }
+
+    #[test]
+    fn when_a_window_gets_a_parent_then_it_floats_and_when_it_loses_it_it_is_tiled() {
+        let mut session = ready_session();
+        let floating = |session: &Session| {
+            let windows: serde_json::Value =
+                serde_json::from_str(&list_windows(session)).expect("JSON");
+            windows[0]["floating"] == true
+        };
+        let mut window = shell_window("1", "normal", "Home");
+        window.transient_for = Some("9".to_owned());
+        changed(&mut session, window.clone());
+        assert!(floating(&session));
+        window.transient_for = None;
+        changed(&mut session, window);
+        assert!(!floating(&session));
+    }
+
+    #[test]
+    fn when_a_window_becomes_a_menu_then_it_is_gone_and_when_it_becomes_ordinary_it_is_new() {
+        let mut session = ready_session();
+        changed(&mut session, shell_window("1", "popup_menu", "Home"));
+        assert!(info(&session, "1").is_none());
+        changed(&mut session, shell_window("1", "normal", "Home"));
+        assert!(info(&session, "1").is_some());
+    }
+
+    #[test]
+    fn when_a_window_is_maximized_then_it_stays_in_the_layout() {
+        let mut session = ready_session();
+        let line = FromShell::WindowState {
+            window: "1".to_owned(),
+            state: protocol::State::Maximized,
+        }
+        .encode();
+        session.line(1, &line);
+        assert_eq!(
+            line,
+            r#"{"window_state":{"window":"1","state":"maximized"}}"#
+        );
+        assert!(info(&session, "1").is_some());
+    }
+
+    #[test]
+    fn when_a_monitor_does_not_say_its_scale_then_it_is_one() {
+        let line = r#"{"monitors_changed":{"monitors":[{"id":"DP-1","name":"","frame":{"x":0,"y":0,"width":1,"height":1},"usable":{"x":0,"y":0,"width":1,"height":1},"primary":true,"built_in":false}]}}"#;
+        let Ok(FromShell::MonitorsChanged { monitors }) = FromShell::decode(line) else {
+            panic!("the line decodes");
+        };
+        assert!((monitors[0].scale - 1.0).abs() < f64::EPSILON);
     }
 
     #[test]
