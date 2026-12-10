@@ -63,13 +63,13 @@ UDSpace has reached version 1 on macOS. This page is the source of truth for wha
 
 ## Linux (Ubuntu Desktop)
 
-Planned as milestone M5. It starts once the macOS backend is usable. See [Linux](../linux/) for the
+Milestone M5, in progress. See [Linux](../linux/) for the
 approach.
 
 | Area | State |
 | --- | --- |
 | Core test suite runs on Linux | ✅ |
-| Proof of concept and decision on the approach | ⬜ |
+| Proof of concept and decision on the approach | ✅ |
 | Backend that serves the shell extension | ⬜ |
 | Shell extension: events, frames, focus | ⬜ |
 | Workspaces per monitor on GNOME | ⬜ |

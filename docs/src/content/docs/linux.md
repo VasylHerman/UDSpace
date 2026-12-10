@@ -23,8 +23,9 @@ parts:
   was pressed, a monitor was plugged in) and carries out what it is told (put this window here,
   focus that one, hide these).
 
-The extension contains no tiling logic. This approach is confirmed by a proof of concept before any
-production code is written.
+The extension contains no tiling logic. A proof of concept on Ubuntu 26.04 confirmed this approach.
+A window of a workspace that is not shown is minimized, so it stays in the window switcher and the
+overview; picking it there shows its workspace.
 
 ## What will differ from macOS
 

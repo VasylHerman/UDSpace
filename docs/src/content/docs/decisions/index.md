@@ -49,3 +49,4 @@ When one is settled it becomes a page here and the issue is closed with a link t
 | [35](0035-windows-in-the-fullscreen-of-macos-are-found-by-number/) | Windows in the fullscreen of macOS are found by number | Accepted |
 | [36](0036-udspace-draws-one-window-of-its-own-a-message-panel/) | UDSpace draws one window of its own: a message panel | Accepted |
 | [0037](0037-events-are-lines-of-versioned-json-worked-out-by-comparing-the-state/) | Events are lines of versioned JSON, worked out by comparing the state | Accepted |
+| [38](0038-on-gnome-a-shell-extension-carries-out-what-the-core-decides/) | On GNOME a shell extension carries out what the core decides | Accepted |
