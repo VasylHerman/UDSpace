@@ -14,6 +14,33 @@ require_clean_tree() {
 
 current_branch() { git -C "$ROOT" branch --show-current; }
 
+# Releasing, signing and publishing run only in the main checkout. A linked worktree belongs to
+# a worker agent, which hands its branch back instead of shipping it.
+require_main_checkout() {
+  [[ "$(git -C "$ROOT" rev-parse --absolute-git-dir)" == "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)" ]] \
+    || die "this task runs only in the main checkout, not in a worktree"
+}
+
+# Prints the branch name for an open issue: "<number>-<slug of the title>".
+issue_branch() {
+  local issue="$1" title slug
+  title="$(gh issue view "$issue" -R "$REPO_SLUG" --json title,state -q 'select(.state=="OPEN") | .title')" \
+    || die "cannot read issue #$issue"
+  [[ -n "$title" ]] || die "issue #$issue is not open"
+  slug="$(printf '%s' "$title" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g' | cut -c1-40 | sed -E 's/-+$//')"
+  echo "$issue-$slug"
+}
+
+# Prints the local branch that belongs to an issue, or nothing.
+branch_of_issue() {
+  git -C "$ROOT" for-each-ref --format='%(refname:short)' "refs/heads/$1-*" | head -1
+}
+
+# Prints the path of the worktree that has a branch checked out, or nothing.
+worktree_of_branch() {
+  git -C "$ROOT" worktree list --porcelain | awk -v ref="refs/heads/$1" '/^worktree /{path=substr($0,10)} $1=="branch" && $2==ref {print path}'
+}
+
 # Version of the workspace, read from the root Cargo.toml.
 workspace_version() {
   sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' "$ROOT/Cargo.toml"

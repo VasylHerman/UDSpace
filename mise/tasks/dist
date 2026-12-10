@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #MISE description="Build the universal UDSpace.app, sign it and package it into target/dist"
 . "$(dirname "$0")/../lib/common.sh"
+require_main_checkout
 
 [[ "$(uname -s)" == "Darwin" ]] || die "dist builds the macOS artifact and must run on macOS"
 version="$(workspace_version)"

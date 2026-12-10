@@ -2,6 +2,8 @@
 #MISE description="Build the documentation and publish it to the gh-pages branch"
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../../.." && pwd)"
+[[ "$(git -C "$root" rev-parse --absolute-git-dir)" == "$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)" ]] \
+  || { echo "error: this task runs only in the main checkout, not in a worktree" >&2; exit 1; }
 remote="${UDSPACE_DOCS_REMOTE:-origin}"
 url="$(git -C "$root" remote get-url "$remote")"
 rev="$(git -C "$root" rev-parse --short HEAD)"

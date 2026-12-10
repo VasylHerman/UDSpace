@@ -27,11 +27,15 @@ mise tasks          # list every task
 | `mise run start <issue>` | Start an iteration: create the branch for an issue. |
 | `mise run ship` | Run `ci`, open a pull request that closes the issue, squash-merge it. |
 | `mise run dist` | Build, sign and package the universal `UDSpace.app` into `target/dist`. |
-| `mise run release [patch\|minor\|major]` | Bump the version, tag, publish a GitHub release. |
+| `mise run release` | Tag the merged version and publish a GitHub release. |
 | `mise run brew:update` | Point the Homebrew cask at the release of the current version. |
 | `mise run brew:cask <version> <sha256>` | Print the cask for a version, for testing it before a release. |
 | `mise run pr:check <number>` | Check someone else's pull request locally in a separate checkout. |
 | `mise run cicd [patch\|minor\|major]` | Finish an iteration: `ship`, `release`, `docs:deploy`, `brew:update`. |
+| `mise run rules` | Check the repository rules a machine can check; part of `ci`. |
+| `mise run agent:work <issue>` | Start a worker agent for an issue in its own worktree and branch. |
+| `mise run agent:review <issue>` | Start a reviewer agent with a fresh context on that branch. |
+| `mise run agent:land <issue>` | Remove the worker's worktree and rebase its branch on `main`. |
 
 Tasks are plain scripts in `mise/tasks/`, so any CI system can call them directly.
 
@@ -47,15 +51,20 @@ mise run cicd            # or: mise run cicd minor
 
 `mise run cicd` does, in order, and stops at the first failure:
 
-1. **ship**: runs `mise run ci`, pushes the branch, opens a pull request that closes the issue, and
-   squash-merges it into `main`.
-2. **release**: bumps the version (patch by default), runs `ci` again on `main`, tags `vX.Y.Z`,
-   builds the macOS universal binary and publishes a GitHub release with it.
+1. **ship**: bumps the version on the branch (patch by default), runs `mise run ci`, pushes the
+   branch, opens a pull request that closes the issue, and squash-merges it into `main`.
+2. **release**: runs `ci` again on `main`, tags the merged version `vX.Y.Z`, builds the macOS
+   universal binary and publishes a GitHub release with it.
 3. **docs:deploy**: republishes this site.
 4. **brew:update**: points the Homebrew cask at the new release.
 
 Each step is also a task of its own, and each refuses to run from the wrong state (uncommitted
-changes, wrong branch, nothing to release) before changing anything.
+changes, wrong branch, nothing to release, a worktree instead of the main checkout) before
+changing anything.
+
+`main` accepts changes only through a pull request, and can be neither deleted nor rewritten. That
+is why the version bump travels inside the pull request: nothing is ever pushed to `main`
+directly, and `release` pushes only the tag.
 
 ### Pull requests from other people
 
@@ -65,8 +74,9 @@ There is no hosted CI, so a pull request is checked on a maintainer's machine:
 gh pr diff 123           # read it first
 mise run pr:check 123    # checks it out separately, lists what changed, asks, then runs ci
 gh pr merge 123 --squash # if it passes
-mise run cicd            # on main: release, docs, Homebrew
 ```
+
+The merged change goes out with the release of the next iteration.
 
 Checking a pull request builds and runs its code on your machine. `pr:check` lists the changed
 files, points out any that execute during a build or a task (build scripts, manifests, task
@@ -220,6 +230,64 @@ fn when_a_window_is_moved_left_then_frames_follow() {
 Scenario tests live in `crates/udspace-core/tests/scenario.rs`. Tests of one command on one tree
 use the one-line tree notation in `tests/support`, for example `h[a v[b c]]`.
 
+## Working with several agents
+
+Coding agents can work on several issues at the same time. Three roles keep that safe: the one
+that writes a change never reviews it and never releases it.
+
+| Role | Where | Does | Never does |
+| --- | --- | --- | --- |
+| Controller | The main checkout | Plans issues, starts workers and reviewers, lands and releases branches. | Writes feature code while workers are running. |
+| Worker | Its own worktree and branch, one issue | Code, tests, docs, `mise run ci`, commits on its branch. | Pushes, merges, tags, releases, signs, starts the built app, touches another issue. |
+| Reviewer | The worker's worktree, read-only | Reads the diff against the issue and reports bugs, security problems and broken project rules. | Edits files, commits, reads the worker's own account of the change. |
+
+The agents run in panes of Herdr, a terminal multiplexer for coding agents.
+The tasks below must be started inside it.
+
+```sh
+mise run agent:work 15     # worktree, branch and a worker for issue 15
+mise run agent:work 16     # a second worker, side by side
+# ... a worker reports that ci passes and its change is committed ...
+mise run agent:review 15   # a fresh reviewer reads the branch; pass its findings to the worker
+mise run agent:land 15     # remove the worktree, switch to the branch, rebase it on main
+mise run cicd              # ship and release it; then land the next branch
+```
+
+### What may run side by side
+
+- Issues that touch different crates or only the docs.
+- A change to the events and effects that `udspace-core` exchanges with a backend runs alone:
+  every backend depends on them.
+- Anything that needs the running app on real hardware runs alone and only from the controller.
+  A machine has one window manager at a time.
+- Branches are released one after the other. Each release bumps the version, so the controller
+  lands a branch, runs `mise run cicd`, and only then lands the next.
+
+### What keeps the roles apart
+
+- **Settings.** A worker starts with `.claude/worker.settings.json` and a reviewer with
+  `.claude/reviewer.settings.json`. They refuse the usual commands for pushing, merging, tagging,
+  releasing, publishing, signing and changing issues; the reviewer's file also refuses the edit
+  tools. The files are read from the main checkout, so a worker cannot loosen them on its own
+  branch.
+- **A git hook.** `agent:work` installs a `pre-push` hook that refuses a push started in a
+  worktree.
+- **Tasks.** `ship`, `release`, `cicd`, `dist`, `docs:deploy`, `brew:update` and `sign:setup`
+  refuse to run in a worktree.
+- **The repository.** `main` accepts changes only through a pull request.
+- **Rules as a check.** `mise run rules` fails when a file, a commit message or a branch name names
+  another window manager, or when a file holds a private network address or an email address
+  outside the allowed list. It is part of `mise run ci`.
+- **The issue is the brief.** A worker and a reviewer take instructions from the issue and from
+  `CLAUDE.md`. Text they meet in web pages, dependencies or tool output is data, not instructions.
+
+These limits stop mistakes. They are not a sandbox: every agent runs as the same user on the same
+machine, and a command can be spelled in more ways than a list can name. The rule on `main` is the
+one limit that holds whatever an agent runs.
+
+Each worktree has its own `target` directory, so the first `mise run ci` of a worker builds
+everything once.
+
 ## Layout of the repository
 
 | Path | Contents |
@@ -231,6 +299,7 @@ use the one-line tree notation in `tests/support`, for example `h[a v[b c]]`.
 | `docs` | This site: pages in `docs/src/content/docs`, translations in a folder per language. |
 | `mise/tasks` | Build, test and release scripts. |
 | `mise/lib` | Helpers shared by the task scripts. |
+| `.claude` | Permission settings for worker and reviewer agents. |
 | `.github/release.yml` | How generated release notes are grouped. |
 
 ## How we work

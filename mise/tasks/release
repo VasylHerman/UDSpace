@@ -1,36 +1,24 @@
 #!/usr/bin/env bash
-#MISE description="Bump the version, tag, and publish a GitHub release (usage: mise run release [patch|minor|major])"
+#MISE description="Tag the merged version and publish a GitHub release"
 . "$(dirname "$0")/../lib/common.sh"
 
-bump="${1:-patch}"
-[[ "$bump" =~ ^(patch|minor|major)$ ]] || die "usage: mise run release [patch|minor|major]"
+require_main_checkout
 [[ "$(current_branch)" == "main" ]] || die "release runs on main"
 require_clean_tree
 git -C "$ROOT" pull --quiet --ff-only --tags
 
-current="$(workspace_version)"
-if git -C "$ROOT" rev-parse --quiet --verify "refs/tags/v$current" >/dev/null; then
-  IFS=. read -r major minor patch <<<"$current"
-  case "$bump" in
-    major) new="$((major + 1)).0.0" ;;
-    minor) new="$major.$((minor + 1)).0" ;;
-    patch) new="$major.$minor.$((patch + 1))" ;;
-  esac
-  [[ -n "$(git -C "$ROOT" log --oneline "v$current..HEAD")" ]] || die "nothing has been merged since v$current"
-  say "bumping $current -> $new"
-  sed -i.bak '/^\[workspace.package\]/,/^\[/s/^version = ".*"/version = "'"$new"'"/' "$ROOT/Cargo.toml" && rm "$ROOT/Cargo.toml.bak"
-  cargo update --workspace --quiet
-  "$ROOT/mise/tasks/ci"
-  git -C "$ROOT" commit --quiet --all --message "fix(release): bump version to $new"
-else
-  new="$current" # first release of this version: nothing to bump
-  "$ROOT/mise/tasks/ci"
+# `mise run ship` bumps the version inside the pull request. Here the merged version only gets
+# its tag, so main never receives a direct push.
+new="$(workspace_version)"
+if git -C "$ROOT" rev-parse --quiet --verify "refs/tags/v$new" >/dev/null; then
+  die "v$new is already released; ship a branch first"
 fi
+"$ROOT/mise/tasks/ci"
 
 "$ROOT/mise/tasks/dist"
 artifact="$ROOT/target/dist/udspace-$new-macos-universal.tar.gz"
 
 git -C "$ROOT" tag --annotate "v$new" --message "UDSpace $new"
-git -C "$ROOT" push --quiet origin main "v$new"
+git -C "$ROOT" push --quiet origin "v$new"
 gh release create "v$new" -R "$REPO_SLUG" --title "v$new" --generate-notes "$artifact" "$artifact.sha256" >/dev/null
 say "released v$new: https://github.com/$REPO_SLUG/releases/tag/v$new"

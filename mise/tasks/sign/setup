@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #MISE description="Create the self-signed certificate that UDSpace builds are signed with (once per machine)"
 . "$(dirname "$0")/../../lib/common.sh"
+require_main_checkout
 
 [[ "$(uname -s)" == "Darwin" ]] || die "signing is for macOS builds"
 if [[ "$(signing_identity)" == "$SIGN_IDENTITY_NAME" ]]; then

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Check the repository rules: no other window manager named, no private address, no stray email address"
+. "$(dirname "$0")/../lib/common.sh"
+node "$ROOT/mise/lib/rules.mjs" "$ROOT"

@@ -2,6 +2,7 @@
 #MISE description="Everything a CI run must pass: lint, test, audit, release build, docs build"
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
+"$here/rules"
 "$here/lint"
 "$here/test/_default"
 "$here/test/linux"
