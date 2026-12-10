@@ -55,6 +55,7 @@ what works.
 | Reload config on file change | ✅ |
 | Start at login | ✅ |
 | Command-line client: every command, and queries with JSON output | ✅ |
+| `udspace subscribe`: a stream of focus, workspace and mode events for status bars | ✅ |
 | Homebrew cask for the command-line binary | ✅ |
 | Homebrew install of the signed app; Accessibility permission flow | ✅ |
 | User guide: getting started, an example of every setting, command and rule condition, troubleshooting | ✅ |
@@ -97,5 +98,4 @@ Planned after Linux, as a third backend that reuses the core. Nothing is built y
 
 ## After v1
 
-- Event stream for status bars.
 - Signed and notarized macOS builds.

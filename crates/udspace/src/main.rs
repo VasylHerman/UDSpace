@@ -24,6 +24,7 @@ USAGE: udspace                    Start UDSpace
        udspace <COMMAND>          Send a command to the running UDSpace
        udspace <COMMAND> --help
        udspace list-windows | list-workspaces | list-monitors [--json]
+       udspace subscribe [focus] [workspace] [mode]
 
 OPTIONS:
   --check-permission
@@ -80,6 +81,7 @@ fn main() -> ExitCode {
             }
             ExitCode::SUCCESS
         }
+        [SUBSCRIBE, rest @ ..] => subscribe(rest),
         [name, rest @ ..] if command::spec_of(name).is_some() || is_query(name) => {
             run_command(&args, rest)
         }
@@ -96,10 +98,12 @@ fn main() -> ExitCode {
 /// Starts the window manager.
 #[cfg(target_os = "macos")]
 fn start() -> ExitCode {
+    use socket::Reply;
     use std::time::Duration;
     use udspace_core::command::Command;
     use udspace_core::engine::Event;
     use udspace_core::ipc::Answer;
+    use udspace_macos::events;
 
     /// How long a command waits for the window manager.
     const WAIT: Duration = Duration::from_secs(3);
@@ -118,7 +122,8 @@ fn start() -> ExitCode {
         move |handle| {
             let watching = handle.clone();
             let busy = || Answer::failed("UDSpace is starting or busy; try again".to_owned());
-            let serve = move |words: Vec<String>| match query::parse(&words) {
+            let following = handle.clone();
+            let answer = move |words: Vec<String>| match query::parse(&words) {
                 _ if words.first().is_some_and(|word| word == DUMP_WINDOWS) => {
                     handle.dump_windows(WAIT).map_or_else(
                         || {
@@ -143,6 +148,15 @@ fn start() -> ExitCode {
                         .ask(WAIT, move |engine| run_from_command_line(engine, &chain))
                         .unwrap_or_else(busy),
                 },
+            };
+            let serve = move |words: Vec<String>| match words.split_first() {
+                Some((first, kinds)) if first == SUBSCRIBE => match events::parse(kinds) {
+                    Err(problem) => Reply::Answer(Answer::usage(problem)),
+                    Ok(kinds) => following
+                        .subscribe(kinds, WAIT)
+                        .map_or_else(|| Reply::Answer(busy()), Reply::Stream),
+                },
+                _ => Reply::Answer(answer(words)),
             };
             // An edit of the config file applies by itself, like the `reload-config` command.
             if let (Some(config), Ok(reload)) =
@@ -393,6 +407,57 @@ fn check_config(path: &Path, is_default_path: bool) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// The command that prints the events UDSpace sends as it changes.
+const SUBSCRIBE: &str = "subscribe";
+
+/// Handles `udspace subscribe [kind...]`: prints one line of JSON per event until UDSpace ends
+/// or the reader of the output closes it.
+#[cfg(target_os = "macos")]
+fn subscribe(kinds: &[&str]) -> ExitCode {
+    use std::io::{self, Write};
+    use udspace_macos::events;
+
+    if kinds.iter().any(|word| matches!(*word, "-h" | "--help")) {
+        println!(
+            "udspace {SUBSCRIBE} [focus] [workspace] [mode]\n\nKeep running and print one line \
+             of JSON for each change of the kinds named, every kind without a name. The first \
+             line of each kind is the state now. Ends when UDSpace ends or the reader of the \
+             output closes it."
+        );
+        return ExitCode::SUCCESS;
+    }
+    if let Err(problem) = events::parse(kinds) {
+        eprintln!("udspace: {problem}");
+        return ExitCode::from(2);
+    }
+    let mut words = vec![SUBSCRIBE.to_owned()];
+    words.extend(kinds.iter().map(|kind| (*kind).to_owned()));
+    let stdout = io::stdout();
+    let printed = socket::follow(&socket::path(), words, |line| {
+        let mut out = stdout.lock();
+        writeln!(out, "{line}").and_then(|()| out.flush())
+    });
+    match printed {
+        Ok(answer) => {
+            if !answer.stderr.is_empty() {
+                eprintln!("udspace: {}", answer.stderr);
+            }
+            ExitCode::from(u8::try_from(answer.exit).unwrap_or(1))
+        }
+        Err(problem) => {
+            eprintln!("udspace: {problem}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+/// Handles `udspace subscribe`.
+#[cfg(not(target_os = "macos"))]
+fn subscribe(_kinds: &[&str]) -> ExitCode {
+    eprintln!("udspace: this system is not supported yet; see `udspace --help`");
+    ExitCode::from(2)
 }
 
 /// The query that prints what the application in front says about its windows.

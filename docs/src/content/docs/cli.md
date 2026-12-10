@@ -109,6 +109,50 @@ them. New fields may be added.
 | `frame` | object | The whole monitor: `x`, `y`, `width`, `height`. |
 | `usable` | object | The part windows may use, without the menu bar and the Dock. |
 
+## Following changes
+
+`udspace subscribe` keeps running and prints one line of JSON for each change, so a status bar
+or a script can follow UDSpace without asking again and again.
+
+```sh
+udspace subscribe                  # every kind of event
+udspace subscribe workspace mode   # only these kinds
+```
+
+| Kind | Printed when |
+| --- | --- |
+| `focus` | The focused window, its title or its workspace changed. |
+| `workspace` | The active workspace, or the workspace a monitor shows, changed. |
+| `mode` | The binding mode changed. |
+
+- The first line of each kind asked for is the state now, so a program that starts late is right
+  at once. After that a kind is printed only when it changed.
+- When several kinds change at once they come in the order of the table above.
+- An unknown kind is refused with exit code `2`.
+- The command ends when UDSpace ends or when the program that reads its output closes it. A
+  reader that falls far behind is disconnected, so that it never slows UDSpace down; start it
+  again to go on.
+
+### Event format
+
+Every line is one JSON object with `event`, the kind, and `version`, the version of the format.
+The format is at version `1`. New fields may be added within a version; a field that is removed
+or changes its meaning comes with a new version.
+
+```json
+{"event":"focus","version":1,"window":{"id":"17230.1","app-id":"com.apple.TextEdit","app-name":"TextEdit","title":"Untitled"},"workspace":"1"}
+{"event":"workspace","version":1,"workspace":"1","monitors":[{"name":"Built-in Display","workspace":"1"},{"name":"DELL U2720Q","workspace":"5"}]}
+{"event":"mode","version":1,"mode":"main"}
+```
+
+| Event | Field | Type | Meaning |
+| --- | --- | --- | --- |
+| `focus` | `window` | object or null | The focused window: `id`, `app-id`, `app-name` and `title`, as in `list-windows`. `null` when no window has focus. |
+| `focus` | `workspace` | text | The workspace of the focused window, or the active workspace when no window has focus. |
+| `workspace` | `workspace` | text | The active workspace. |
+| `workspace` | `monitors` | array | Each monitor from left to right: `name`, and `workspace`, the workspace it shows or `null`. |
+| `mode` | `mode` | text | Name of the binding mode. |
+
 ## Reporting a window that is treated wrongly
 
 `udspace dump-windows` prints, as JSON, what the application in front says about each of its
