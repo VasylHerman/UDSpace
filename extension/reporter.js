@@ -24,6 +24,13 @@ import { Reports, appIdOf, enumName, monitorNames, windowState } from './reports
  */
 export const SETTLE_MS = 100;
 
+/**
+ * How often the parents of the windows are looked at, in milliseconds. The shell has no signal
+ * for a window that gets or loses its parent after it was shown, on Wayland or on X11, and no
+ * property to watch: GNOME 46 to 50 were checked.
+ */
+export const PARENT_CHECK_MS = 1000;
+
 /** The signals of the window properties that change its description or its state. */
 const WINDOW_NOTIFICATIONS = [
     'notify::title',
@@ -69,6 +76,8 @@ export class Reporter {
     #monitors = new Monitors(() => this.#namesArrived());
     /** A snapshot was asked for while the names of the monitors were not known yet. */
     #snapshotWanted = false;
+    /** The timer that looks at the parents of the windows. */
+    #parentTimer = 0;
 
     /** @param {(line: string) => void} send - sends one whole line to UDSpace */
     constructor(send) {
@@ -87,6 +96,10 @@ export class Reporter {
         });
         this.#monitors.refresh();
         this.#connect(this.#tracker, 'tracked-windows-changed', () => this.#describeAll());
+        this.#parentTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT_IDLE, PARENT_CHECK_MS, () => {
+            this.#checkParents();
+            return GLib.SOURCE_CONTINUE;
+        });
         for (const window of this.#windows())
             this.#track(window, false);
     }
@@ -96,6 +109,10 @@ export class Reporter {
         for (const [object, id] of this.#signals)
             object.disconnect(id);
         this.#signals = [];
+        if (this.#parentTimer !== 0) {
+            GLib.source_remove(this.#parentTimer);
+            this.#parentTimer = 0;
+        }
         for (const tracked of this.#tracked.values())
             this.#untrack(tracked);
         this.#tracked.clear();
@@ -213,6 +230,15 @@ export class Reporter {
         if (tracked[timer] !== 0) {
             GLib.source_remove(tracked[timer]);
             tracked[timer] = 0;
+        }
+    }
+
+    /** Reports every window whose parent is not the one reported. */
+    #checkParents() {
+        for (const tracked of this.#tracked.values()) {
+            const parent = tracked.window.get_transient_for();
+            if (this.#reports.parentDiffers(windowId(tracked.window), parent ? windowId(parent) : undefined))
+                this.#sendAll(this.#reports.changed(describe(tracked.window, this.#tracker)));
         }
     }
 

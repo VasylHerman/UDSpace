@@ -181,3 +181,15 @@ test('an answer of another shape gives no names', () => {
     assert.deepEqual(monitorNames([1, 'x', []]), []);
     assert.deepEqual(monitorNames([1, [[null]], [[0, 0, 1, 0, true, [], {}], 'x']]), []);
 });
+
+test('a parent is told apart from the one reported', () => {
+    const reports = new Reports();
+    assert.equal(reports.parentDiffers('7', '1'), false, 'a window not reported');
+    reports.opened(window());
+    assert.equal(reports.parentDiffers('7', undefined), false);
+    assert.equal(reports.parentDiffers('7', '1'), true);
+    const [line] = reports.changed(window({ transient_for: '1' }));
+    assert.equal(JSON.parse(line).window_changed.window.transient_for, '1');
+    assert.equal(reports.parentDiffers('7', '1'), false);
+    assert.equal(reports.parentDiffers('7', undefined), true);
+});

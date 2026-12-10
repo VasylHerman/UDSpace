@@ -241,7 +241,7 @@ From the extension:
 | `hello` | `protocol`, `shell`, `extension` | The first line: the protocol number and the versions of GNOME Shell and the extension. |
 | `snapshot` | `monitors`, `windows`, `focused` | Everything the shell shows; the answer to `send_snapshot`. `focused` is a window number or `null`. |
 | `window_opened` | `window` | A window opened. |
-| `window_changed` | `window` | The title, application or kind of a window changed. The frame and the state in it are the ones reported last; UDSpace keeps the frame it knows. |
+| `window_changed` | `window` | The title, application, kind or parent of a window changed. The frame and the state in it are the ones reported last; UDSpace keeps the frame it knows. A window that became a dialog or got a parent floats, one that became ordinary without a parent is tiled, unless `layout floating` or `layout tiling` placed it, typed by the user or run by a window rule. |
 | `window_closed` | `window` | The window with this number closed. |
 | `window_frame` | `window`, `frame` | The frame a window really took, once it stopped changing. |
 | `window_state` | `window`, `state` | The user or the system changed the state of a window. |
@@ -273,7 +273,9 @@ The extension reports a window once the shell has set it up, on the next turn of
 after the window was created, so that its application and kind are known. It reports a frame
 when the frame has not changed for 100 milliseconds: a window takes its frame a moment after it
 was asked for, and a drag changes it many times a second. It reports nothing that did not change
-since its last report, and on `send_snapshot` it starts again from the snapshot.
+since its last report, and on `send_snapshot` it starts again from the snapshot. The shell has no signal
+for a window that gets or loses its parent after it was shown, so the extension looks at the
+parents of the windows once a second and reports the ones that changed.
 
 To the extension:
 
@@ -307,7 +309,7 @@ effects. Nothing else crosses the boundary.
 | Events (what happened) | Effects (what must be true) |
 | --- | --- |
 | Scan of all monitors and windows | Set the frame of a window |
-| Window appeared, gone, moved, resized, focused | Focus a window |
+| Window appeared, changed, gone, moved, resized, focused | Focus a window |
 | Application launched, quit, hidden, shown | Hide or show a window |
 | Monitors changed | Close a window |
 | Hotkey pressed | Move the pointer |

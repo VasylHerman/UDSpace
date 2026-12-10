@@ -278,21 +278,15 @@ impl Session {
         events
     }
 
-    /// The events of a window whose title, application or kind changed. A window that became
-    /// one the core manages, as when an X11 application sets its kind after it opened, is new
-    /// to the core; one that stopped being one is gone. The core keeps the place of a window
-    /// it knows and takes its new title and application, but not the frame of the message.
+    /// The events of a window whose title, application, kind or parent changed. A window that
+    /// became one the core manages, as when an X11 application sets its kind after it opened,
+    /// is new to the core; one that stopped being one is gone. The core takes the rest: a
+    /// window that became a dialog or got a parent floats, one that became ordinary is tiled.
     fn changed(&mut self, window: &ShellWindow) -> Vec<Event> {
         let id = WindowId::new(window.id.as_str());
         let was_managed = self.managed.contains(&id);
         match translate::window_info(window) {
-            Some(mut info) if was_managed => {
-                // The frame has a message of its own: the one the core knows stays.
-                if let Some(known) = self.engine.windows().find(|known| known.id == info.id) {
-                    info.frame = known.frame;
-                }
-                vec![Event::WindowAppeared(info)]
-            }
+            Some(info) if was_managed => vec![Event::WindowChanged(info)],
             Some(_) => self.opened(window),
             None if was_managed => {
                 self.managed.remove(&id);
@@ -609,6 +603,17 @@ mod tests {
             .find(|info| info.id.as_str() == id)
     }
 
+    fn list_windows(session: &Session) -> String {
+        query::answer(
+            session.engine(),
+            query::parse(&["list-windows".to_owned(), "--json".to_owned()])
+                .and_then(Result::ok)
+                .map(|(query, _)| query)
+                .expect("a query"),
+            true,
+        )
+    }
+
     fn changed(session: &mut Session, window: ShellWindow) {
         session.line(1, &FromShell::WindowChanged { window }.encode());
     }
@@ -629,6 +634,23 @@ mod tests {
         window.frame.width = 1;
         changed(&mut session, window);
         assert_eq!(info(&session, "1").map(|info| info.frame), before);
+    }
+
+    #[test]
+    fn when_a_window_gets_a_parent_then_it_floats_and_when_it_loses_it_it_is_tiled() {
+        let mut session = ready_session();
+        let floating = |session: &Session| {
+            let windows: serde_json::Value =
+                serde_json::from_str(&list_windows(session)).expect("JSON");
+            windows[0]["floating"] == true
+        };
+        let mut window = shell_window("1", "normal", "Home");
+        window.transient_for = Some("9".to_owned());
+        changed(&mut session, window.clone());
+        assert!(floating(&session));
+        window.transient_for = None;
+        changed(&mut session, window);
+        assert!(!floating(&session));
     }
 
     #[test]

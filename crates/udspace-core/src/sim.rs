@@ -285,6 +285,18 @@ impl Sim {
         }
     }
 
+    /// The system says a window is of another kind now, as when an application gives an
+    /// ordinary window a parent and it becomes a dialog.
+    pub fn change_kind(&mut self, name: &str, kind: WindowKind) {
+        let id = WindowId::new(name);
+        let Some(window) = self.windows.get_mut(&id) else {
+            return;
+        };
+        window.info.kind = kind;
+        let info = window.info.clone();
+        self.send(Event::WindowChanged(info));
+    }
+
     /// The user closes a window.
     pub fn close(&mut self, name: &str) {
         let id = WindowId::new(name);

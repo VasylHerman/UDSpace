@@ -209,6 +209,19 @@ export class Reports {
     }
 
     /**
+     * Whether a window was reported with another parent than `parent`. False for a window that
+     * was not reported.
+     *
+     * @param {string} id
+     * @param {string | undefined} parent - the number of its parent, or undefined for none
+     * @returns {boolean}
+     */
+    parentDiffers(id, parent) {
+        const known = this.#windows.get(id);
+        return known !== undefined && known.transient_for !== parent;
+    }
+
+    /**
      * The frame a window took, once it stopped changing.
      *
      * @param {string} id

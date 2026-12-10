@@ -15,7 +15,7 @@ mod hover;
 mod persist;
 
 use crate::arrange::{Arrange, Fullscreen};
-use crate::command::{Chain, Command, MouseTarget};
+use crate::command::{Chain, Command, LayoutName, MouseTarget};
 use crate::config::Config;
 use crate::directional::Directional;
 use crate::focus::Focus;
@@ -116,6 +116,12 @@ pub enum Event {
     },
     /// A window opened.
     WindowAppeared(WindowInfo),
+    /// What the backend knows about a window changed: its title, application or kind. A
+    /// window whose kind changed is placed again, a dialog floating and an ordinary window
+    /// tiled, unless its placement was chosen with `layout floating` or `layout tiling`, by the
+    /// user or by a window rule. Its frame is the one the core knows. A window the core does
+    /// not know is left alone.
+    WindowChanged(WindowInfo),
     /// A window closed.
     WindowGone(WindowId),
     /// A window was moved by the user or by its application.
@@ -269,6 +275,9 @@ pub struct Engine {
     hidden_apps: BTreeSet<String>,
     /// Where each window was before the system took it out of the layout.
     homes: BTreeMap<WindowId, Home>,
+    /// Windows whose placement, floating or tiled, was chosen with a `layout` command, by the
+    /// user or by a window rule: a change of their kind does not place them again.
+    placed_by_command: BTreeSet<WindowId>,
     /// The window the backend has focused, as far as the engine knows.
     backend_focus: Option<WindowId>,
     started: bool,
@@ -315,6 +324,7 @@ impl Engine {
             fullscreen_again: false,
             hidden_apps: BTreeSet::new(),
             homes: BTreeMap::new(),
+            placed_by_command: BTreeSet::new(),
             backend_focus: None,
             started: false,
             to_restore: None,
@@ -381,6 +391,7 @@ impl Engine {
                 focused,
             } => self.scan(monitors, windows, focused.as_ref()),
             Event::WindowAppeared(info) => self.appear(info, false),
+            Event::WindowChanged(info) => self.changed(info),
             Event::WindowGone(window) => self.gone(&window),
             Event::WindowMoved { window, frame } | Event::WindowResized { window, frame } => {
                 if let Some(info) = self.windows.get_mut(&window) {
@@ -760,6 +771,51 @@ impl Engine {
         let _ = self.run_and_report(commands, false);
     }
 
+    /// New facts about a window the core knows. See [`Event::WindowChanged`].
+    fn changed(&mut self, mut info: WindowInfo) {
+        let Some(known) = self.windows.get(&info.id) else {
+            return;
+        };
+        let kind_changed = known.kind != info.kind;
+        info.frame = known.frame;
+        let id = info.id.clone();
+        self.windows.insert(id.clone(), info);
+        if kind_changed && !self.placed_by_command.contains(&id) {
+            self.place_by_kind(&id);
+        }
+    }
+
+    /// Puts a window where its kind belongs: a dialog floating, an ordinary window tiled. A
+    /// window the system took out of the layout goes there when it comes back.
+    fn place_by_kind(&mut self, window: &WindowId) {
+        let Some(node) = self.tree.node_of(window) else {
+            return;
+        };
+        let Some(workspace) = self.tree.workspace_of(node) else {
+            return;
+        };
+        let Some(kind) = self.windows.get(window).map(|info| info.kind) else {
+            return;
+        };
+        let tiled = self.tree.parent(node).is_some();
+        let floating = self.tree.slot(workspace, Slot::Floating).contains(&node);
+        if !tiled && !floating {
+            // Minimized, in the fullscreen of the system, or of a hidden application: without
+            // a home it returns where its kind belongs.
+            self.homes.remove(window);
+            return;
+        }
+        let target = match kind {
+            WindowKind::Dialog if tiled => Target::Slot(workspace, Slot::Floating),
+            WindowKind::Normal if floating => self.place_for_new_window(workspace),
+            _ => return,
+        };
+        if self.tree.move_node(node, target).is_ok() {
+            self.normalize();
+            self.fullscreen.forget_stale(&self.tree);
+        }
+    }
+
     fn gone(&mut self, window: &WindowId) {
         if self.held_window() == Some(window) {
             self.held = None;
@@ -771,6 +827,7 @@ impl Engine {
         self.hidden.remove(window);
         self.states.remove(window);
         self.homes.remove(window);
+        self.placed_by_command.remove(window);
         if self.backend_focus.as_ref() == Some(window) {
             self.backend_focus = None;
         }
@@ -941,7 +998,20 @@ impl Engine {
                 self.arrange().balance_sizes();
                 Ok(())
             }
-            Command::Layout(names) => self.arrange().layout(names),
+            Command::Layout(names) => {
+                let window = self
+                    .focus
+                    .window(&self.tree)
+                    .and_then(|node| self.tree.window(node).cloned());
+                let result = self.arrange().layout(names);
+                let places = names
+                    .iter()
+                    .any(|name| matches!(name, LayoutName::Floating | LayoutName::Tiling));
+                if let (Ok(()), true, Some(window)) = (&result, places, window) {
+                    self.placed_by_command.insert(window);
+                }
+                result
+            }
             Command::Fullscreen => self.arrange().fullscreen(),
             Command::FlattenWorkspaceTree => {
                 self.arrange().flatten_workspace_tree();
