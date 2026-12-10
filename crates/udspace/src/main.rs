@@ -25,7 +25,7 @@ USAGE: udspace                    Start UDSpace
        udspace [OPTION]
        udspace <COMMAND>          Send a command to the running UDSpace
        udspace <COMMAND> --help
-       udspace list-windows | list-workspaces | list-monitors [--json]
+       udspace list-windows | list-workspaces | list-monitors | focused-app-id [--json]
        udspace subscribe [focus] [workspace] [mode]
 
 OPTIONS:

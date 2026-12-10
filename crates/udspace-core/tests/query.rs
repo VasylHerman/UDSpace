@@ -137,3 +137,29 @@ fn when_monitors_are_listed_then_each_names_the_workspace_it_shows() {
     }
     assert_ne!(monitors[0]["workspace"], monitors[1]["workspace"]);
 }
+
+#[test]
+fn when_the_focused_app_id_is_asked_then_only_the_identifier_is_printed() {
+    let mut sim = Sim::single("");
+    sim.open("org.gnome.Nautilus");
+    sim.open("org.gnome.Evolution");
+    assert_eq!(
+        query::parse(&["focused-app-id"]),
+        Some(Ok((Query::FocusedAppId, false)))
+    );
+    let focused = sim.focused().to_owned();
+    assert_eq!(
+        query::answer(&sim.engine, Query::FocusedAppId, false),
+        format!("{focused}\n")
+    );
+    let items = json(&sim, Query::FocusedAppId);
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["app-id"], focused.as_str());
+}
+
+#[test]
+fn when_no_window_has_focus_then_the_focused_app_id_is_empty() {
+    let sim = Sim::single("");
+    assert_eq!(query::answer(&sim.engine, Query::FocusedAppId, false), "");
+    assert_eq!(json(&sim, Query::FocusedAppId), Vec::<Value>::new());
+}

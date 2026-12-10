@@ -27,7 +27,7 @@ run = 'move-node-to-workspace M'
 
 | Ключ | Коли спрацьовує |
 | --- | --- |
-| `if.app-id` | Ідентифікатор застосунку дорівнює цьому значенню (на macOS це bundle identifier). |
+| `if.app-id` | Ідентифікатор застосунку дорівнює цьому значенню: на macOS це bundle identifier, на Linux — ідентифікатор застосунку, як-от `org.gnome.Nautilus`, або клас вікна застосунку X11, який його не має. |
 | `if.app-name-regex-substring` | Назва застосунку містить збіг із цим регулярним виразом (без урахування регістру). |
 | `if.window-title-regex-substring` | Заголовок вікна містить збіг із цим регулярним виразом (без урахування регістру). |
 | `if.workspace` | Вікно з'явилося на цьому робочому просторі. |
@@ -72,11 +72,40 @@ check-further-callbacks = true
 run = ['layout tiling', 'move-node-to-workspace 2']
 ```
 
-## Як дізнатися ідентифікатор застосунку на macOS
+## Як дізнатися ідентифікатор застосунку
+
+Клацніть вікно застосунку й виконайте:
+
+```sh
+udspace focused-app-id
+```
+
+Команда друкує ідентифікатор саме так, як його порівнює `if.app-id`. На macOS ідентифікатор можна
+дізнатися й без запущеного UDSpace:
 
 ```sh
 osascript -e 'id of app "Mail"'
 ```
+
+## Один файл для macOS і Linux
+
+Застосунок має інший ідентифікатор на кожній платформі. Напишіть правило для кожного
+ідентифікатора; правило для ідентифікатора, якого на платформі немає, там просто ніколи не
+спрацьовує й завантажується без помилок.
+
+```toml
+[[on-window-detected]]
+if.app-id = 'com.apple.mail'
+run = 'move-node-to-workspace M'
+
+[[on-window-detected]]
+if.app-id = 'org.gnome.Evolution'
+run = 'move-node-to-workspace M'
+```
+
+Правила лише для однієї платформи можна також записати в `[[platform.macos.on-window-detected]]`
+або `[[platform.linux.on-window-detected]]`; вони перевіряються після спільних правил. Див.
+[Один файл для macOS і Linux](../configuration/#один-файл-для-macos-і-linux).
 
 ## Як застосувати правила до вже відкритих вікон
 

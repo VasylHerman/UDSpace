@@ -27,7 +27,7 @@ All conditions in one rule must match.
 
 | Key | Matches when |
 | --- | --- |
-| `if.app-id` | The application's identifier equals this value (on macOS, the bundle identifier). |
+| `if.app-id` | The application's identifier equals this value: on macOS the bundle identifier, on Linux the application identifier, such as `org.gnome.Nautilus`, or the window class of an X11 application that has none. |
 | `if.app-name-regex-substring` | The application name contains a match for this regular expression (case-insensitive). |
 | `if.window-title-regex-substring` | The window title contains a match for this regular expression (case-insensitive). |
 | `if.workspace` | The window appeared on this workspace. |
@@ -72,11 +72,40 @@ check-further-callbacks = true
 run = ['layout tiling', 'move-node-to-workspace 2']
 ```
 
-## Finding an application's identifier on macOS
+## Finding an application's identifier
+
+Click a window of the application and run:
+
+```sh
+udspace focused-app-id
+```
+
+It prints the identifier exactly as `if.app-id` compares it. On macOS this also works without
+UDSpace running:
 
 ```sh
 osascript -e 'id of app "Mail"'
 ```
+
+## One file for macOS and Linux
+
+An application has a different identifier on each platform. Write a rule for each identifier; a
+rule for an identifier that does not exist on a platform simply never matches there, and loads
+without a problem.
+
+```toml
+[[on-window-detected]]
+if.app-id = 'com.apple.mail'
+run = 'move-node-to-workspace M'
+
+[[on-window-detected]]
+if.app-id = 'org.gnome.Evolution'
+run = 'move-node-to-workspace M'
+```
+
+Rules for one platform only can also go in `[[platform.macos.on-window-detected]]` or
+`[[platform.linux.on-window-detected]]`; they are checked after the shared rules. See
+[One file for macOS and Linux](../configuration/#one-file-for-macos-and-linux).
 
 ## Applying rules to windows that are already open
 

@@ -78,7 +78,7 @@ approach.
 | Pointer drag, resize, focus follows mouse | ⬜ |
 | Top-bar indicator | ⬜ |
 | Service, login, lock and recovery | ⬜ |
-| Per-platform config sections | ⬜ |
+| Per-platform config sections | ✅ |
 | `.deb` package | ⬜ |
 
 ## Windows 11

@@ -208,6 +208,57 @@ on-mode-changed = []
 
 A callback cannot start itself: what its own commands change does not run it again.
 
+## One file for macOS and Linux
+
+One config file can serve a Mac and a Linux machine. Settings, bindings and rules at the top
+of the file apply on both. The tables `[platform.macos]` and `[platform.linux]` hold what differs,
+and only the table of the platform UDSpace runs on is used.
+
+```toml
+# Shared by both platforms.
+accordion-padding = 30
+
+[mode.main.binding]
+    alt-h = 'focus left'
+    alt-l = 'focus right'
+
+[[on-window-detected]]
+if.app-id = 'com.apple.mail'
+run = 'move-node-to-workspace M'
+
+[[on-window-detected]]
+if.app-id = 'org.gnome.Evolution'
+run = 'move-node-to-workspace M'
+
+# Only on macOS.
+[platform.macos]
+automatically-unhide-macos-hidden-apps = true
+
+# Only on Linux.
+[platform.linux]
+accordion-padding = 40
+
+[platform.linux.mode.main.binding]
+    alt-h = 'focus up'
+
+[[platform.linux.on-window-detected]]
+if.app-id = 'org.gnome.Nautilus'
+run = 'layout floating'
+```
+
+A platform table takes every key of the top of the file except `config-version`.
+
+- A setting in it replaces the value from the top of the file.
+- A binding replaces the binding of the same key combination in the same mode; the other
+  bindings of the mode stay. A mode that only the platform table names is added.
+- A rule is checked after the rules at the top of the file.
+- A gap or a workspace pin replaces only the gap or the workspace it names.
+
+`udspace --check-config` checks both tables on either platform, so a mistake in the Linux table
+is found on the Mac too. A `mode` command at the top of the file must name a mode that exists on
+both platforms. A rule for an application that does not exist on a platform never matches there;
+see [Window rules](../window-rules/#one-file-for-macos-and-linux).
+
 ## Key names
 
 The modifiers are `cmd` `ctrl` `alt` `shift`. On macOS `alt` is Option and `cmd` is Command; on

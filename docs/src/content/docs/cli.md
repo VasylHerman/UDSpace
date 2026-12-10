@@ -47,6 +47,7 @@ A query prints what UDSpace knows and changes nothing.
 | `list-windows [--json]` | Every window UDSpace manages. |
 | `list-workspaces [--json]` | Every workspace. |
 | `list-monitors [--json]` | Every monitor. |
+| `focused-app-id [--json]` | The application identifier of the focused window, as `if.app-id` of a [window rule](../window-rules/) matches it. |
 
 Without `--json` there is one line per item, with columns separated by tabs. The first column is
 `*` for the focused item.
@@ -65,6 +66,8 @@ udspace list-windows
   `native-fullscreen` last for a window in the full screen of macOS.
 - `list-workspaces`: mark, name, monitor that shows it or `-`, number of windows.
 - `list-monitors`: mark, name, workspace it shows, size.
+- `focused-app-id`: only the application identifier, with no mark. Nothing when no window has
+  focus.
 
 ## JSON output
 
@@ -109,6 +112,16 @@ them. New fields may be added.
 | `workspace` | text | Name of the workspace it shows. |
 | `frame` | object | The whole monitor: `x`, `y`, `width`, `height`. |
 | `usable` | object | The part windows may use, without the menu bar and the Dock. |
+
+### focused-app-id
+
+An array with one item, or an empty array when no window has focus.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `id` | text | Identifier of the window, as in `list-windows`. |
+| `app-id` | text | Identifier of the application, as `if.app-id` matches it. |
+| `app-name` | text | Name of the application. |
 
 ## Following changes
 
