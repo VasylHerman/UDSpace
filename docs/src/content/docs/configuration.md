@@ -249,14 +249,16 @@ run = 'layout floating'
 A platform table takes every key of the top of the file except `config-version`.
 
 - A setting in it replaces the value from the top of the file.
-- A binding replaces the binding of the same key combination in the same mode; the other
-  bindings of the mode stay. A mode that only the platform table names is added.
+- A binding replaces the binding of the same key combination in the same mode, in its place;
+  the other bindings of the mode stay. A new binding, and a mode that only the platform table
+  names, come after the shared ones.
 - A rule is checked after the rules at the top of the file.
 - A gap or a workspace pin replaces only the gap or the workspace it names.
 
 `udspace --check-config` checks both tables on either platform, so a mistake in the Linux table
 is found on the Mac too. A `mode` command at the top of the file must name a mode that exists on
-both platforms. A rule for an application that does not exist on a platform never matches there;
+both platforms, so a file that loads on one machine loads on the other; switch to a mode of one
+platform only from that platform's table. A rule for an application that does not exist on a platform never matches there;
 see [Window rules](../window-rules/#one-file-for-macos-and-linux).
 
 ## Key names

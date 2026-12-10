@@ -59,11 +59,13 @@ pub struct Config {
     pub key_mapping: KeyPreset,
     /// Space between windows and around them.
     pub gaps: Gaps,
-    /// Binding modes, sorted by name. The [`MAIN_MODE`] mode is always present.
+    /// Binding modes, sorted by name, then the modes only the platform table adds. The
+    /// [`MAIN_MODE`] mode is always present.
     pub modes: Vec<Mode>,
     /// Rules applied to a window when it is first seen, in the order written.
     pub window_rules: Vec<WindowRule>,
-    /// Workspaces pinned to monitors, sorted by workspace name.
+    /// Workspaces pinned to monitors, sorted by workspace name, then the pins only the platform
+    /// table adds.
     pub workspace_monitors: Vec<WorkspaceMonitors>,
 }
 
@@ -202,7 +204,8 @@ impl MonitorPattern {
 pub struct Mode {
     /// Name of the mode.
     pub name: String,
-    /// Bindings, sorted by key as written. A key combination appears once.
+    /// Bindings, sorted by key as written, then the bindings only the platform table adds. A
+    /// key combination appears once.
     pub bindings: Vec<Binding>,
 }
 

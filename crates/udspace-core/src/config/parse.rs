@@ -270,25 +270,68 @@ impl Parser<'_> {
             }
         }
         let shared_switches = std::mem::take(&mut self.mode_switches);
-        if let Some(platforms) = platforms {
-            config = self.platforms(platforms, &config, platform);
+        let configs = match platforms {
+            Some(platforms) => self.platforms(platforms, &config),
+            None => Platform::ALL.map(|_| config.clone()),
+        };
+        // A mode switch written outside the platform tables must work on every platform, so
+        // that a file that loads on one machine also loads on the other.
+        self.check_shared_mode_switches(shared_switches, &configs);
+        let index = Platform::ALL
+            .iter()
+            .position(|p| *p == platform)
+            .unwrap_or_default();
+        configs[index].clone()
+    }
+
+    /// Checks the `mode <name>` commands written outside the platform tables against the config
+    /// of each platform, reporting each command once.
+    fn check_shared_mode_switches(
+        &mut self,
+        switches: Vec<(Range<usize>, String)>,
+        configs: &[Config; Platform::ALL.len()],
+    ) {
+        for (span, name) in switches {
+            let missing: Vec<usize> = (0..configs.len())
+                .filter(|&index| configs[index].mode(&name).is_none())
+                .collect();
+            let Some(&first) = missing.first() else {
+                continue;
+            };
+            let known: Vec<&str> = configs[first]
+                .modes
+                .iter()
+                .map(|mode| mode.name.as_str())
+                .collect();
+            let message = if missing.len() == configs.len() {
+                format!(
+                    "there is no mode `{name}`: the modes are {}",
+                    known.join(", ")
+                )
+            } else {
+                let platform = Platform::ALL[first].name();
+                format!(
+                    "there is no mode `{name}` on {platform}: the modes there are {}; a mode \
+                     of one platform only must be switched to from its [platform.{platform}] \
+                     table or defined at the top of the file",
+                    known.join(", ")
+                )
+            };
+            self.error(ErrorKind::UnknownMode, span, message);
         }
-        // A mode switch written outside the platform tables must work on this platform.
-        self.mode_switches = shared_switches;
-        self.check_mode_switches(&config);
-        config
     }
 
     /// Reads `[platform.macos]` and `[platform.linux]`. Both are checked on every platform, each
-    /// laid over the shared settings; the config of `platform` is returned.
-    fn platforms(&mut self, value: &Value<'_>, shared: &Config, platform: Platform) -> Config {
-        let mut chosen = shared.clone();
+    /// laid over the shared settings. Returns the config of each platform, in the order of
+    /// [`Platform::ALL`].
+    fn platforms(&mut self, value: &Value<'_>, shared: &Config) -> [Config; Platform::ALL.len()] {
+        let mut configs = Platform::ALL.map(|_| shared.clone());
         let Some(table) = self.table("platform", value) else {
-            return chosen;
+            return configs;
         };
         for (key, value) in table {
             let name = key.get_ref().as_ref();
-            let Some(this) = Platform::ALL.iter().copied().find(|p| p.name() == name) else {
+            let Some(index) = Platform::ALL.iter().position(|p| p.name() == name) else {
                 self.unknown_key("platform", key);
                 continue;
             };
@@ -303,11 +346,9 @@ impl Parser<'_> {
                 }
             }
             self.check_mode_switches(&config);
-            if this == platform {
-                chosen = config;
-            }
+            configs[index] = config;
         }
-        chosen
+        configs
     }
 
     /// Reads one setting into `config`. Returns `false` when the key is not a setting.
@@ -407,14 +448,12 @@ impl Parser<'_> {
                 let pinned = self.workspace_monitors(&path, value);
                 if over {
                     for pin in pinned {
-                        config
-                            .workspace_monitors
-                            .retain(|old| old.workspace != pin.workspace);
-                        config.workspace_monitors.push(pin);
+                        let pins = &mut config.workspace_monitors;
+                        match pins.iter_mut().find(|old| old.workspace == pin.workspace) {
+                            Some(old) => *old = pin,
+                            None => pins.push(pin),
+                        }
                     }
-                    config
-                        .workspace_monitors
-                        .sort_by(|a, b| a.workspace.cmp(&b.workspace));
                 } else {
                     config.workspace_monitors = pinned;
                 }
@@ -792,21 +831,26 @@ impl Parser<'_> {
     }
 }
 
-/// Lays the modes of a platform table over the shared ones: a binding replaces the one with the
-/// same key combination, and a mode that is not shared is added.
+/// Lays the modes of a platform table over the shared ones, keeping their order: a binding
+/// replaces the one with the same key combination where it stands, and a new binding or a mode
+/// that is not shared comes after the shared ones.
 fn lay_modes_over(modes: &mut Vec<Mode>, over: Vec<Mode>) {
     for mode in over {
-        if let Some(shared) = modes.iter_mut().find(|shared| shared.name == mode.name) {
-            for binding in mode.bindings {
-                shared.bindings.retain(|old| old.combo != binding.combo);
-                shared.bindings.push(binding);
-            }
-            shared.bindings.sort_by(|a, b| a.key.cmp(&b.key));
-        } else {
+        let Some(shared) = modes.iter_mut().find(|shared| shared.name == mode.name) else {
             modes.push(mode);
+            continue;
+        };
+        for binding in mode.bindings {
+            match shared
+                .bindings
+                .iter_mut()
+                .find(|old| old.combo == binding.combo)
+            {
+                Some(old) => *old = binding,
+                None => shared.bindings.push(binding),
+            }
         }
     }
-    modes.sort_by(|a, b| a.name.cmp(&b.name));
 }
 
 /// Stores a parsed value, keeping the default when the value was rejected.

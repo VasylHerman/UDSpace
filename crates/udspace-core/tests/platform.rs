@@ -194,17 +194,76 @@ fn when_a_platform_table_has_a_key_that_belongs_only_at_the_top_then_it_is_a_pro
 }
 
 #[test]
-fn when_a_mode_switch_names_a_mode_of_one_platform_only_then_it_must_be_in_that_table() {
-    // `mode tools` in the shared table is wrong on macOS, where there is no `tools` mode.
-    let text = "[mode.main.binding]\nalt-t = 'mode tools'\n\
-                [platform.linux.mode.tools.binding]\nesc = 'mode main'\n";
-    assert!(Config::parse_for(text, Platform::Linux).is_ok());
-    let problems = errors(text, Platform::MacOs);
+fn when_a_shared_mode_switch_names_a_mode_of_one_platform_only_then_both_platforms_reject_it() {
+    // A file that passes `--check-config` on one machine must load on the other.
+    for (defined, missing) in [("macos", "linux"), ("linux", "macos")] {
+        let text = format!(
+            "[mode.main.binding]\nalt-t = 'mode tools'\n\
+             [platform.{defined}.mode.tools.binding]\nesc = 'mode main'\n"
+        );
+        for platform in Platform::ALL {
+            let problems = errors(&text, platform);
+            assert_eq!(problems.len(), 1, "{platform:?}: {problems:#?}");
+            assert!(
+                problems[0]
+                    .message
+                    .contains(&format!("no mode `tools` on {missing}")),
+                "{}",
+                problems[0].message
+            );
+            assert_eq!(problems[0].line, 2);
+        }
+    }
+}
+
+#[test]
+fn when_a_platform_table_switches_to_its_own_mode_then_it_loads_on_both() {
+    let text = "[platform.macos.mode.main.binding]\nalt-t = 'mode tools'\n\
+                [platform.macos.mode.tools.binding]\nesc = 'mode main'\n";
+    for platform in Platform::ALL {
+        assert!(Config::parse_for(text, platform).is_ok(), "{platform:?}");
+    }
+}
+
+#[test]
+fn when_a_shared_mode_switch_names_a_mode_missing_everywhere_then_it_is_reported_once() {
+    let problems = errors(
+        "[mode.main.binding]\nalt-t = 'mode tools'\n[platform.linux]\n",
+        Platform::Linux,
+    );
     assert_eq!(problems.len(), 1);
-    assert!(
-        problems[0].message.contains("no mode `tools`"),
-        "{}",
-        problems[0].message
+    assert_eq!(
+        problems[0].message,
+        "there is no mode `tools`: the modes are main"
+    );
+}
+
+#[test]
+fn when_a_platform_table_is_laid_over_then_the_shared_order_stays_and_new_entries_come_last() {
+    let text = "[mode.main.binding]\nalt-1 = 'workspace 1'\nalt-2 = 'workspace 2'\n\
+                alt-3 = 'workspace 3'\n\
+                [mode.service.binding]\nesc = 'mode main'\n\
+                [workspace-to-monitor-force-assignment]\nb = 1\nc = 1\n\
+                [platform.linux.mode.main.binding]\nalt-0 = 'workspace 0'\n\
+                alt-2 = 'workspace two'\n\
+                [platform.linux.mode.apps.binding]\nesc = 'mode main'\n\
+                [platform.linux.workspace-to-monitor-force-assignment]\na = 2\nb = 2\n";
+    let linux = config(text, Platform::Linux);
+    let main = linux.mode(MAIN_MODE).expect("the main mode");
+    let keys: Vec<&str> = main.bindings.iter().map(|b| b.key.as_str()).collect();
+    assert_eq!(keys, ["alt-1", "alt-2", "alt-3", "alt-0"]);
+    assert_eq!(main.bindings[1].commands.to_string(), "workspace two");
+    let modes: Vec<&str> = linux.modes.iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(modes, ["main", "service", "apps"]);
+    let pins: Vec<&str> = linux
+        .workspace_monitors
+        .iter()
+        .map(|pin| pin.workspace.as_str())
+        .collect();
+    assert_eq!(pins, ["b", "c", "a"]);
+    assert_eq!(
+        linux.workspace_monitors[0].monitors,
+        [udspace_core::config::MonitorPattern::Index(2)]
     );
 }
 

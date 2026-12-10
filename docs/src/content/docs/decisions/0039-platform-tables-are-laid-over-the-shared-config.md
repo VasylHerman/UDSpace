@@ -25,7 +25,11 @@ different on each platform.
   `Config::parse` passes the platform of the build, known when it is compiled.
 - Both tables are checked on every platform, each laid over the shared settings, so
   `--check-config` on one machine finds the mistakes of the other. A `mode` command in a platform
-  table must name a mode of that platform; one at the top must name a mode of the running one.
+  table must name a mode of that platform; one at the top of the file must name a mode that
+  exists on every platform, so a file that loads on one machine also loads on the other.
+- Laying a platform table over keeps the order of the shared bindings, modes and workspace pins:
+  an entry it replaces stays where it stands, and a new one comes after the shared ones. The
+  macOS menu shows the first binding that switches to a workspace, so the order matters.
 - `udspace focused-app-id` prints the identifier of the focused window exactly as `if.app-id`
   compares it.
 
