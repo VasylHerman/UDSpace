@@ -61,6 +61,7 @@ confirms what you did. It shows one line for about two seconds and fades:
 | `Config has problems: line 3: …` | The config was read again and has problems; the first one is shown and the running config stays. The menu lists the message too. |
 | `Paused` | You chose **Pause**. |
 | `Resumed` | You chose **Resume**. |
+| `Window rules applied: 3 windows changed` | `run-callback on-window-detected` ran the window rules again, and a rule moved or changed that many windows; `Window rules applied: nothing to change` when every window was already in place. |
 
 A new message replaces the one that is showing. The panel never takes focus and lets clicks
 through to what is under it, and no window moves when it appears or goes. To switch it off, set

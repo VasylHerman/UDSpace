@@ -97,7 +97,7 @@ fn main() -> ExitCode {
 #[cfg(target_os = "macos")]
 fn start() -> ExitCode {
     use std::time::Duration;
-    use udspace_core::engine::{Effect, Event};
+    use udspace_core::engine::Event;
     use udspace_core::ipc::Answer;
 
     /// How long a command waits for the window manager.
@@ -139,41 +139,8 @@ fn start() -> ExitCode {
                 None => match Command::parse(&words.join(" ")) {
                     Err(error) => Answer::usage(error.to_string()),
                     Ok(command) => handle
-                        .ask(WAIT, move |engine| {
-                            // What the window manager would tell the user goes back to the
-                            // command line that sent the command.
-                            let mut said = Vec::new();
-                            let mut effects = Vec::new();
-                            let mut reload = false;
-                            for effect in engine.handle(Event::Command(command)) {
-                                match effect {
-                                    Effect::ShowMessage(text) => said.push(text),
-                                    Effect::ReloadConfig => reload = true,
-                                    other => effects.push(other),
-                                }
-                            }
-                            // The new config comes after everything else the command did, and a
-                            // config that cannot be used is reported to the command line too.
-                            if reload {
-                                match read_config() {
-                                    Ok(config) => effects.extend(
-                                        engine.handle(Event::ConfigChanged(Box::new(config))),
-                                    ),
-                                    Err(problem) => said.push(format!(
-                                        "the config was not reloaded: {problem}; run `udspace \
-                                     --check-config` to see why"
-                                    )),
-                                }
-                            }
-                            (said, effects)
-                        })
-                        .map_or_else(busy, |said| {
-                            if said.is_empty() {
-                                Answer::ok(String::new())
-                            } else {
-                                Answer::failed(said.join("\n"))
-                            }
-                        }),
+                        .ask(WAIT, move |engine| run_from_command_line(engine, command))
+                        .unwrap_or_else(busy),
                 },
             };
             // An edit of the config file applies by itself, like the `reload-config` command.
@@ -193,6 +160,52 @@ fn start() -> ExitCode {
             }
         },
     )
+}
+
+/// Runs a command that came from the command line. What the window manager would tell the user
+/// goes back to the command line instead: a problem fails the command, a confirmation is its
+/// answer. Returns the effects that are left to carry out.
+#[cfg(target_os = "macos")]
+fn run_from_command_line(
+    engine: &mut udspace_core::engine::Engine,
+    command: Command,
+) -> (udspace_core::ipc::Answer, Vec<udspace_core::engine::Effect>) {
+    use udspace_core::engine::{Effect, Event};
+    use udspace_core::ipc::Answer;
+    use udspace_macos::announce::Announcement;
+
+    let mut said = Vec::new();
+    let mut answered = String::new();
+    let mut effects = Vec::new();
+    let mut reload = false;
+    for effect in engine.handle(Event::Command(command)) {
+        match effect {
+            Effect::ShowMessage(text) => said.push(text),
+            Effect::ReloadConfig => reload = true,
+            // Confirmed in the terminal instead of the message panel.
+            Effect::WindowRulesApplied { changed } => {
+                answered.push_str(&Announcement::WindowRulesApplied(changed).text());
+                answered.push('\n');
+            }
+            other => effects.push(other),
+        }
+    }
+    // The new config comes after everything else the command did, and a config that cannot be
+    // used is reported to the command line too.
+    if reload {
+        match read_config() {
+            Ok(config) => effects.extend(engine.handle(Event::ConfigChanged(Box::new(config)))),
+            Err(problem) => said.push(format!(
+                "the config was not reloaded: {problem}; run `udspace --check-config` to see why"
+            )),
+        }
+    }
+    let answer = if said.is_empty() {
+        Answer::ok(answered)
+    } else {
+        Answer::failed(said.join("\n"))
+    };
+    (answer, effects)
 }
 
 /// The config UDSpace runs with: the file it reads, or the built-in one when there is no file

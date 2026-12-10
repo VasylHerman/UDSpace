@@ -43,6 +43,9 @@ pub enum Announcement {
     Paused,
     /// UDSpace arranges windows again.
     Resumed,
+    /// `run-callback on-window-detected` ran the window rules again. Holds how many windows a
+    /// rule moved or changed.
+    WindowRulesApplied(usize),
 }
 
 impl Announcement {
@@ -70,6 +73,11 @@ impl Announcement {
             Self::ConfigHasProblems(Some(first)) => format!("Config has problems: {first}"),
             Self::Paused => "Paused".to_owned(),
             Self::Resumed => "Resumed".to_owned(),
+            Self::WindowRulesApplied(0) => "Window rules applied: nothing to change".to_owned(),
+            Self::WindowRulesApplied(1) => "Window rules applied: 1 window changed".to_owned(),
+            Self::WindowRulesApplied(changed) => {
+                format!("Window rules applied: {changed} windows changed")
+            }
         };
         one_line(&text, MAX_MESSAGE)
     }
@@ -153,6 +161,23 @@ mod tests {
     fn when_arranging_stops_or_starts_then_the_panel_says_paused_or_resumed() {
         assert_eq!(Announcement::of_enabled(false).text(), "Paused");
         assert_eq!(Announcement::of_enabled(true).text(), "Resumed");
+    }
+
+    #[test]
+    fn when_the_window_rules_run_again_then_the_panel_counts_the_windows_they_changed() {
+        assert_eq!(
+            Announcement::WindowRulesApplied(0).text(),
+            "Window rules applied: nothing to change"
+        );
+        assert_eq!(
+            Announcement::WindowRulesApplied(1).text(),
+            "Window rules applied: 1 window changed"
+        );
+        assert_eq!(
+            Announcement::WindowRulesApplied(3).text(),
+            "Window rules applied: 3 windows changed"
+        );
+        assert_eq!(Announcement::WindowRulesApplied(3).to_show(false), None);
     }
 
     #[test]

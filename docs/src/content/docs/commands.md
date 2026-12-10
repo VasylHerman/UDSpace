@@ -52,7 +52,7 @@ Commands are what a key binding or a window rule runs. This is the v1 set.
 | --- | --- |
 | `mode <name>` | Activate a binding mode. |
 | `reload-config` | Reload the config file. A file with problems is not loaded and the running config stays. |
-| `run-callback [--for-every-window] on-window-detected` | Run the window rules again, for the focused window or for every window. |
+| `run-callback [--for-every-window] on-window-detected` | Run the window rules again, for the focused window or for every window, and say how many windows a rule changed. |
 
 ## An example of every command
 
@@ -100,6 +100,10 @@ A binding for each command. The keys are only examples.
     # Several commands in one binding run in order.
     esc = ['reload-config', 'mode main']
 ```
+
+`run-callback` confirms in the [message panel](../menu-bar/#the-message-panel) how many windows
+a rule moved or changed, for example `Window rules applied: 3 windows changed`. Run from the
+command line, it prints the same line in the terminal and shows no panel.
 
 ## How directional commands work
 

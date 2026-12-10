@@ -193,7 +193,8 @@ pub const COMMANDS: &[CommandSpec] = &[
         Group::Itself,
         "run-callback",
         "run-callback [--for-every-window] on-window-detected",
-        "Run the window rules again, for the focused window or for every window.",
+        "Run the window rules again, for the focused window or for every window, and say how many \
+         windows a rule changed.",
     ),
 ];
 
