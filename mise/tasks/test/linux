@@ -16,10 +16,12 @@ image="rust:${rust_version}-slim"
 
 say "linting and testing udspace-core on Linux ($image)"
 # The source is mounted read-only; build output and the crate cache live in named volumes so
-# the next run is fast and nothing is written into the repository.
+# the next run is fast and nothing is written into the repository. The build volume belongs to
+# this checkout alone: every checkout is mounted at the same path, so a shared one would mix
+# the builds of different sources.
 docker run --rm \
   -v "$ROOT":/src:ro \
-  -v udspace-linux-target:/target \
+  -v "$(linux_target_volume "$ROOT")":/target \
   -v udspace-linux-cargo:/usr/local/cargo/registry \
   -e CARGO_TARGET_DIR=/target \
   -e CARGO_TERM_COLOR=never \

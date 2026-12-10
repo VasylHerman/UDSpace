@@ -196,8 +196,12 @@ host. It is part of `mise run ci`.
 
 - It needs a running container runtime that provides the `docker` command. Without one the check
   is skipped with a message, and `ci` goes on.
-- The source is mounted read-only. Build output is kept in container volumes
-  (`udspace-linux-target`, `udspace-linux-cargo`), so only the first run is slow.
+- The source is mounted read-only. Build output is kept in container volumes, so only the first
+  run is slow: `udspace-linux-cargo` holds the downloaded crates for every checkout, and
+  `udspace-linux-target` holds the build of the main checkout.
+- A worktree gets a build volume of its own, `udspace-linux-target-` followed by a short hash of
+  its path, so checks of different worktrees never mix their builds. `mise run agent:land`
+  removes it together with the worktree.
 
 ## Writing a scenario test
 

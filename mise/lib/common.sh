@@ -46,6 +46,18 @@ workspace_version() {
   sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' "$ROOT/Cargo.toml"
 }
 
+# Prints the name of the container volume that holds the Linux build of a checkout:
+# linux_target_volume <path of the checkout>. The main checkout keeps one volume for good; every
+# worktree gets its own, named after its path, so two checkouts never share build files.
+linux_target_volume() {
+  local checkout="$1"
+  if [[ "$(git -C "$checkout" rev-parse --absolute-git-dir)" == "$(git -C "$checkout" rev-parse --path-format=absolute --git-common-dir)" ]]; then
+    echo "udspace-linux-target"
+  else
+    echo "udspace-linux-target-$(printf '%s' "$checkout" | shasum -a 256 | cut -c1-12)"
+  fi
+}
+
 # Starts a coding agent in a Herdr pane: start_agent <name> <pane> <settings-file> <model>.
 # The shell of a new pane needs a moment before it takes a command, and a start before that is
 # refused as busy. So a busy pane is tried again, for up to $UDSPACE_AGENT_START_SECONDS seconds
