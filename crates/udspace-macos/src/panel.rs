@@ -16,7 +16,9 @@ use objc2_app_kit::{
     NSColor, NSFont, NSFontWeightMedium, NSModalPanelWindowLevel, NSPanel, NSScreen, NSTextField,
     NSTitlePosition, NSWindowCollectionBehavior, NSWindowStyleMask,
 };
-use objc2_foundation::{NSOperationQueue, NSPoint, NSRect, NSSize, NSString, NSTimer};
+use objc2_foundation::{
+    NSOperationQueue, NSPoint, NSRect, NSRunLoop, NSRunLoopCommonModes, NSSize, NSString, NSTimer,
+};
 use udspace_core::layout::Rect;
 
 use crate::announce;
@@ -69,7 +71,7 @@ fn draw(text: &str, visible: Rect, mtm: MainThreadMarker) {
     else {
         return;
     };
-    let shown = PANEL.with_borrow_mut(|panel| {
+    let (shown, window) = PANEL.with_borrow_mut(|panel| {
         let panel = panel.get_or_insert_with(|| new_panel(mtm));
         panel.shown += 1;
         panel.label.setStringValue(&NSString::from_str(text));
@@ -93,10 +95,18 @@ fn draw(text: &str, visible: Rect, mtm: MainThreadMarker) {
         panel
             .label
             .setFrameOrigin(NSPoint::new(PADDING.width, PADDING.height));
-        panel.window.setAlphaValue(1.0);
         panel.window.orderFrontRegardless();
-        panel.shown
+        (panel.shown, panel.window.clone())
     });
+    // A fade of the message before may still run. Setting the alpha directly would not stop
+    // it; an animation of no duration through the animator replaces it, so the new message
+    // shows at full strength.
+    let opaque = RcBlock::new(move |context: NonNull<NSAnimationContext>| {
+        // SAFETY: AppKit passes the context of the animation group, valid during the call.
+        unsafe { context.as_ref() }.setDuration(0.0);
+        window.animator().setAlphaValue(1.0);
+    });
+    NSAnimationContext::runAnimationGroup(&opaque);
     after(SHOW_FOR, move || fade(shown));
 }
 
@@ -131,10 +141,13 @@ fn current(shown: u64) -> Option<Retained<NSPanel>> {
 /// Runs `work` on the main thread after `seconds`.
 fn after(seconds: f64, work: impl Fn() + 'static) {
     let block = RcBlock::new(move |_: NonNull<NSTimer>| work());
-    // SAFETY: called on the main thread, whose run loop runs the timer; the timer keeps the
-    // block until it fires once.
-    let _ =
-        unsafe { NSTimer::scheduledTimerWithTimeInterval_repeats_block(seconds, false, &block) };
+    // SAFETY: the timer keeps the block until it fires once.
+    let timer = unsafe { NSTimer::timerWithTimeInterval_repeats_block(seconds, false, &block) };
+    // In the common modes the timer also fires while a menu is open, such as the menu of
+    // the menu-bar item, which runs the run loop in another mode.
+    // SAFETY: called on the main thread, whose run loop runs the timer; the mode is a valid
+    // static provided by Foundation.
+    unsafe { NSRunLoop::mainRunLoop().addTimer_forMode(&timer, NSRunLoopCommonModes) };
 }
 
 fn new_panel(mtm: MainThreadMarker) -> Panel {
