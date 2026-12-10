@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Lint and test the core in a Linux container, to prove it has no macOS dependency"
+#MISE description="Lint and test the core, the Linux backend and the udspace command in a Linux container"
 . "$(dirname "$0")/../../lib/common.sh"
 
 # Without a running container runtime the check is skipped, not failed: it is a guard, and the
@@ -14,7 +14,7 @@ rust_version="$(sed -n 's/^rust = { version = "\([^"]*\)".*/\1/p' "$ROOT/mise.to
 [[ -n "$rust_version" ]] || die "could not read the Rust version from mise.toml"
 image="rust:${rust_version}-slim"
 
-say "linting and testing udspace-core on Linux ($image)"
+say "linting and testing udspace-core, udspace-linux and udspace on Linux ($image)"
 # The source is mounted read-only; build output and the crate cache live in named volumes so
 # the next run is fast and nothing is written into the repository. The build volume belongs to
 # this checkout alone: every checkout is mounted at the same path, so a shared one would mix
@@ -29,7 +29,7 @@ docker run --rm \
   "$image" \
   sh -euc '
     rustup component add clippy >/dev/null 2>&1 || true
-    cargo clippy -p udspace-core --all-targets --locked -- -D warnings
-    cargo test -p udspace-core --locked
+    cargo clippy -p udspace-core -p udspace-linux -p udspace --all-targets --locked -- -D warnings
+    cargo test -p udspace-core -p udspace-linux -p udspace --locked
   '
-say "udspace-core is clean on Linux"
+say "udspace-core, udspace-linux and udspace are clean on Linux"

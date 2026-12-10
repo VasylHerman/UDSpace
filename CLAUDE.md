@@ -8,8 +8,8 @@ All tools are pinned in `mise.toml`. Run `mise install` once.
 
 - `mise run ci` - everything that must pass before a change is done: lint, test, audit, build, docs.
 - `mise run test` - tests only (`cargo nextest`, then doctests).
-- `mise run test:linux` - lint and test the core in a Linux container; part of `ci`, skipped when no
-  container runtime is running.
+- `mise run test:linux` - lint and test the core, the Linux backend and the command in a Linux
+  container; part of `ci`, skipped when no container runtime is running.
 - `mise run lint` / `mise run fmt` - clippy with warnings as errors, rustfmt.
 - `mise run dist` - build and sign `UDSpace.app`; `mise run sign:setup` creates the signing certificate once
   per machine.

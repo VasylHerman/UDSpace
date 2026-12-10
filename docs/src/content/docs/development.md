@@ -13,7 +13,7 @@ mise tasks          # list every task
 | --- | --- |
 | `mise run build` | Build all crates in release mode. |
 | `mise run test` | Run all tests. |
-| `mise run test:linux` | Lint and test the core in a Linux container. |
+| `mise run test:linux` | Lint and test the core, the Linux backend and the `udspace` command in a Linux container. |
 | `mise run sign:setup` | Create the certificate macOS builds are signed with, once per machine. |
 | `mise run lint` | Check formatting and run clippy with warnings as errors. |
 | `mise run fmt` | Format all Rust code. |
@@ -190,9 +190,10 @@ brew tap vasylherman/tap
 
 ## The Linux check
 
-The core must not depend on macOS, long before a Linux backend exists. `mise run test:linux` runs
-clippy and the tests of `udspace-core` inside a Linux container with the same Rust version as the
-host. It is part of `mise run ci`.
+The core must not depend on macOS, and the Linux backend and the `udspace` command must build on
+Linux. `mise run test:linux` runs clippy and the tests of `udspace-core`, `udspace-linux` and
+`udspace` inside a Linux container with the same Rust version as the host. It is part of
+`mise run ci`.
 
 - It needs a running container runtime that provides the `docker` command. Without one the check
   is skipped with a message, and `ci` goes on.
@@ -298,6 +299,7 @@ everything once.
 | --- | --- |
 | `crates/udspace-core` | Platform-neutral core: config, window tree, layout, commands, the engine and a simulated backend. |
 | `crates/udspace-macos` | The macOS backend: the only crate that calls macOS and uses `unsafe`. |
+| `crates/udspace-linux` | The Linux backend: serves the GNOME Shell extension over a Unix socket. |
 | `crates/udspace` | The `udspace` binary. |
 | `packaging` | The `Info.plist` template of the app bundle. |
 | `docs` | This site: pages in `docs/src/content/docs`, translations in a folder per language. |

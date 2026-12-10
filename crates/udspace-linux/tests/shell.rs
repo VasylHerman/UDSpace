@@ -1,0 +1,603 @@
+//! A recorded session of the shell extension, replayed against the backend, and either side
+//! ending and starting again.
+//!
+//! A stand-in plays the part of the extension: [`FakeShell`] keeps what the shell would show,
+//! changes it the way the extension carries out messages, and, when the connection ends, shows
+//! every window it hid, as the extension does. After each session the windows the shell shows
+//! must be the ones the core says are visible, where the core put them.
+
+use std::collections::VecDeque;
+use std::collections::{BTreeMap, BTreeSet};
+use std::env;
+use std::io::{BufRead, BufReader, Write};
+use std::net::Shutdown;
+use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use serde_json::Value;
+use udspace_core::config::Config;
+use udspace_core::ipc::Answer;
+use udspace_linux::protocol::{FromShell, PROTOCOL, ShellMonitor, ShellWindow, State, ToShell};
+use udspace_linux::server::{self, Input, Listening};
+use udspace_linux::session::{Output, Session};
+use udspace_linux::translate;
+
+/// What the session was recorded with.
+const CONFIG: &str = "
+[mode.main.binding]
+alt-1 = 'workspace 1'
+alt-3 = 'workspace 3'
+alt-shift-3 = 'move-node-to-workspace 3'
+";
+
+/// The extension on GNOME Shell 50 with two monitors: windows open, close, are minimized and
+/// change their frame, keys move a window and switch workspaces, a monitor is unplugged.
+const RECORDED: &str = include_str!("sessions/two-monitors.jsonl");
+
+/// How long anything over a socket may take.
+const PATIENCE: Duration = Duration::from_secs(5);
+
+fn config() -> Config {
+    Config::parse(CONFIG).expect("the config of the test is valid")
+}
+
+fn session() -> Session {
+    Session::new(config(), Box::new(|| Ok(config())))
+}
+
+fn recorded() -> Vec<FromShell> {
+    RECORDED
+        .lines()
+        .map(|line| FromShell::decode(line).expect("a line of the recording is a message"))
+        .collect()
+}
+
+/// A window as the shell has it.
+#[derive(Debug, Clone)]
+struct FakeWindow {
+    window: ShellWindow,
+    /// Minimized by the extension because its workspace is not shown.
+    hidden: bool,
+}
+
+/// What the shell shows, as the extension would keep it.
+#[derive(Debug, Clone, Default)]
+struct FakeShell {
+    monitors: Vec<ShellMonitor>,
+    windows: BTreeMap<String, FakeWindow>,
+    focused: Option<String>,
+    keys: Vec<String>,
+    messages: Vec<String>,
+    refused: Option<String>,
+}
+
+impl FakeShell {
+    /// What the extension reports is what is true in the shell.
+    fn sent(&mut self, message: &FromShell) {
+        match message {
+            FromShell::Hello { .. } | FromShell::KeyPressed { .. } => {}
+            FromShell::Snapshot {
+                monitors,
+                windows,
+                focused,
+            } => {
+                self.monitors.clone_from(monitors);
+                self.windows = windows
+                    .iter()
+                    .map(|window| {
+                        let hidden = self
+                            .windows
+                            .get(&window.id)
+                            .is_some_and(|known| known.hidden);
+                        (
+                            window.id.clone(),
+                            FakeWindow {
+                                window: window.clone(),
+                                hidden,
+                            },
+                        )
+                    })
+                    .collect();
+                self.focused.clone_from(focused);
+            }
+            FromShell::WindowOpened { window } => {
+                self.windows.insert(
+                    window.id.clone(),
+                    FakeWindow {
+                        window: window.clone(),
+                        hidden: false,
+                    },
+                );
+            }
+            FromShell::WindowClosed { window } => {
+                self.windows.remove(window);
+            }
+            FromShell::WindowFrame { window, frame } => {
+                if let Some(known) = self.windows.get_mut(window) {
+                    known.window.frame = *frame;
+                }
+            }
+            FromShell::WindowState { window, state } => {
+                if let Some(known) = self.windows.get_mut(window) {
+                    known.window.state = *state;
+                }
+            }
+            FromShell::WindowFocused { window } => self.focused = Some(window.clone()),
+            FromShell::MonitorsChanged { monitors } => self.monitors.clone_from(monitors),
+        }
+    }
+
+    /// Carries out a message and returns what the extension reports about it.
+    fn received(&mut self, message: &ToShell) -> Vec<FromShell> {
+        match message {
+            ToShell::SetFrame { window, frame } => {
+                if let Some(known) = self.windows.get_mut(window) {
+                    known.window.frame = *frame;
+                    return vec![FromShell::WindowFrame {
+                        window: window.clone(),
+                        frame: *frame,
+                    }];
+                }
+            }
+            ToShell::Focus { window } => {
+                if self.windows.contains_key(window) {
+                    self.focused = Some(window.clone());
+                }
+            }
+            ToShell::Hide { window } | ToShell::Show { window } => {
+                if let Some(known) = self.windows.get_mut(window) {
+                    known.hidden = matches!(message, ToShell::Hide { .. });
+                }
+            }
+            ToShell::Close { window } => {
+                if self.windows.remove(window).is_some() {
+                    return vec![FromShell::WindowClosed {
+                        window: window.clone(),
+                    }];
+                }
+            }
+            ToShell::BindKeys { keys } => self.keys.clone_from(keys),
+            ToShell::Message { text } => self.messages.push(text.clone()),
+            ToShell::Refuse { reason } => self.refused = Some(reason.clone()),
+            ToShell::Hello { .. }
+            | ToShell::SendSnapshot {}
+            | ToShell::MovePointer { .. }
+            | ToShell::MoveFullscreen { .. } => {}
+        }
+        Vec::new()
+    }
+
+    /// What the extension does when the connection ends: it shows every window it hid and
+    /// gives back every key.
+    fn disconnected(&mut self) {
+        for window in self.windows.values_mut() {
+            window.hidden = false;
+        }
+        self.keys.clear();
+    }
+
+    fn snapshot(&self) -> FromShell {
+        FromShell::Snapshot {
+            monitors: self.monitors.clone(),
+            windows: self
+                .windows
+                .values()
+                .map(|window| window.window.clone())
+                .collect(),
+            focused: self.focused.clone(),
+        }
+    }
+
+    fn open(&mut self, id: &str, app_id: &str) {
+        let mut window = self
+            .windows
+            .values()
+            .next()
+            .expect("a window to copy")
+            .window
+            .clone();
+        id.clone_into(&mut window.id);
+        window.app_id = Some(app_id.to_owned());
+        "normal".clone_into(&mut window.kind);
+        window.transient_for = None;
+        window.state = State::Normal;
+        self.sent(&FromShell::WindowOpened { window });
+    }
+}
+
+/// What is wrong between what the core says (the answer of `list-windows --json`) and what
+/// the shell shows. Empty when they agree.
+fn disagreements(listed: &str, shell: &FakeShell) -> Vec<String> {
+    let listed: Vec<Value> = serde_json::from_str(listed).expect("list-windows --json is JSON");
+    let mut problems = Vec::new();
+    let managed: BTreeSet<&str> = shell
+        .windows
+        .values()
+        .filter(|window| translate::classify(&window.window).is_some())
+        .map(|window| window.window.id.as_str())
+        .collect();
+    let known: BTreeSet<&str> = listed
+        .iter()
+        .filter_map(|window| window["id"].as_str())
+        .collect();
+    if managed != known {
+        problems.push(format!("the shell manages {managed:?}, the core {known:?}"));
+    }
+    let mut tiled = Vec::new();
+    for window in &listed {
+        let id = window["id"].as_str().unwrap_or_default();
+        let Some(shown) = shell.windows.get(id) else {
+            continue;
+        };
+        // A window the user minimized is out of sight already: the core leaves it alone.
+        if shown.window.state == State::Minimized {
+            continue;
+        }
+        let visible = window["visible"].as_bool() == Some(true);
+        if shown.hidden == visible {
+            problems.push(format!(
+                "window {id}: the core says visible {visible}, the shell hides it {}",
+                shown.hidden
+            ));
+        }
+        if !visible || shown.window.state == State::Fullscreen {
+            continue;
+        }
+        let frame = &window["frame"];
+        let wanted = (
+            frame["x"].as_i64(),
+            frame["y"].as_i64(),
+            frame["width"].as_i64(),
+            frame["height"].as_i64(),
+        );
+        let has = shown.window.frame;
+        let has_tuple = (
+            Some(i64::from(has.x)),
+            Some(i64::from(has.y)),
+            Some(i64::from(has.width)),
+            Some(i64::from(has.height)),
+        );
+        if wanted != has_tuple {
+            problems.push(format!(
+                "window {id}: the core put it at {wanted:?}, the shell has {has:?}"
+            ));
+        }
+        if window["floating"].as_bool() == Some(false) {
+            tiled.push((id, has));
+        }
+    }
+    for (id, frame) in &tiled {
+        let inside = shell.monitors.iter().any(|monitor| {
+            let usable = monitor.usable;
+            frame.x >= usable.x
+                && frame.y >= usable.y
+                && frame.x + frame.width <= usable.x + usable.width
+                && frame.y + frame.height <= usable.y + usable.height
+        });
+        if !inside {
+            problems.push(format!("window {id} at {frame:?} is not inside a monitor"));
+        }
+    }
+    for (index, (first, a)) in tiled.iter().enumerate() {
+        for (second, b) in &tiled[index + 1..] {
+            let overlap = a.x < b.x + b.width
+                && b.x < a.x + a.width
+                && a.y < b.y + b.height
+                && b.y < a.y + a.height;
+            if overlap {
+                problems.push(format!("windows {first} and {second} overlap"));
+            }
+        }
+    }
+    problems
+}
+
+/// The windows of each workspace, from `list-windows --json`.
+fn workspaces(listed: &str) -> BTreeMap<String, String> {
+    let listed: Vec<Value> = serde_json::from_str(listed).expect("list-windows --json is JSON");
+    listed
+        .iter()
+        .map(|window| {
+            (
+                window["id"].as_str().unwrap_or_default().to_owned(),
+                window["workspace"].as_str().unwrap_or_default().to_owned(),
+            )
+        })
+        .collect()
+}
+
+fn list_windows() -> Vec<String> {
+    vec!["list-windows".to_owned(), "--json".to_owned()]
+}
+
+// The recorded session against the session itself: no sockets, nothing to wait for.
+
+/// Sends a message of the extension to the session, and carries out everything that comes
+/// back, with what the extension reports about it, until nothing is left.
+fn play(session: &mut Session, shell: &mut FakeShell, message: &FromShell) {
+    shell.sent(message);
+    let mut outputs: VecDeque<Output> = session.line(1, &message.encode()).into();
+    while let Some(output) = outputs.pop_front() {
+        match output {
+            Output::Send(1, message) => {
+                for report in shell.received(&message) {
+                    shell.sent(&report);
+                    outputs.extend(session.line(1, &report.encode()));
+                }
+            }
+            other => panic!("unexpected: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn when_a_recorded_session_is_replayed_then_the_shell_shows_what_the_core_decided() {
+    let mut session = session();
+    let mut shell = FakeShell::default();
+    for message in recorded() {
+        play(&mut session, &mut shell, &message);
+        let (listed, _) = session.command(&list_windows());
+        assert_eq!(
+            disagreements(&listed.stdout, &shell),
+            Vec::<String>::new(),
+            "after {message:?}"
+        );
+    }
+    assert!(session.is_ready());
+    assert_eq!(shell.refused, None);
+    assert_eq!(shell.keys, ["alt-1", "alt-3", "alt-shift-3"]);
+    let (listed, _) = session.command(&list_windows());
+    let placed = workspaces(&listed.stdout);
+    // The menu and the tooltip are not managed, the closed windows are gone, the browser was
+    // moved to workspace 3, and the dialog went along with the window it belongs to.
+    assert_eq!(
+        placed.keys().map(String::as_str).collect::<Vec<_>>(),
+        ["101", "102", "103", "106"]
+    );
+    assert_eq!(placed["106"], "3");
+    assert!(shell.windows["106"].hidden, "workspace 3 is not shown");
+    assert!(!shell.windows["101"].hidden);
+    // The terminal reported a frame it did not keep to and was put back.
+    assert_ne!(shell.windows["101"].window.frame.width, 637);
+}
+
+// Over the socket, with either side ending and starting again.
+
+/// A UDSpace that serves the socket at a path.
+struct Udspace {
+    inputs: Sender<Input>,
+    listening: Listening,
+    owner: JoinHandle<Session>,
+}
+
+impl Udspace {
+    fn start(path: &Path) -> Self {
+        let (inputs, received) = mpsc::channel();
+        let listening = server::listen(path, inputs.clone()).expect("listening");
+        let owner = thread::spawn(move || server::run(session(), &received));
+        Self {
+            inputs,
+            listening,
+            owner,
+        }
+    }
+
+    fn ask(&self, words: Vec<String>) -> Answer {
+        let (reply, answer) = mpsc::channel();
+        self.inputs
+            .send(Input::Command { words, reply })
+            .expect("UDSpace runs");
+        answer.recv_timeout(PATIENCE).expect("UDSpace answers")
+    }
+
+    /// Ends UDSpace the way a killed process ends: every connection closes.
+    fn stop(self) {
+        let _ = self.inputs.send(Input::Stop);
+        let _ = self.owner.join();
+        self.listening.stop();
+    }
+}
+
+/// The extension, played by a test.
+struct StandIn {
+    stream: UnixStream,
+    received: Receiver<ToShell>,
+    shell: FakeShell,
+}
+
+impl StandIn {
+    /// Connects, trying again for a while as the extension does.
+    fn connect(path: &Path, shell: FakeShell) -> Self {
+        let until = Instant::now() + PATIENCE;
+        let stream = loop {
+            match UnixStream::connect(path) {
+                Ok(stream) => break stream,
+                Err(error) if Instant::now() > until => panic!("cannot connect: {error}"),
+                Err(_) => thread::sleep(Duration::from_millis(10)),
+            }
+        };
+        let reading = stream.try_clone().expect("a second handle");
+        let (sender, received) = mpsc::channel();
+        thread::spawn(move || {
+            for line in BufReader::new(reading).lines() {
+                let Ok(line) = line else { break };
+                let message = ToShell::decode(&line).expect("UDSpace sends messages");
+                if sender.send(message).is_err() {
+                    break;
+                }
+            }
+        });
+        Self {
+            stream,
+            received,
+            shell,
+        }
+    }
+
+    fn send(&mut self, message: &FromShell) {
+        self.shell.sent(message);
+        // UDSpace may have ended the connection; what it missed is in the next snapshot.
+        let _ = writeln!(self.stream, "{}", message.encode());
+    }
+
+    /// Carries out what arrived. `false` once UDSpace ended the connection.
+    fn pump(&mut self) -> bool {
+        loop {
+            match self.received.try_recv() {
+                Ok(message) => {
+                    for report in self.shell.received(&message) {
+                        self.send(&report);
+                    }
+                }
+                Err(TryRecvError::Empty) => return true,
+                Err(TryRecvError::Disconnected) => return false,
+            }
+        }
+    }
+
+    /// Waits for a message that matches, carrying out the others.
+    fn wait_for(&mut self, wanted: impl Fn(&ToShell) -> bool) -> ToShell {
+        loop {
+            let message = self
+                .received
+                .recv_timeout(PATIENCE)
+                .expect("UDSpace sends the message");
+            for report in self.shell.received(&message) {
+                self.send(&report);
+            }
+            if wanted(&message) {
+                return message;
+            }
+        }
+    }
+
+    /// Says hello and answers the request for a snapshot with what the shell shows.
+    fn greet(&mut self) {
+        self.send(&recorded()[0]);
+        self.wait_for(|message| matches!(message, ToShell::SendSnapshot {}));
+        let snapshot = self.shell.snapshot();
+        self.send(&snapshot);
+    }
+
+    /// Plays the recorded session: the hello, the snapshot once it is asked for, the rest.
+    fn play_recorded(&mut self) {
+        let recorded = recorded();
+        self.send(&recorded[0]);
+        self.wait_for(|message| matches!(message, ToShell::SendSnapshot {}));
+        for message in &recorded[1..] {
+            self.send(message);
+            self.pump();
+        }
+    }
+
+    /// The extension ends: it shows what it hid.
+    fn end(mut self) -> FakeShell {
+        let _ = self.stream.shutdown(Shutdown::Both);
+        self.shell.disconnected();
+        self.shell
+    }
+
+    /// UDSpace ended the connection: the extension shows what it hid.
+    fn ended(mut self) -> FakeShell {
+        let until = Instant::now() + PATIENCE;
+        while self.pump() {
+            assert!(Instant::now() < until, "UDSpace did not end the connection");
+            thread::sleep(Duration::from_millis(10));
+        }
+        self.shell.disconnected();
+        self.shell
+    }
+}
+
+/// Waits until the shell shows what the core decided.
+fn settle(udspace: &Udspace, stand_in: &mut StandIn) -> String {
+    let until = Instant::now() + PATIENCE;
+    loop {
+        stand_in.pump();
+        let listed = udspace.ask(list_windows()).stdout;
+        let problems = disagreements(&listed, &stand_in.shell);
+        if problems.is_empty() {
+            return listed;
+        }
+        assert!(Instant::now() < until, "never consistent: {problems:#?}");
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+fn socket(name: &str) -> PathBuf {
+    env::temp_dir()
+        .join(format!("udspace-linux-test-{}-{name}", std::process::id()))
+        .join("shell.sock")
+}
+
+#[test]
+fn when_the_extension_ends_and_connects_again_then_the_layout_is_kept_and_consistent() {
+    let path = socket("extension-restarts");
+    let udspace = Udspace::start(&path);
+    let mut stand_in = StandIn::connect(&path, FakeShell::default());
+    stand_in.play_recorded();
+    let before = workspaces(&settle(&udspace, &mut stand_in));
+    let keys = stand_in.shell.keys.clone();
+
+    let mut shell = stand_in.end();
+    assert!(shell.windows.values().all(|window| !window.hidden));
+    // While the extension was away a window closed and another opened.
+    shell.sent(&FromShell::WindowClosed {
+        window: "103".to_owned(),
+    });
+    shell.open("108", "org.gnome.TextEditor");
+
+    let mut stand_in = StandIn::connect(&path, shell);
+    stand_in.greet();
+    let after = workspaces(&settle(&udspace, &mut stand_in));
+    assert_eq!(stand_in.shell.keys, keys);
+    assert!(stand_in.shell.windows["106"].hidden);
+    assert_eq!(
+        after["106"], before["106"],
+        "the workspace of a window is kept"
+    );
+    assert!(!after.contains_key("103"));
+    assert!(after.contains_key("108"));
+    udspace.stop();
+}
+
+#[test]
+fn when_udspace_ends_and_starts_again_then_the_layout_is_consistent() {
+    let path = socket("udspace-restarts");
+    let udspace = Udspace::start(&path);
+    let mut stand_in = StandIn::connect(&path, FakeShell::default());
+    stand_in.play_recorded();
+    settle(&udspace, &mut stand_in);
+
+    udspace.stop();
+    let shell = stand_in.ended();
+    assert!(shell.windows.values().all(|window| !window.hidden));
+    assert_eq!(shell.keys, Vec::<String>::new());
+
+    let udspace = Udspace::start(&path);
+    let mut stand_in = StandIn::connect(&path, shell);
+    stand_in.greet();
+    let listed = settle(&udspace, &mut stand_in);
+    assert_eq!(workspaces(&listed).len(), 4);
+    assert_eq!(stand_in.shell.keys, ["alt-1", "alt-3", "alt-shift-3"]);
+    udspace.stop();
+}
+
+#[test]
+fn when_the_extension_speaks_another_protocol_then_it_reads_why_and_the_connection_ends() {
+    let path = socket("refused");
+    let udspace = Udspace::start(&path);
+    let mut stand_in = StandIn::connect(&path, FakeShell::default());
+    stand_in.send(&FromShell::Hello {
+        protocol: PROTOCOL + 1,
+        shell: "51".to_owned(),
+        extension: "2".to_owned(),
+    });
+    let shell = stand_in.ended();
+    let reason = shell.refused.expect("UDSpace said why");
+    assert!(reason.contains("protocol"), "{reason}");
+    udspace.stop();
+}

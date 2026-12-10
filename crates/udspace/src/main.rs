@@ -13,6 +13,8 @@ use udspace_core::query;
 #[cfg(target_os = "macos")]
 use udspace_core::saved::{self, Saved};
 
+// Streams such as `udspace subscribe` are served only on macOS so far.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod socket;
 mod watch;
 
@@ -232,7 +234,7 @@ fn run_from_command_line(
 
 /// The config UDSpace runs with: the file it reads, or the built-in one when there is no file
 /// or the file has problems. Problems are printed.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 fn load_config() -> Config {
     read_config().unwrap_or_else(|problem| {
         eprintln!("udspace: {problem}; using the built-in config");
@@ -246,8 +248,28 @@ fn load_config() -> Config {
 /// the first one.
 #[cfg(target_os = "macos")]
 fn read_config() -> Result<Config, udspace_macos::announce::NotLoaded> {
-    use udspace_macos::announce::NotLoaded;
+    read_config_file()
+        .map_err(|(summary, first)| udspace_macos::announce::NotLoaded { summary, first })
+}
 
+/// Reads the config file; the built-in config when there is no file.
+///
+/// Prints every problem of a config that cannot be used and returns a sentence with the number
+/// of problems and the first one.
+#[cfg(target_os = "linux")]
+fn read_config() -> Result<Config, String> {
+    read_config_file().map_err(|(summary, first)| match first {
+        Some(first) => format!("{summary}, the first at {first}"),
+        None => summary,
+    })
+}
+
+/// Reads the config file; the built-in config when there is no file.
+///
+/// Prints every problem of a config that cannot be used and returns a summary of them, and
+/// the first one with its line.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn read_config_file() -> Result<Config, (String, Option<String>)> {
     let Some(path) = default_config_path() else {
         return Ok(Config::built_in());
     };
@@ -264,17 +286,96 @@ fn read_config() -> Result<Config, udspace_macos::announce::NotLoaded> {
                 error.message
             );
         }
-        NotLoaded {
-            summary: format!("{} has {} problem(s)", path.display(), errors.len()),
-            first: errors
+        (
+            format!("{} has {} problem(s)", path.display(), errors.len()),
+            errors
                 .first()
                 .map(|error| format!("line {}: {}", error.line, error.message)),
-        }
+        )
     })
 }
 
+/// Starts the window manager: listens for the GNOME Shell extension and the command line. One
+/// thread, this one, owns the state; the sockets and the config watcher reach it through one
+/// channel.
+#[cfg(target_os = "linux")]
+fn start() -> ExitCode {
+    use std::sync::mpsc;
+    use std::time::Duration;
+    use udspace_core::ipc::Answer;
+    use udspace_linux::protocol;
+    use udspace_linux::server::{self, Input};
+    use udspace_linux::session::Session;
+
+    /// How long a command waits for the window manager.
+    const WAIT: Duration = Duration::from_secs(3);
+
+    let path = socket::path();
+    if socket::is_served(&path) {
+        eprintln!("udspace: UDSpace is already running");
+        return ExitCode::FAILURE;
+    }
+    let runtime_dir = env::var("XDG_RUNTIME_DIR").ok();
+    let Some(shell_path) = protocol::shell_socket_path(runtime_dir.as_deref()) else {
+        eprintln!(
+            "udspace: XDG_RUNTIME_DIR is not an absolute path; UDSpace needs it to reach its \
+             GNOME Shell extension"
+        );
+        return ExitCode::FAILURE;
+    };
+    let session = Session::new(load_config(), Box::new(read_config));
+    let (inputs, received) = mpsc::channel();
+    let listening = match server::listen(&shell_path, inputs.clone()) {
+        Ok(listening) => listening,
+        Err(error) => {
+            eprintln!(
+                "udspace: cannot listen on {}: {error}",
+                shell_path.display()
+            );
+            return ExitCode::FAILURE;
+        }
+    };
+    let commands = inputs.clone();
+    let serve = move |words: Vec<String>| {
+        let busy = || Answer::failed("UDSpace is starting or busy; try again".to_owned());
+        let answer =
+            if let Some(name @ (SUBSCRIBE | DUMP_WINDOWS)) = words.first().map(String::as_str) {
+                Answer::usage(format!("`{name}` is not available on this system yet"))
+            } else {
+                let (reply, answered) = mpsc::channel();
+                if commands.send(Input::Command { words, reply }).is_ok() {
+                    answered.recv_timeout(WAIT).unwrap_or_else(|_| busy())
+                } else {
+                    busy()
+                }
+            };
+        socket::Reply::Answer(answer)
+    };
+    if let Err(error) = socket::serve(&path, serve) {
+        eprintln!(
+            "udspace: cannot listen on {}: {error}; the udspace command will not work",
+            path.display()
+        );
+    }
+    // An edit of the config file applies by itself, like the `reload-config` command.
+    if let Some(config) = default_config_path() {
+        let changes = inputs.clone();
+        watch::start(config, move || {
+            let _ = changes.send(Input::ConfigFileChanged);
+        });
+    }
+    drop(inputs);
+    eprintln!(
+        "udspace: waiting for the GNOME Shell extension on {}",
+        shell_path.display()
+    );
+    let _ = server::run(session, &received);
+    listening.stop();
+    ExitCode::SUCCESS
+}
+
 /// Starts the window manager.
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 fn start() -> ExitCode {
     eprintln!("udspace: this system is not supported yet; see `udspace --help`");
     ExitCode::from(2)
