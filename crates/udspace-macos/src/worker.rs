@@ -117,8 +117,6 @@ enum Request {
     Close(WindowId),
     /// Show the application again after the system hid it.
     Unhide,
-    /// Bring the application to the front, with whatever window it gives focus to.
-    BringToFront,
     /// Another desktop came into view.
     DesktopChanged,
     /// The screen went out of use (`true`) or is in use again (`false`).
@@ -246,11 +244,6 @@ impl Worker {
         let _ = self.requests.send(Request::Unhide);
     }
 
-    /// Orders the application to the front. macOS shows the desktop it has windows on.
-    pub fn bring_to_front(&self) {
-        let _ = self.requests.send(Request::BringToFront);
-    }
-
     /// Orders a window closed, the way its close button does.
     pub fn close(&self, window: WindowId) {
         let _ = self.requests.send(Request::Close(window));
@@ -350,8 +343,7 @@ impl State {
                     | Request::Orders
                     | Request::Focus(_)
                     | Request::Monitors(_)
-                    | Request::DesktopChanged
-                    | Request::BringToFront,
+                    | Request::DesktopChanged,
                 )
                 | Err(RecvTimeoutError::Timeout)
                     if self.away => {}
@@ -373,9 +365,6 @@ impl State {
                 }
                 Ok(Request::Unhide) => {
                     let _ = self.element.set_flag("AXHidden", false);
-                }
-                Ok(Request::BringToFront) => {
-                    let _ = self.element.set_flag("AXFrontmost", true);
                 }
                 Err(RecvTimeoutError::Timeout) => {
                     self.listen();

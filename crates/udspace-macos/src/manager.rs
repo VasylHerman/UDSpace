@@ -49,10 +49,7 @@ use crate::events::{Kind, Line, Snapshot, Subscribers};
 use crate::focus_gate::FocusGate;
 use crate::menu::Status;
 use crate::worker::{Report, Worker};
-use crate::{hotkeys, login_item, menu_bar, on_top, panel, pointer, screens};
-
-/// The application that shows the desktop.
-const FINDER: &str = "com.apple.finder";
+use crate::{desk, hotkeys, login_item, menu_bar, on_top, panel, pointer, screens};
 
 /// How often everything is compared with reality, to correct whatever an announcement missed.
 const RESCAN_EVERY: Duration = Duration::from_secs(5);
@@ -951,16 +948,12 @@ impl Manager {
                 }
             }
             Effect::ShowDesktop => {
-                // The Finder shows the desktop: bringing it to the front leaves the fullscreen
-                // of macOS. A window of its own that it focuses on the way is not followed.
-                let finder = self
-                    .apps
-                    .iter()
-                    .find(|(_, app)| app.id == FINDER)
-                    .and_then(|(pid, _)| self.workers.get(pid));
-                if let Some(finder) = finder {
+                // macOS leaves the fullscreen of macOS only for an application with a window
+                // on the desktop. UDSpace keeps one there and comes to the front with it.
+                if let Some(visible) = self.focused_visible() {
+                    // A late report of the window that had focus must not undo this.
                     self.focus_gate.order_desktop(Instant::now());
-                    finder.bring_to_front();
+                    desk::show(visible);
                 }
             }
             Effect::MovePointer {
@@ -1013,19 +1006,23 @@ impl Manager {
         }
     }
 
+    /// The usable part of the monitor that has focus.
+    fn focused_visible(&self) -> Option<Rect> {
+        let monitors = self.engine.monitors();
+        monitors
+            .showing(self.engine.focus().workspace())
+            .or_else(|| monitors.main())
+            .map(|monitor| monitor.visible)
+            .or_else(|| self.monitors.first().map(|monitor| monitor.visible))
+    }
+
     /// Shows the announcement in the message panel on the monitor that has focus, unless the
     /// config switched the panel off.
     fn announce(&self, announcement: &Announcement, panel_on: bool) {
         let Some(text) = announcement.to_show(panel_on) else {
             return;
         };
-        let monitors = self.engine.monitors();
-        let focused = monitors
-            .showing(self.engine.focus().workspace())
-            .or_else(|| monitors.main())
-            .map(|monitor| monitor.visible)
-            .or_else(|| self.monitors.first().map(|monitor| monitor.visible));
-        if let Some(visible) = focused {
+        if let Some(visible) = self.focused_visible() {
             panel::show(text, visible);
         }
     }
@@ -1162,14 +1159,7 @@ impl Manager {
                 if self.first_look.is_some() {
                     return;
                 }
-                let from_finder = self.apps.get(&pid).is_some_and(|app| app.id == FINDER);
-                let now = Instant::now();
-                let passed = if from_finder {
-                    self.focus_gate.report_from_desktop_app(window, now)
-                } else {
-                    self.focus_gate.report(window, now)
-                };
-                let Some(window) = passed else {
+                let Some(window) = self.focus_gate.report(window, Instant::now()) else {
                     return;
                 };
                 Event::WindowFocused(window)

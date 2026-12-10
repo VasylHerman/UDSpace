@@ -12,6 +12,7 @@ pub mod apps;
 pub mod away;
 pub mod ax;
 pub mod classify;
+pub mod desk;
 pub mod events;
 pub mod focus_gate;
 pub mod fullscreen_search;
