@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #MISE description="Point the Homebrew cask at the release of the current version"
 . "$(dirname "$0")/../../lib/common.sh"
+require_main_checkout
 
 version="$(workspace_version)"
 asset="udspace-$version-macos-universal.tar.gz"

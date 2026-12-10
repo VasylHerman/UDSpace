@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-#MISE description="Run ci, open a pull request that closes the branch's issue, and squash-merge it"
+#MISE description="Bump the version, run ci, open a pull request that closes the branch's issue, and squash-merge it (usage: mise run ship [patch|minor|major])"
 . "$(dirname "$0")/../lib/common.sh"
 
+bump="${1:-patch}"
+[[ "$bump" =~ ^(patch|minor|major)$ ]] || die "usage: mise run ship [patch|minor|major]"
+require_main_checkout
 branch="$(current_branch)"
 [[ "$branch" != "main" && -n "$branch" ]] || die "ship runs on an issue branch, not on main; use 'mise run start <issue>'"
 issue="${branch%%-*}"
@@ -10,6 +13,22 @@ require_clean_tree
 git -C "$ROOT" fetch --quiet origin main
 [[ -n "$(git -C "$ROOT" log --oneline origin/main..HEAD)" ]] || die "branch '$branch' has no commits that are not already on main"
 git -C "$ROOT" merge-base --is-ancestor origin/main HEAD || die "branch '$branch' is behind main; rebase it on origin/main first"
+
+# The version bump travels in the pull request, so nothing is ever pushed to main directly.
+# A version without a tag has not been released yet and is kept.
+current="$(workspace_version)"
+if git -C "$ROOT" rev-parse --quiet --verify "refs/tags/v$current" >/dev/null; then
+  IFS=. read -r major minor patch <<<"$current"
+  case "$bump" in
+    major) new="$((major + 1)).0.0" ;;
+    minor) new="$major.$((minor + 1)).0" ;;
+    patch) new="$major.$minor.$((patch + 1))" ;;
+  esac
+  say "bumping $current -> $new"
+  sed -i.bak '/^\[workspace.package\]/,/^\[/s/^version = ".*"/version = "'"$new"'"/' "$ROOT/Cargo.toml" && rm "$ROOT/Cargo.toml.bak"
+  cargo update --workspace --quiet
+  git -C "$ROOT" commit --quiet --all --message "fix(release): bump version to $new"
+fi
 
 "$ROOT/mise/tasks/ci"
 

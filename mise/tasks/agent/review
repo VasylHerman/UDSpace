@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+#MISE description="Start a reviewer agent with a fresh context on the branch of an issue (usage: mise run agent:review <issue-number>)"
+. "$(dirname "$0")/../../lib/common.sh"
+
+issue="${1:-}"
+[[ "$issue" =~ ^[0-9]+$ ]] || die "usage: mise run agent:review <issue-number>"
+require_main_checkout
+[[ "${HERDR_ENV:-}" == "1" ]] || die "agents run in Herdr panes; start this task inside Herdr"
+branch="$(branch_of_issue "$issue")"
+[[ -n "$branch" ]] || die "issue #$issue has no branch; start a worker with: mise run agent:work $issue"
+path="$(worktree_of_branch "$branch")"
+[[ -n "$path" && "$path" != "$ROOT" ]] || die "branch '$branch' has no worktree"
+[[ -z "$(git -C "$path" status --porcelain)" ]] || die "the worker has uncommitted changes in $path; review starts from a commit"
+
+worker_pane="$(herdr pane list | jq -r --arg path "$path" '[.result.panes[] | select(.cwd == $path)][0].pane_id // empty')"
+[[ -n "$worker_pane" ]] || die "no Herdr pane is open in $path"
+pane="$(herdr pane split "$worker_pane" --direction right --cwd "$path" --no-focus | jq -r '.result.pane.pane_id')"
+
+# The reviewer gets the code and the issue, never the worker's own account of the change.
+herdr agent start "review-$issue" --kind claude --pane "$pane" -- \
+  --model "${UDSPACE_REVIEWER_MODEL:-opus}" --settings "$ROOT/.claude/reviewer.settings.json" >/dev/null \
+  || die "the reviewer did not become ready; look at pane $pane (herdr agent read review-$issue)"
+herdr agent prompt "review-$issue" "You are the reviewer for issue #$issue of this repository. Read the issue with 'gh issue view $issue' and the change with 'git diff origin/main...HEAD'. Follow the reviewer rules in the section 'Working with several agents' in CLAUDE.md. Report real bugs, security problems and broken project rules, most severe first, each with file and line and the input that makes it fail. Say 'no findings' when there are none. Change nothing." >/dev/null
+say "reviewer 'review-$issue' is reading $branch; read its findings with: herdr agent read review-$issue"

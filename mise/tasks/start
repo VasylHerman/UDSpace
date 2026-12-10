@@ -6,12 +6,9 @@ issue="${1:-}"
 [[ "$issue" =~ ^[0-9]+$ ]] || die "usage: mise run start <issue-number>"
 require_clean_tree
 
-title="$(gh issue view "$issue" -R "$REPO_SLUG" --json title,state -q 'select(.state=="OPEN") | .title')" \
-  || die "cannot read issue #$issue"
-[[ -n "$title" ]] || die "issue #$issue is not open"
-slug="$(printf '%s' "$title" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g' | cut -c1-40 | sed -E 's/-+$//')"
+branch="$(issue_branch "$issue")"
 
 git -C "$ROOT" switch --quiet main
 git -C "$ROOT" pull --quiet --ff-only
-git -C "$ROOT" switch --quiet -c "$issue-$slug"
-say "on branch $issue-$slug for #$issue: $title"
+git -C "$ROOT" switch --quiet -c "$branch"
+say "on branch $branch for #$issue"

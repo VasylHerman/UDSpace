@@ -4,14 +4,15 @@
 
 bump="${1:-patch}"
 [[ "$bump" =~ ^(patch|minor|major)$ ]] || die "usage: mise run cicd [patch|minor|major]"
+require_main_checkout
 tasks="$ROOT/mise/tasks"
 
 if [[ "$(current_branch)" != "main" ]]; then
-  "$tasks/ship"
+  "$tasks/ship" "$bump"
 else
   say "already on main: nothing to ship, releasing what is merged"
 fi
-"$tasks/release" "$bump"
+"$tasks/release"
 "$tasks/docs/deploy"
 "$tasks/brew/update"
 say "iteration finished: v$(workspace_version) is released, documented and in Homebrew"

@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+#MISE description="Take over the branch of a finished worker: remove its worktree and rebase the branch on main (usage: mise run agent:land <issue-number>)"
+. "$(dirname "$0")/../../lib/common.sh"
+
+issue="${1:-}"
+[[ "$issue" =~ ^[0-9]+$ ]] || die "usage: mise run agent:land <issue-number>"
+require_main_checkout
+require_clean_tree
+branch="$(branch_of_issue "$issue")"
+[[ -n "$branch" ]] || die "issue #$issue has no branch"
+path="$(worktree_of_branch "$branch")"
+
+if [[ -n "$path" && "$path" != "$ROOT" ]]; then
+  [[ -z "$(git -C "$path" status --porcelain)" ]] || die "the worker has uncommitted changes in $path"
+  workspace=""
+  if [[ "${HERDR_ENV:-}" == "1" ]]; then
+    workspace="$(herdr worktree list --cwd "$ROOT" | jq -r --arg path "$path" '[.result.worktrees[] | select(.path == $path)][0].open_workspace_id // empty')"
+  fi
+  if [[ -n "$workspace" ]]; then
+    herdr worktree remove --workspace "$workspace" >/dev/null # closes the panes of the worker and the reviewer
+  else
+    git -C "$ROOT" worktree remove "$path"
+  fi
+fi
+
+git -C "$ROOT" fetch --quiet origin main
+git -C "$ROOT" switch --quiet "$branch"
+git -C "$ROOT" rebase --quiet origin/main || die "the rebase of '$branch' on main stopped; resolve it, then run: mise run cicd"
+say "on branch $branch, rebased on main; finish with: mise run cicd"
