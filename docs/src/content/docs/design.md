@@ -28,7 +28,9 @@ platform.
 - **macOS** runs inside the UDSpace process and drives windows through the Accessibility API.
   See [The macOS backend](#the-macos-backend).
 - **Linux** is split: a GNOME Shell extension reports events and applies effects, and talks to the
-  UDSpace process over a local connection. See [Linux](../linux/).
+  UDSpace process over a Unix socket in lines of JSON. The extension decides nothing and never
+  waits; a window of a hidden workspace is minimized. See [Linux](../linux/) and
+  [decision 38](../decisions/0038-on-gnome-a-shell-extension-carries-out-what-the-core-decides/).
 
 Because one backend lives in another process, events and effects are plain serializable data, and
 effects say what should happen (hide this window), never how. Each backend also declares what it
