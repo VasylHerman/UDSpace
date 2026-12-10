@@ -49,6 +49,7 @@ A setting you leave out keeps its default.
 | --- | --- | --- |
 | `config-version` | integer | Config format version. Must be `2` when present. |
 | `start-at-login` | boolean | Start UDSpace when you log in. UDSpace adds itself to, or removes itself from, the login items of macOS when it starts and whenever the config is reloaded. |
+| `show-message-panel` | boolean | Confirm a reload of the config, and a pause or resume, in a small panel at the top of the screen. See [the message panel](../menu-bar/#the-message-panel). `false` switches it off. |
 | `after-startup-command` | list of commands | Commands to run once UDSpace has started. |
 | `default-root-container-layout` | `'tiles'` or `'accordion'` | Layout of a new workspace. |
 | `default-root-container-orientation` | `'horizontal'`, `'vertical'` or `'auto'` | Orientation of a new workspace. `'auto'` is horizontal on wide monitors and vertical on tall ones. |
@@ -68,6 +69,7 @@ Each setting with an example value. These are the defaults, except `start-at-log
 ```toml
 config-version = 2
 start-at-login = true
+show-message-panel = true
 after-startup-command = ['workspace 1']
 default-root-container-layout = 'tiles'
 default-root-container-orientation = 'auto'

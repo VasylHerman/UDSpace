@@ -6,6 +6,7 @@
 #![cfg(target_os = "macos")]
 #![allow(unsafe_code)]
 
+pub mod announce;
 pub mod app;
 pub mod apps;
 pub mod away;
@@ -22,6 +23,7 @@ pub mod menu;
 pub mod menu_bar;
 pub mod on_top;
 pub mod orders;
+pub mod panel;
 pub mod parking;
 pub mod permission;
 pub mod pointer;

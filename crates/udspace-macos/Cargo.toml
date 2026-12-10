@@ -14,8 +14,8 @@ udspace-core = { path = "../udspace-core" }
 block2 = "0.6"
 libc = "0.2"
 objc2 = "0.6.5"
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "block2", "NSArray", "NSDate", "NSDictionary", "NSDistributedNotificationCenter", "NSEnumerator", "NSNotification", "NSOperation", "NSGeometry", "NSRunLoop", "NSString", "NSThread", "NSURL", "NSValue"] }
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "libc", "objc2-core-foundation", "NSAlert", "NSApplication", "NSButton", "NSCell", "NSControl", "NSFont", "NSFontDescriptor", "NSMenu", "NSMenuItem", "NSGraphics", "NSResponder", "NSRunningApplication", "NSScreen", "NSStatusBar", "NSStatusBarButton", "NSStatusItem", "NSView", "NSWindow", "NSWorkspace"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "block2", "NSArray", "NSDate", "NSDictionary", "NSDistributedNotificationCenter", "NSEnumerator", "NSNotification", "NSOperation", "NSGeometry", "NSRunLoop", "NSString", "NSThread", "NSTimer", "NSURL", "NSValue"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "libc", "objc2-core-foundation", "NSAlert", "NSAnimation", "NSAnimationContext", "NSApplication", "NSBox", "NSButton", "NSCell", "NSControl", "NSColor", "NSFont", "NSFontDescriptor", "NSImage", "NSMenu", "NSMenuItem", "NSGraphics", "NSPanel", "NSResponder", "NSRunningApplication", "NSScreen", "NSStatusBar", "NSStatusBarButton", "NSStatusItem", "NSText", "NSTextField", "NSView", "NSWindow", "NSWorkspace"] }
 objc2-application-services = { version = "0.3.2", default-features = false, features = ["std", "libc", "AXError", "AXUIElement", "AXValue", "HIServices"] }
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFArray", "CFBase", "CFCGTypes", "CFData", "CFDictionary", "CFNumber", "CFRunLoop", "CFString", "CFUUID"] }
 

@@ -47,3 +47,4 @@ When one is settled it becomes a page here and the issue is closed with a link t
 | [33](0033-a-drag-is-read-when-the-button-is-let-go/) | A drag is read when the button is let go | Accepted |
 | [34](0034-focus-follows-a-pointer-that-came-to-rest/) | Focus follows a pointer that came to rest | Accepted |
 | [35](0035-windows-in-the-fullscreen-of-macos-are-found-by-number/) | Windows in the fullscreen of macOS are found by number | Accepted |
+| [36](0036-udspace-draws-one-window-of-its-own-a-message-panel/) | UDSpace draws one window of its own: a message panel | Accepted |

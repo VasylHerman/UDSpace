@@ -33,6 +33,8 @@ pub struct Config {
     pub start_at_login: bool,
     /// Give focus to the window under the pointer, without a click.
     pub focus_follows_mouse: bool,
+    /// Confirm on screen, in a small panel, a reload of the config and a pause or resume.
+    pub show_message_panel: bool,
     /// Commands run once UDSpace has started.
     pub after_startup_command: Vec<Command>,
     /// Layout of a new workspace.
@@ -215,6 +217,7 @@ impl Default for Config {
         Self {
             start_at_login: false,
             focus_follows_mouse: false,
+            show_message_panel: true,
             after_startup_command: Vec::new(),
             default_root_container_layout: Layout::Tiles,
             default_root_container_orientation: RootOrientation::Auto,

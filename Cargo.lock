@@ -61,6 +61,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d49e936b501e5c5bf01fda3a9452ff86dc3ea98ad5f283e1455153142d97518c"
 dependencies = [
  "bitflags",
+ "block2",
  "libc",
  "objc2",
  "objc2-core-foundation",
@@ -226,7 +227,7 @@ dependencies = [
 
 [[package]]
 name = "udspace"
-version = "0.0.47"
+version = "0.0.48"
 dependencies = [
  "udspace-core",
  "udspace-macos",
@@ -234,7 +235,7 @@ dependencies = [
 
 [[package]]
 name = "udspace-core"
-version = "0.0.47"
+version = "0.0.48"
 dependencies = [
  "regex-lite",
  "serde",
@@ -244,7 +245,7 @@ dependencies = [
 
 [[package]]
 name = "udspace-macos"
-version = "0.0.47"
+version = "0.0.48"
 dependencies = [
  "block2",
  "libc",

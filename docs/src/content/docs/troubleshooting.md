@@ -16,8 +16,8 @@ udspace --check-permission
 - When the switch in System Settings is on and UDSpace still waits, turn the switch off and on
   again. macOS ties the permission to the signature of the application; a build signed with
   another certificate needs the switch set again.
-- When the menu bar shows `off`, UDSpace was switched off: choose **Arrange windows again** in
-  the menu of the [menu-bar icon](../menu-bar/).
+- When the menu bar shows the pause symbol ⏸, UDSpace is paused: choose **Resume** in the menu
+  of the [menu-bar icon](../menu-bar/).
 
 ## A key binding does nothing
 
@@ -60,7 +60,7 @@ udspace list-windows
 ```
 
 lists every window with its workspace; `udspace workspace <name>` shows it. To have every
-window in sight at once, choose **Stop arranging windows** in the menu of the menu-bar icon.
+window in sight at once, choose **Pause** in the menu of the menu-bar icon.
 
 After a forced end of UDSpace, such as `kill -9`, windows can stay out of sight. Start UDSpace
 again and it takes them back.

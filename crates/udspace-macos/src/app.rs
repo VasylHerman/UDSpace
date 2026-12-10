@@ -18,6 +18,7 @@ use udspace_core::config::Config;
 use udspace_core::engine::{Capabilities, Engine};
 use udspace_core::saved::Saved;
 
+use crate::announce::NotLoaded;
 use crate::manager::{self, Handle};
 use crate::menu_bar;
 use crate::permission::{self, Outcome};
@@ -52,7 +53,7 @@ const FAULT: u8 = 2;
 pub fn run(
     config: Config,
     config_path: Option<PathBuf>,
-    read_config: impl Fn() -> Result<Config, String> + Send + 'static,
+    read_config: impl Fn() -> Result<Config, NotLoaded> + Send + 'static,
     saved: Option<Saved>,
     save: impl Fn(&Saved) + Send + 'static,
     on_started: impl FnOnce(Handle),

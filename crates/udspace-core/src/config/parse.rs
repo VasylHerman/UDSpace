@@ -261,6 +261,9 @@ impl Parser<'_> {
             match name {
                 "config-version" => self.config_version(value),
                 "start-at-login" => set(&mut config.start_at_login, self.boolean(name, value)),
+                "show-message-panel" => {
+                    set(&mut config.show_message_panel, self.boolean(name, value));
+                }
                 "after-startup-command" => set(
                     &mut config.after_startup_command,
                     self.commands(name, value),

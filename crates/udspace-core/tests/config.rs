@@ -241,6 +241,13 @@ fn when_a_value_has_the_wrong_type_then_both_types_are_named() {
 }
 
 #[test]
+fn when_the_message_panel_is_switched_off_then_the_config_says_so() {
+    assert!(config("").show_message_panel, "the panel is on by default");
+    assert!(Config::built_in().show_message_panel);
+    assert!(!config("show-message-panel = false\n").show_message_panel);
+}
+
+#[test]
 fn when_a_flag_is_not_a_boolean_then_it_is_rejected() {
     let error = error("start-at-login = 'yes'\n");
 
