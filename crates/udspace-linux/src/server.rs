@@ -27,6 +27,14 @@ use crate::session::{Connection, Output, Session};
 /// How long the writer of a connection waits for the extension to take a line. An extension
 /// that takes longer is stuck, and its connection is ended.
 const PATIENCE: Duration = Duration::from_secs(5);
+/// How long a new connection may take to send its first line. One that sends nothing in time
+/// is ended, so silent connections do not pile up.
+const HELLO_WITHIN: Duration = Duration::from_secs(5);
+/// How often the acceptor looks whether it must stop while no connection arrives.
+const LOOK_EVERY: Duration = Duration::from_millis(50);
+/// How long the acceptor pauses after accepting failed, as when the process is out of file
+/// descriptors, so that it does not spin.
+const AFTER_FAILURE: Duration = Duration::from_millis(250);
 
 /// Something for the thread that owns the state.
 pub enum Input {
@@ -114,6 +122,15 @@ pub struct Listening {
 ///
 /// When another UDSpace listens on the socket already, or the socket cannot be made.
 pub fn listen(path: &Path, inputs: Sender<Input>) -> io::Result<Listening> {
+    listen_within(path, inputs, HELLO_WITHIN)
+}
+
+/// [`listen`], with the time a new connection has for its first line.
+fn listen_within(
+    path: &Path,
+    inputs: Sender<Input>,
+    hello_within: Duration,
+) -> io::Result<Listening> {
     if let Some(dir) = path.parent() {
         DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
     }
@@ -127,11 +144,13 @@ pub fn listen(path: &Path, inputs: Sender<Input>) -> io::Result<Listening> {
     let _ = fs::remove_file(path);
     let listener = UnixListener::bind(path)?;
     fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
+    // The acceptor never blocks, so it can stop without anything connecting to it.
+    listener.set_nonblocking(true)?;
     let stop = Arc::new(AtomicBool::new(false));
     let stopped = Arc::clone(&stop);
     let acceptor = thread::Builder::new()
         .name("shell-socket".to_owned())
-        .spawn(move || accept(&listener, &inputs, &stopped))?;
+        .spawn(move || accept(&listener, &inputs, &stopped, hello_within))?;
     Ok(Listening {
         path: path.to_owned(),
         stop,
@@ -153,9 +172,9 @@ impl Listening {
     }
 
     fn end(&mut self) {
+        // The acceptor looks at this every [`LOOK_EVERY`], whether the socket file is there
+        // or not.
         self.stop.store(true, Ordering::SeqCst);
-        // The acceptor waits for a connection; this one wakes it to see that it must stop.
-        let _ = UnixStream::connect(&self.path);
         if let Some(acceptor) = self.acceptor.take() {
             let _ = acceptor.join();
         }
@@ -171,25 +190,39 @@ impl Drop for Listening {
     }
 }
 
-fn accept(listener: &UnixListener, inputs: &Sender<Input>, stop: &AtomicBool) {
+fn accept(
+    listener: &UnixListener,
+    inputs: &Sender<Input>,
+    stop: &AtomicBool,
+    hello_within: Duration,
+) {
     let mut next: Connection = 0;
-    for stream in listener.incoming() {
-        if stop.load(Ordering::SeqCst) {
-            return;
-        }
-        let Ok(stream) = stream else {
-            continue;
-        };
-        next += 1;
-        if open(stream, next, inputs).is_err() {
-            // The owner of the state is gone.
-            return;
+    while !stop.load(Ordering::SeqCst) {
+        match listener.accept() {
+            Ok((stream, _)) => {
+                // On some systems a connection takes over the mode of the listener.
+                if stream.set_nonblocking(false).is_err() {
+                    continue;
+                }
+                next += 1;
+                if open(stream, next, inputs, hello_within).is_err() {
+                    // The owner of the state is gone.
+                    return;
+                }
+            }
+            Err(error) if error.kind() == ErrorKind::WouldBlock => thread::sleep(LOOK_EVERY),
+            Err(_) => thread::sleep(AFTER_FAILURE),
         }
     }
 }
 
 /// Starts the reader and the writer of a new connection.
-fn open(stream: UnixStream, connection: Connection, inputs: &Sender<Input>) -> Result<(), ()> {
+fn open(
+    stream: UnixStream,
+    connection: Connection,
+    inputs: &Sender<Input>,
+    hello_within: Duration,
+) -> Result<(), ()> {
     let (writer, lines) = mpsc::channel();
     inputs
         .send(Input::Opened { connection, writer })
@@ -202,7 +235,7 @@ fn open(stream: UnixStream, connection: Connection, inputs: &Sender<Input>) -> R
     let to_owner = inputs.clone();
     let started = thread::Builder::new()
         .name("shell-reader".to_owned())
-        .spawn(move || read(&reading, connection, &to_owner))
+        .spawn(move || read(&reading, connection, &to_owner, hello_within))
         .and_then(|_| {
             thread::Builder::new()
                 .name("shell-writer".to_owned())
@@ -214,8 +247,19 @@ fn open(stream: UnixStream, connection: Connection, inputs: &Sender<Input>) -> R
     Ok(())
 }
 
-/// Passes every line of a connection on, until it ends or sends a line that is too long.
-fn read(stream: &UnixStream, connection: Connection, inputs: &Sender<Input>) {
+/// Passes every line of a connection on, until it ends, sends a line that is too long, or
+/// sends no first line within `hello_within`.
+fn read(
+    stream: &UnixStream,
+    connection: Connection,
+    inputs: &Sender<Input>,
+    hello_within: Duration,
+) {
+    if stream.set_read_timeout(Some(hello_within)).is_err() {
+        let _ = inputs.send(Input::Closed(connection));
+        return;
+    }
+    let mut first = true;
     let mut reader = BufReader::new(stream);
     let mut line = Vec::new();
     loop {
@@ -224,6 +268,13 @@ fn read(stream: &UnixStream, connection: Connection, inputs: &Sender<Input>) {
         match (&mut reader).take(limit).read_until(b'\n', &mut line) {
             Ok(_) if line.last() == Some(&b'\n') => {
                 line.pop();
+                // After the first line the extension may stay quiet as long as it likes.
+                if first {
+                    first = false;
+                    if stream.set_read_timeout(None).is_err() {
+                        break;
+                    }
+                }
                 let text = String::from_utf8_lossy(&line).into_owned();
                 if inputs.send(Input::Line(connection, text)).is_err() {
                     break;
@@ -289,6 +340,46 @@ mod tests {
             Some(ErrorKind::AddrInUse)
         );
         drop(first);
+    }
+
+    /// Waits for the end of a connection, leaving out other inputs.
+    fn wait_for_closed(received: &Receiver<Input>, within: Duration) -> bool {
+        let until = std::time::Instant::now() + within;
+        while let Some(left) = until.checked_duration_since(std::time::Instant::now()) {
+            match received.recv_timeout(left) {
+                Ok(Input::Closed(_)) => return true,
+                Ok(Input::Line(..)) => panic!("no line was sent"),
+                Ok(_) => {}
+                Err(_) => return false,
+            }
+        }
+        false
+    }
+
+    #[test]
+    fn when_a_connection_sends_no_first_line_in_time_then_it_is_ended() {
+        let path = socket("silent");
+        let (inputs, received) = mpsc::channel();
+        let _listening =
+            listen_within(&path, inputs, Duration::from_millis(200)).expect("listening");
+        let mut stream = UnixStream::connect(&path).expect("connected");
+        assert!(wait_for_closed(&received, PATIENCE));
+        let mut rest = Vec::new();
+        assert_eq!(stream.read_to_end(&mut rest).ok(), Some(0));
+    }
+
+    #[test]
+    fn when_the_socket_file_is_gone_then_listening_still_stops() {
+        let path = socket("gone");
+        let (inputs, _received) = mpsc::channel();
+        let listening = listen(&path, inputs).expect("listening");
+        fs::remove_file(&path).expect("the file was there");
+        let (stopped, has_stopped) = mpsc::channel();
+        thread::spawn(move || {
+            listening.stop();
+            let _ = stopped.send(());
+        });
+        assert_eq!(has_stopped.recv_timeout(PATIENCE), Ok(()));
     }
 
     #[test]

@@ -149,16 +149,21 @@ impl Session {
                  speaks protocol {PROTOCOL}. Install the extension of the same release as UDSpace.",
                 env!("CARGO_PKG_VERSION")
             )),
-            Greeting::Hello(_) if self.shell.is_some() => {
-                refuse("UDSpace is already connected to another copy of its extension.".to_owned())
-            }
             Greeting::Hello(_) => {
+                let mut outputs = Vec::new();
+                // The extension was disabled and enabled again, and the end of its old
+                // connection has not arrived yet: the new connection is the extension now.
+                if let Some(old) = self.shell.take() {
+                    log("the shell extension connected again; its old connection is ended");
+                    outputs.push(Output::Close(old.connection));
+                } else {
+                    log("the shell extension connected");
+                }
                 self.shell = Some(Shell {
                     connection,
                     ready: false,
                 });
-                log("the shell extension connected");
-                vec![
+                outputs.extend([
                     Output::Send(
                         connection,
                         ToShell::Hello {
@@ -167,7 +172,8 @@ impl Session {
                         },
                     ),
                     Output::Send(connection, ToShell::SendSnapshot {}),
-                ]
+                ]);
+                outputs
             }
         }
     }
@@ -479,18 +485,22 @@ mod tests {
     }
 
     #[test]
-    fn when_a_second_extension_connects_then_it_is_refused_and_the_first_stays() {
+    fn when_a_new_hello_arrives_before_the_old_connection_ended_then_the_new_one_replaces_it() {
         let mut session = session();
         session.line(1, &hello(PROTOCOL));
         let outputs = session.line(2, &hello(PROTOCOL));
         assert!(matches!(
             outputs.as_slice(),
-            [Output::Send(2, ToShell::Refuse { .. }), Output::Close(2)]
+            [
+                Output::Close(1),
+                Output::Send(2, ToShell::Hello { .. }),
+                Output::Send(2, ToShell::SendSnapshot {})
+            ]
         ));
-        assert_eq!(session.shell.map(|shell| shell.connection), Some(1));
-        // The other one closing changes nothing.
-        session.closed(2);
-        assert_eq!(session.shell.map(|shell| shell.connection), Some(1));
+        assert_eq!(session.shell.map(|shell| shell.connection), Some(2));
+        // The end of the old connection arrives late and changes nothing.
+        session.closed(1);
+        assert_eq!(session.shell.map(|shell| shell.connection), Some(2));
     }
 
     #[test]

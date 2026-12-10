@@ -190,8 +190,11 @@ that serves it. See [decision 38](../decisions/0038-on-gnome-a-shell-extension-c
 - **The process listens, the extension connects.** The socket is in a directory of its own in
   the runtime directory of the user, made for that user alone (mode 0700, the socket 0600).
   The extension tries again with a growing pause while UDSpace is not running.
-- **One extension at a time.** A second connection that says hello while one is connected is
-  refused.
+- **One extension at a time.** A connection that says hello while another is connected
+  replaces it, and the old one is ended: when the extension is disabled and enabled again
+  quickly, its new hello can arrive before UDSpace has seen the old connection end. A
+  connection that sends no first line within 5 seconds is ended, so silent connections do not
+  pile up.
 - **The owner thread never waits for the extension.** A writer thread per connection sends the
   lines; an extension that does not take a line in 5 seconds is stuck, and its connection is
   ended. A line longer than 4 MiB ends the connection too.
@@ -228,7 +231,8 @@ extension → {"snapshot":{"monitors":[...],"windows":[...],"focused":"101"}}
 When UDSpace does not know the protocol number, or the first line is not a hello, it answers
 `{"refuse":{"reason":"..."}}` and closes the connection; `reason` is a sentence the extension
 shows to the user. Reports that arrive before the snapshot are not used, and UDSpace sends no
-effects before it.
+effects before it. The extension sends its snapshot only when `send_snapshot` asks for it, also
+when it connects again, and UDSpace may ask again at any time.
 
 From the extension:
 
