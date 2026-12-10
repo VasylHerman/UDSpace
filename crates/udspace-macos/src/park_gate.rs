@@ -9,6 +9,8 @@
 
 use std::time::{Duration, Instant};
 
+use udspace_core::engine::WindowState;
+
 /// How long to wait before a window that came back into sight is parked once more.
 pub const PAUSE: Duration = Duration::from_millis(250);
 
@@ -50,9 +52,30 @@ impl ParkGate {
     }
 }
 
+/// Whether a parked window must be parked again, from its state as it is now and whether it
+/// is out of sight. A minimized window, or one in the fullscreen of the system, cannot be
+/// moved and is left alone; a window in the normal state that is in sight is parked again.
+#[must_use]
+pub fn must_park_again(state: WindowState, out_of_sight: bool) -> bool {
+    state == WindowState::Normal && !out_of_sight
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn when_a_parked_window_is_in_sight_then_only_a_normal_one_is_parked_again() {
+        assert!(must_park_again(WindowState::Normal, false));
+        assert!(!must_park_again(WindowState::NativeFullscreen, false));
+        assert!(!must_park_again(WindowState::Minimized, false));
+    }
+
+    #[test]
+    fn when_a_parked_window_is_out_of_sight_then_it_is_left_alone() {
+        assert!(!must_park_again(WindowState::Normal, true));
+        assert!(!must_park_again(WindowState::NativeFullscreen, true));
+    }
 
     #[test]
     fn when_nothing_was_parked_again_then_every_look_is_made() {

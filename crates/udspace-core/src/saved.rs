@@ -160,9 +160,9 @@ impl Saved {
 /// identifier first; the same title in the other state, the same identifier first; the same
 /// identifier, the same state first; any window, the same state first, in order. So the state
 /// tells apart two windows with one title, but never wins over a title: a window can enter or
-/// leave the fullscreen while UDSpace is not running. The identifier counts for less than it seems: it holds the order in
-/// which the windows of an application were found, which can differ from one start to the
-/// next. A window takes the place of one saved window at most.
+/// leave the fullscreen while UDSpace is not running. The identifier counts for less than it
+/// seems: it holds the order in which the windows of an application were found, which can
+/// differ from one start to the next. A window takes the place of one saved window at most.
 #[must_use]
 pub fn pair(saved: &[&Window], now: &[Window]) -> BTreeMap<String, String> {
     type Same = fn(&Window, &Window) -> bool;

@@ -21,7 +21,7 @@ use crate::classify::{Attributes, Class, classify};
 use crate::fullscreen_search::{self, Probe};
 use crate::known::Known;
 use crate::orders::{Order, Orders, Sight};
-use crate::park_gate::ParkGate;
+use crate::park_gate::{self, ParkGate};
 use crate::parking;
 
 /// How long one question to an application may take.
@@ -545,18 +545,24 @@ impl State {
         if !self.park_gate.ask(now) {
             return;
         }
-        for (id, back_to) in &self.parked {
-            // A minimized window, or one in the fullscreen of the system, cannot be moved.
-            if self.states.contains_key(id) {
-                continue;
-            }
-            let Some(window) = self.known.handle_of(id) else {
-                continue;
-            };
+        let parked: Vec<(WindowId, Rect, Element)> = self
+            .parked
+            .iter()
+            .filter_map(|(id, back_to)| {
+                let window = self.known.handle_of(id)?;
+                Some((id.clone(), *back_to, window.clone()))
+            })
+            .collect();
+        for (id, back_to, window) in &parked {
+            // The state is asked now, not taken from what was last seen: the window may just
+            // have left the fullscreen of the system or come back from the Dock, and the notice
+            // that brought us here comes before any other look. A change is reported once.
+            let state = self.check_state(id, window);
             let Ok(frame) = window.frame() else {
                 continue;
             };
-            if parking::is_out_of_sight(&self.monitors, frame) {
+            let out_of_sight = parking::is_out_of_sight(&self.monitors, frame);
+            if !park_gate::must_park_again(state, out_of_sight) {
                 continue;
             }
             // The monitor the window returns to decides where it is parked.
