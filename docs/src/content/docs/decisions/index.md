@@ -50,3 +50,4 @@ When one is settled it becomes a page here and the issue is closed with a link t
 | [36](0036-udspace-draws-one-window-of-its-own-a-message-panel/) | UDSpace draws one window of its own: a message panel | Accepted |
 | [0037](0037-events-are-lines-of-versioned-json-worked-out-by-comparing-the-state/) | Events are lines of versioned JSON, worked out by comparing the state | Accepted |
 | [38](0038-on-gnome-a-shell-extension-carries-out-what-the-core-decides/) | On GNOME a shell extension carries out what the core decides | Accepted |
+| [39](0039-platform-tables-are-laid-over-the-shared-config/) | Platform tables are laid over the shared config | Accepted |

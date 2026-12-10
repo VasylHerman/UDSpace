@@ -59,12 +59,48 @@ pub struct Config {
     pub key_mapping: KeyPreset,
     /// Space between windows and around them.
     pub gaps: Gaps,
-    /// Binding modes, sorted by name. The [`MAIN_MODE`] mode is always present.
+    /// Binding modes, sorted by name, then the modes only the platform table adds. The
+    /// [`MAIN_MODE`] mode is always present.
     pub modes: Vec<Mode>,
     /// Rules applied to a window when it is first seen, in the order written.
     pub window_rules: Vec<WindowRule>,
-    /// Workspaces pinned to monitors, sorted by workspace name.
+    /// Workspaces pinned to monitors, sorted by workspace name, then the pins only the platform
+    /// table adds.
     pub workspace_monitors: Vec<WorkspaceMonitors>,
+}
+
+/// A system UDSpace runs on, as named by a `[platform.<name>]` table of the config.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Platform {
+    /// macOS: `[platform.macos]`.
+    MacOs,
+    /// Linux: `[platform.linux]`.
+    Linux,
+}
+
+impl Platform {
+    /// Every platform, in the order they are documented.
+    pub const ALL: [Self; 2] = [Self::MacOs, Self::Linux];
+
+    /// The platform this build runs on. A build for a system other than Linux reads the macOS
+    /// table, because macOS is the only other system UDSpace runs on.
+    #[must_use]
+    pub const fn current() -> Self {
+        if cfg!(target_os = "linux") {
+            Self::Linux
+        } else {
+            Self::MacOs
+        }
+    }
+
+    /// The name of the platform in the config, as in `[platform.linux]`.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::MacOs => "macos",
+            Self::Linux => "linux",
+        }
+    }
 }
 
 /// How a container arranges its children.
@@ -168,7 +204,8 @@ impl MonitorPattern {
 pub struct Mode {
     /// Name of the mode.
     pub name: String,
-    /// Bindings, sorted by key as written. A key combination appears once.
+    /// Bindings, sorted by key as written, then the bindings only the platform table adds. A
+    /// key combination appears once.
     pub bindings: Vec<Binding>,
 }
 
@@ -248,7 +285,18 @@ impl Config {
     /// Returns every problem found, in the order they appear in the file. When the file is not
     /// valid TOML only the syntax problems are returned, because nothing else can be trusted.
     pub fn parse(text: &str) -> Result<Self, Vec<ConfigError>> {
-        parse::parse(text)
+        Self::parse_for(text, Platform::current())
+    }
+
+    /// Reads a config as it applies on `platform`: the `[platform.<name>]` table of that platform
+    /// is laid over the shared settings. The tables of other platforms are checked too, but not
+    /// applied.
+    ///
+    /// # Errors
+    ///
+    /// As [`Config::parse`].
+    pub fn parse_for(text: &str, platform: Platform) -> Result<Self, Vec<ConfigError>> {
+        parse::parse(text, platform)
     }
 
     /// The config used when no config file exists.

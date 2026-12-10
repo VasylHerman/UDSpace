@@ -11,12 +11,12 @@ use crate::pattern::Pattern;
 
 use super::{
     Binding, CONFIG_VERSION, Config, ConfigError, ErrorKind, Gap, Gaps, KeyPreset, Layout,
-    MAIN_MODE, Mode, MonitorPattern, RootOrientation, WindowRule, WorkspaceMonitors,
+    MAIN_MODE, Mode, MonitorPattern, Platform, RootOrientation, WindowRule, WorkspaceMonitors,
 };
 
 type Value<'i> = Spanned<DeValue<'i>>;
 
-pub(super) fn parse(text: &str) -> Result<Config, Vec<ConfigError>> {
+pub(super) fn parse(text: &str, platform: Platform) -> Result<Config, Vec<ConfigError>> {
     let (root, syntax) = DeTable::parse_recoverable(text);
     if !syntax.is_empty() {
         return Err(syntax
@@ -33,8 +33,7 @@ pub(super) fn parse(text: &str) -> Result<Config, Vec<ConfigError>> {
         errors: Vec::new(),
         mode_switches: Vec::new(),
     };
-    let config = parser.root(root.get_ref());
-    parser.check_mode_switches(&config);
+    let config = parser.root(root.get_ref(), platform);
     if parser.errors.is_empty() {
         Ok(config)
     } else {
@@ -256,79 +255,212 @@ impl Parser<'_> {
         None
     }
 
-    fn root(&mut self, root: &DeTable<'_>) -> Config {
+    fn root(&mut self, root: &DeTable<'_>, platform: Platform) -> Config {
         let mut config = Config::default();
+        let mut platforms = None;
         for (key, value) in root {
-            let name = key.get_ref().as_ref();
-            match name {
+            match key.get_ref().as_ref() {
                 "config-version" => self.config_version(value),
-                "start-at-login" => set(&mut config.start_at_login, self.boolean(name, value)),
-                "show-message-panel" => {
-                    set(&mut config.show_message_panel, self.boolean(name, value));
+                "platform" => platforms = Some(value),
+                _ => {
+                    if !self.setting("", key, value, &mut config, false) {
+                        self.unknown_key("", key);
+                    }
                 }
-                "after-startup-command" => set(
-                    &mut config.after_startup_command,
-                    self.commands(name, value),
-                ),
-                "default-root-container-layout" => set(
-                    &mut config.default_root_container_layout,
-                    self.choice(
-                        name,
-                        value,
-                        &[("tiles", Layout::Tiles), ("accordion", Layout::Accordion)],
-                    ),
-                ),
-                "default-root-container-orientation" => set(
-                    &mut config.default_root_container_orientation,
-                    self.choice(
-                        name,
-                        value,
-                        &[
-                            ("horizontal", RootOrientation::Horizontal),
-                            ("vertical", RootOrientation::Vertical),
-                            ("auto", RootOrientation::Auto),
-                        ],
-                    ),
-                ),
-                "accordion-padding" => {
-                    set(&mut config.accordion_padding, self.unsigned(name, value));
-                }
-                "enable-normalization-flatten-containers" => {
-                    set(&mut config.flatten_containers, self.boolean(name, value));
-                }
-                "enable-normalization-opposite-orientation-for-nested-containers" => set(
-                    &mut config.opposite_orientation_for_nested_containers,
-                    self.boolean(name, value),
-                ),
-                "persistent-workspaces" => {
-                    set(&mut config.persistent_workspaces, self.strings(name, value));
-                }
-                "automatically-unhide-macos-hidden-apps" => set(
-                    &mut config.automatically_unhide_macos_hidden_apps,
-                    self.boolean(name, value),
-                ),
-                "on-focused-monitor-changed" => set(
-                    &mut config.on_focused_monitor_changed,
-                    self.commands(name, value),
-                ),
-                "on-mode-changed" => {
-                    set(&mut config.on_mode_changed, self.commands(name, value));
-                }
-                "key-mapping" => set(&mut config.key_mapping, self.key_mapping(value)),
-                "focus-follows-mouse" => set(
-                    &mut config.focus_follows_mouse,
-                    self.focus_follows_mouse(value),
-                ),
-                "gaps" => config.gaps = self.gaps(value),
-                "mode" => config.modes = self.modes(key.span(), value),
-                "on-window-detected" => config.window_rules = self.window_rules(value),
-                "workspace-to-monitor-force-assignment" => {
-                    config.workspace_monitors = self.workspace_monitors(value);
-                }
-                _ => self.unknown_key("", key),
             }
         }
-        config
+        let shared_switches = std::mem::take(&mut self.mode_switches);
+        let configs = match platforms {
+            Some(platforms) => self.platforms(platforms, &config),
+            None => Platform::ALL.map(|_| config.clone()),
+        };
+        // A mode switch written outside the platform tables must work on every platform, so
+        // that a file that loads on one machine also loads on the other.
+        self.check_shared_mode_switches(shared_switches, &configs);
+        let index = Platform::ALL
+            .iter()
+            .position(|p| *p == platform)
+            .unwrap_or_default();
+        configs[index].clone()
+    }
+
+    /// Checks the `mode <name>` commands written outside the platform tables against the config
+    /// of each platform, reporting each command once.
+    fn check_shared_mode_switches(
+        &mut self,
+        switches: Vec<(Range<usize>, String)>,
+        configs: &[Config; Platform::ALL.len()],
+    ) {
+        for (span, name) in switches {
+            let missing: Vec<usize> = (0..configs.len())
+                .filter(|&index| configs[index].mode(&name).is_none())
+                .collect();
+            let Some(&first) = missing.first() else {
+                continue;
+            };
+            let known: Vec<&str> = configs[first]
+                .modes
+                .iter()
+                .map(|mode| mode.name.as_str())
+                .collect();
+            let message = if missing.len() == configs.len() {
+                format!(
+                    "there is no mode `{name}`: the modes are {}",
+                    known.join(", ")
+                )
+            } else {
+                let platform = Platform::ALL[first].name();
+                format!(
+                    "there is no mode `{name}` on {platform}: the modes there are {}; a mode \
+                     of one platform only must be switched to from its [platform.{platform}] \
+                     table or defined at the top of the file",
+                    known.join(", ")
+                )
+            };
+            self.error(ErrorKind::UnknownMode, span, message);
+        }
+    }
+
+    /// Reads `[platform.macos]` and `[platform.linux]`. Both are checked on every platform, each
+    /// laid over the shared settings. Returns the config of each platform, in the order of
+    /// [`Platform::ALL`].
+    fn platforms(&mut self, value: &Value<'_>, shared: &Config) -> [Config; Platform::ALL.len()] {
+        let mut configs = Platform::ALL.map(|_| shared.clone());
+        let Some(table) = self.table("platform", value) else {
+            return configs;
+        };
+        for (key, value) in table {
+            let name = key.get_ref().as_ref();
+            let Some(index) = Platform::ALL.iter().position(|p| p.name() == name) else {
+                self.unknown_key("platform", key);
+                continue;
+            };
+            let path = join("platform", name);
+            let Some(table) = self.table(&path, value) else {
+                continue;
+            };
+            let mut config = shared.clone();
+            for (key, value) in table {
+                if !self.setting(&path, key, value, &mut config, true) {
+                    self.unknown_key(&path, key);
+                }
+            }
+            self.check_mode_switches(&config);
+            configs[index] = config;
+        }
+        configs
+    }
+
+    /// Reads one setting into `config`. Returns `false` when the key is not a setting.
+    ///
+    /// With `over` the value is laid over what `config` already holds, as a platform table does:
+    /// a binding replaces the one with the same key combination in its mode, a rule is added after
+    /// the shared rules, and a gap or a workspace pin replaces only what it names.
+    fn setting(
+        &mut self,
+        prefix: &str,
+        key: &Spanned<std::borrow::Cow<'_, str>>,
+        value: &Value<'_>,
+        config: &mut Config,
+        over: bool,
+    ) -> bool {
+        let name = key.get_ref().as_ref();
+        let path = join(prefix, name);
+        match name {
+            "start-at-login" => set(&mut config.start_at_login, self.boolean(&path, value)),
+            "show-message-panel" => {
+                set(&mut config.show_message_panel, self.boolean(&path, value));
+            }
+            "after-startup-command" => set(
+                &mut config.after_startup_command,
+                self.commands(&path, value),
+            ),
+            "default-root-container-layout" => set(
+                &mut config.default_root_container_layout,
+                self.choice(
+                    &path,
+                    value,
+                    &[("tiles", Layout::Tiles), ("accordion", Layout::Accordion)],
+                ),
+            ),
+            "default-root-container-orientation" => set(
+                &mut config.default_root_container_orientation,
+                self.choice(
+                    &path,
+                    value,
+                    &[
+                        ("horizontal", RootOrientation::Horizontal),
+                        ("vertical", RootOrientation::Vertical),
+                        ("auto", RootOrientation::Auto),
+                    ],
+                ),
+            ),
+            "accordion-padding" => {
+                set(&mut config.accordion_padding, self.unsigned(&path, value));
+            }
+            "enable-normalization-flatten-containers" => {
+                set(&mut config.flatten_containers, self.boolean(&path, value));
+            }
+            "enable-normalization-opposite-orientation-for-nested-containers" => set(
+                &mut config.opposite_orientation_for_nested_containers,
+                self.boolean(&path, value),
+            ),
+            "persistent-workspaces" => {
+                set(
+                    &mut config.persistent_workspaces,
+                    self.strings(&path, value),
+                );
+            }
+            "automatically-unhide-macos-hidden-apps" => set(
+                &mut config.automatically_unhide_macos_hidden_apps,
+                self.boolean(&path, value),
+            ),
+            "on-focused-monitor-changed" => set(
+                &mut config.on_focused_monitor_changed,
+                self.commands(&path, value),
+            ),
+            "on-mode-changed" => {
+                set(&mut config.on_mode_changed, self.commands(&path, value));
+            }
+            "key-mapping" => set(&mut config.key_mapping, self.key_mapping(&path, value)),
+            "focus-follows-mouse" => set(
+                &mut config.focus_follows_mouse,
+                self.focus_follows_mouse(&path, value),
+            ),
+            "gaps" => self.gaps(&path, value, &mut config.gaps),
+            "mode" => {
+                let modes = self.modes(&path, key.span(), value, !over);
+                if over {
+                    lay_modes_over(&mut config.modes, modes);
+                } else {
+                    config.modes = modes;
+                }
+            }
+            "on-window-detected" => {
+                let rules = self.window_rules(&path, value);
+                if over {
+                    config.window_rules.extend(rules);
+                } else {
+                    config.window_rules = rules;
+                }
+            }
+            "workspace-to-monitor-force-assignment" => {
+                let pinned = self.workspace_monitors(&path, value);
+                if over {
+                    for pin in pinned {
+                        let pins = &mut config.workspace_monitors;
+                        match pins.iter_mut().find(|old| old.workspace == pin.workspace) {
+                            Some(old) => *old = pin,
+                            None => pins.push(pin),
+                        }
+                    }
+                } else {
+                    config.workspace_monitors = pinned;
+                }
+            }
+            _ => return false,
+        }
+        true
     }
 
     fn config_version(&mut self, value: &Value<'_>) {
@@ -343,47 +475,47 @@ impl Parser<'_> {
         }
     }
 
-    fn focus_follows_mouse(&mut self, value: &Value<'_>) -> Option<bool> {
+    fn focus_follows_mouse(&mut self, path: &str, value: &Value<'_>) -> Option<bool> {
         let mut enabled = None;
-        for (key, value) in self.table("focus-follows-mouse", value)? {
+        for (key, value) in self.table(path, value)? {
             match key.get_ref().as_ref() {
-                "enabled" => enabled = self.boolean("focus-follows-mouse.enabled", value),
-                _ => self.unknown_key("focus-follows-mouse", key),
+                "enabled" => enabled = self.boolean(&join(path, "enabled"), value),
+                _ => self.unknown_key(path, key),
             }
         }
         enabled
     }
 
-    fn key_mapping(&mut self, value: &Value<'_>) -> Option<KeyPreset> {
+    fn key_mapping(&mut self, path: &str, value: &Value<'_>) -> Option<KeyPreset> {
         let mut preset = None;
-        for (key, value) in self.table("key-mapping", value)? {
+        for (key, value) in self.table(path, value)? {
             match key.get_ref().as_ref() {
                 "preset" => {
                     preset = self.choice(
-                        "key-mapping.preset",
+                        &join(path, "preset"),
                         value,
                         &[("qwerty", KeyPreset::Qwerty)],
                     );
                 }
-                _ => self.unknown_key("key-mapping", key),
+                _ => self.unknown_key(path, key),
             }
         }
         preset
     }
 
-    fn gaps(&mut self, value: &Value<'_>) -> Gaps {
-        let mut gaps = Gaps::default();
-        let Some(table) = self.table("gaps", value) else {
-            return gaps;
+    /// Reads `[gaps]` into `gaps`, changing only the sides it names.
+    fn gaps(&mut self, gaps_path: &str, value: &Value<'_>, gaps: &mut Gaps) {
+        let Some(table) = self.table(gaps_path, value) else {
+            return;
         };
         for (key, value) in table {
             let group = key.get_ref().as_ref();
-            let path = join("gaps", group);
+            let path = join(gaps_path, group);
             let sides: &[&str] = match group {
                 "inner" => &["horizontal", "vertical"],
                 "outer" => &["left", "bottom", "top", "right"],
                 _ => {
-                    self.unknown_key("gaps", key);
+                    self.unknown_key(gaps_path, key);
                     continue;
                 }
             };
@@ -409,7 +541,6 @@ impl Parser<'_> {
                 }
             }
         }
-        gaps
     }
 
     /// A gap is a number, or a list of `{ monitor.<description> = number }` items that ends with
@@ -505,14 +636,25 @@ impl Parser<'_> {
         pattern
     }
 
-    fn modes(&mut self, mode_key: Range<usize>, value: &Value<'_>) -> Vec<Mode> {
+    /// Reads `[mode]`. A platform table may leave out the main mode: `require_main` is false.
+    fn modes(
+        &mut self,
+        modes_path: &str,
+        mode_key: Range<usize>,
+        value: &Value<'_>,
+        require_main: bool,
+    ) -> Vec<Mode> {
         let mut modes = Vec::new();
-        let Some(table) = self.table("mode", value) else {
-            return Config::default().modes;
+        let Some(table) = self.table(modes_path, value) else {
+            return if require_main {
+                Config::default().modes
+            } else {
+                modes
+            };
         };
         for (key, value) in table {
             let name = key.get_ref().as_ref();
-            let path = join("mode", name);
+            let path = join(modes_path, name);
             let mut mode = Mode {
                 name: name.to_owned(),
                 bindings: Vec::new(),
@@ -527,7 +669,7 @@ impl Parser<'_> {
             }
             modes.push(mode);
         }
-        if !modes.iter().any(|mode| mode.name == MAIN_MODE) {
+        if require_main && !modes.iter().any(|mode| mode.name == MAIN_MODE) {
             self.error(
                 ErrorKind::MissingKey,
                 mode_key,
@@ -580,8 +722,7 @@ impl Parser<'_> {
         bindings
     }
 
-    fn window_rules(&mut self, value: &Value<'_>) -> Vec<WindowRule> {
-        let name = "on-window-detected";
+    fn window_rules(&mut self, name: &str, value: &Value<'_>) -> Vec<WindowRule> {
         let DeValue::Array(items) = value.get_ref() else {
             self.wrong_type(name, "a list of [[on-window-detected]] tables", value);
             return Vec::new();
@@ -643,8 +784,7 @@ impl Parser<'_> {
         }
     }
 
-    fn workspace_monitors(&mut self, value: &Value<'_>) -> Vec<WorkspaceMonitors> {
-        let path = "workspace-to-monitor-force-assignment";
+    fn workspace_monitors(&mut self, path: &str, value: &Value<'_>) -> Vec<WorkspaceMonitors> {
         let mut pinned = Vec::new();
         let Some(table) = self.table(path, value) else {
             return pinned;
@@ -686,6 +826,28 @@ impl Parser<'_> {
             _ => {
                 self.wrong_type(path, "a monitor description or a list of them", value);
                 None
+            }
+        }
+    }
+}
+
+/// Lays the modes of a platform table over the shared ones, keeping their order: a binding
+/// replaces the one with the same key combination where it stands, and a new binding or a mode
+/// that is not shared comes after the shared ones.
+fn lay_modes_over(modes: &mut Vec<Mode>, over: Vec<Mode>) {
+    for mode in over {
+        let Some(shared) = modes.iter_mut().find(|shared| shared.name == mode.name) else {
+            modes.push(mode);
+            continue;
+        };
+        for binding in mode.bindings {
+            match shared
+                .bindings
+                .iter_mut()
+                .find(|old| old.combo == binding.combo)
+            {
+                Some(old) => *old = binding,
+                None => shared.bindings.push(binding),
             }
         }
     }

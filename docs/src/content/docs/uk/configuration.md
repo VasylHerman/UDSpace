@@ -212,6 +212,60 @@ on-mode-changed = []
 Зворотний виклик не може запустити сам себе: зміни, які роблять його власні команди, не
 запускають його знову.
 
+## Один файл для macOS і Linux
+
+Один файл конфігурації може служити і Mac, і машині з Linux. Налаштування, комбінації клавіш і
+правила на початку файлу діють на обох. Таблиці `[platform.macos]` і `[platform.linux]` містять
+те, що відрізняється, і використовується лише таблиця платформи, на якій працює UDSpace.
+
+```toml
+# Shared by both platforms.
+accordion-padding = 30
+
+[mode.main.binding]
+    alt-h = 'focus left'
+    alt-l = 'focus right'
+
+[[on-window-detected]]
+if.app-id = 'com.apple.mail'
+run = 'move-node-to-workspace M'
+
+[[on-window-detected]]
+if.app-id = 'org.gnome.Evolution'
+run = 'move-node-to-workspace M'
+
+# Only on macOS.
+[platform.macos]
+automatically-unhide-macos-hidden-apps = true
+
+# Only on Linux.
+[platform.linux]
+accordion-padding = 40
+
+[platform.linux.mode.main.binding]
+    alt-h = 'focus up'
+
+[[platform.linux.on-window-detected]]
+if.app-id = 'org.gnome.Nautilus'
+run = 'layout floating'
+```
+
+Таблиця платформи приймає кожен ключ початку файлу, крім `config-version`.
+
+- Налаштування в ній замінює значення з початку файлу.
+- Комбінація клавіш замінює комбінацію з тим самим поєднанням клавіш у тому самому режимі, на її
+  місці; інші комбінації режиму лишаються. Нова комбінація й режим, який називає лише таблиця
+  платформи, ідуть після спільних.
+- Правило перевіряється після правил з початку файлу.
+- Відступ або закріплення робочого простору замінює лише той відступ чи робочий простір, який
+  воно називає.
+
+`udspace --check-config` перевіряє обидві таблиці на будь-якій платформі, тож помилку в таблиці
+Linux видно й на Mac. Команда `mode` на початку файлу має називати режим, який існує на обох
+платформах, тож файл, що завантажується на одній машині, завантажується й на іншій; перемикайтеся
+на режим лише однієї платформи з таблиці цієї платформи. Правило для застосунку, якого на платформі немає, там ніколи не спрацьовує; див.
+[Правила вікон](../window-rules/#один-файл-для-macos-і-linux).
+
 ## Назви клавіш
 
 Модифікатори: `cmd` `ctrl` `alt` `shift`. На macOS `alt` — це Option, а `cmd` — Command; на Linux

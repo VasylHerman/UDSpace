@@ -37,6 +37,12 @@ pub const QUERIES: &[QuerySpec] = &[
         usage: "list-monitors [--json]",
         summary: "Print every monitor.",
     },
+    QuerySpec {
+        name: "focused-app-id",
+        usage: "focused-app-id [--json]",
+        summary: "Print the application identifier of the focused window, as `if.app-id` of a \
+                  window rule matches it.",
+    },
 ];
 
 /// What to list.
@@ -48,6 +54,8 @@ pub enum Query {
     Workspaces,
     /// The monitors.
     Monitors,
+    /// The application of the focused window.
+    FocusedAppId,
 }
 
 /// Reads a query from the words of a command line.
@@ -64,6 +72,7 @@ pub fn parse<S: AsRef<str>>(words: &[S]) -> Option<Result<(Query, bool), String>
         "list-windows" => Query::Windows,
         "list-workspaces" => Query::Workspaces,
         "list-monitors" => Query::Monitors,
+        "focused-app-id" => Query::FocusedAppId,
         _ => return None,
     };
     let mut as_json = false;
@@ -89,6 +98,7 @@ pub fn answer(engine: &Engine, query: Query, as_json: bool) -> String {
         Query::Windows => windows(engine),
         Query::Workspaces => workspaces(engine),
         Query::Monitors => monitors(engine),
+        Query::FocusedAppId => focused_app_id(engine),
     };
     if as_json {
         let mut text = serde_json::to_string_pretty(&Value::Array(items)).unwrap_or_default();
@@ -156,6 +166,25 @@ fn windows(engine: &Engine) -> (Vec<Value>, Vec<String>) {
         lines.push(line);
     }
     (items, lines)
+}
+
+/// The application of the focused window: one item, or none when no window has focus.
+fn focused_app_id(engine: &Engine) -> (Vec<Value>, Vec<String>) {
+    let focused = engine.focus().focused(engine.tree()).window;
+    let Some(window) = engine
+        .windows()
+        .find(|window| focused.as_ref() == Some(&window.id))
+    else {
+        return (Vec::new(), Vec::new());
+    };
+    (
+        vec![json!({
+            "id": window.id.as_str(),
+            "app-id": window.app_id,
+            "app-name": window.app_name,
+        })],
+        vec![window.app_id.clone()],
+    )
 }
 
 fn workspaces(engine: &Engine) -> (Vec<Value>, Vec<String>) {
