@@ -26,6 +26,9 @@ const SHOWN_MARK: char = '•';
 /// What follows a floating window in the submenu of its workspace.
 const FLOATING_MARK: &str = "(floating)";
 
+/// What follows a window in the fullscreen of macOS in the submenu of its workspace.
+const FULLSCREEN_MARK: &str = "(full screen)";
+
 /// A window as listed in the submenu of its workspace.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WindowLine {
@@ -37,6 +40,8 @@ pub struct WindowLine {
     pub title: String,
     /// Whether it floats instead of being tiled.
     pub floating: bool,
+    /// Whether it is in the fullscreen of macOS, on a desktop of its own.
+    pub fullscreen: bool,
 }
 
 /// A workspace as listed in the menu.
@@ -44,7 +49,8 @@ pub struct WindowLine {
 pub struct WorkspaceLine {
     /// Name of the workspace.
     pub name: String,
-    /// Its tiled windows in the order of the layout, then its floating windows.
+    /// Its tiled windows in the order of the layout, then its floating windows, then its
+    /// windows in the fullscreen of macOS.
     pub windows: Vec<WindowLine>,
     /// Whether it is the active workspace.
     pub focused: bool,
@@ -134,7 +140,7 @@ impl Status {
         let focused = engine.focus().workspace();
         let monitors = engine.monitors();
         let infos: BTreeMap<_, _> = engine.windows().map(|info| (&info.id, info)).collect();
-        let window_line = |node, floating| {
+        let window_line = |node, floating, fullscreen| {
             let id = tree.window(node)?;
             let info = infos.get(id);
             Some(WindowLine {
@@ -142,6 +148,7 @@ impl Status {
                 app: info.map_or_else(String::new, |info| info.app_name.clone()),
                 title: info.map_or_else(String::new, |info| info.title.clone()),
                 floating,
+                fullscreen,
             })
         };
         let place_of = |workspace: WorkspaceId| {
@@ -158,11 +165,16 @@ impl Status {
                     .map_or_else(Vec::new, |root| tree.windows_in(root));
                 let windows: Vec<WindowLine> = tiled
                     .into_iter()
-                    .filter_map(|node| window_line(node, false))
+                    .filter_map(|node| window_line(node, false, false))
                     .chain(
                         tree.slot(workspace, Slot::Floating)
                             .iter()
-                            .filter_map(|&node| window_line(node, true)),
+                            .filter_map(|&node| window_line(node, true, false)),
+                    )
+                    .chain(
+                        tree.slot(workspace, Slot::NativeFullscreen)
+                            .iter()
+                            .filter_map(|&node| window_line(node, false, true)),
                     )
                     .collect();
                 let is_focused = workspace == focused;
@@ -459,6 +471,10 @@ fn windows_menu(line: &WorkspaceLine) -> Vec<Entry> {
             title.push_str("  ");
             title.push_str(FLOATING_MARK);
         }
+        if window.fullscreen {
+            title.push_str("  ");
+            title.push_str(FULLSCREEN_MARK);
+        }
         entries.push(Entry::Item {
             title,
             action: Action::FocusWindow(window.id.clone()),
@@ -490,7 +506,7 @@ fn pad(text: &str, width: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use udspace_core::engine::WindowKind;
+    use udspace_core::engine::{WindowKind, WindowState};
     use udspace_core::sim::{Sim, monitor};
 
     use super::*;
@@ -692,6 +708,7 @@ alt-shift-2 = ['workspace 2', 'mode main']
             app: "a".repeat(50),
             title: String::new(),
             floating: false,
+            fullscreen: false,
         };
         let apps = applications(&[window], MAX_APPS);
         assert_eq!(apps.chars().count(), MAX_APPS);
@@ -804,6 +821,47 @@ alt-shift-2 = ['workspace 2', 'mode main']
                     checked: false,
                 },
             ]
+        );
+    }
+
+    #[test]
+    fn when_a_window_is_in_the_fullscreen_of_macos_then_its_workspace_is_listed_and_it_is_marked() {
+        let mut sim = Sim::single("");
+        sim.open_window("idea", "IDEA", "project", WindowKind::Normal);
+        sim.set_state("idea", WindowState::NativeFullscreen);
+        sim.command("workspace 2");
+
+        let status = status(&sim);
+
+        assert!(
+            rows(&status).iter().any(|row| row.contains("IDEA")),
+            "{:?}",
+            rows(&status)
+        );
+        assert_eq!(
+            submenu(&status, "1").last(),
+            Some(&Entry::Item {
+                title: format!("IDEA — project  {FULLSCREEN_MARK}"),
+                action: Action::FocusWindow("idea".to_owned()),
+                checked: false,
+            })
+        );
+    }
+
+    #[test]
+    fn when_a_window_in_the_fullscreen_of_macos_is_chosen_then_it_gets_focus() {
+        let mut sim = Sim::single("");
+        sim.open_window("idea", "IDEA", "project", WindowKind::Normal);
+        sim.set_state("idea", WindowState::NativeFullscreen);
+        sim.command("workspace 2");
+
+        let effects = focus_window(&mut sim.engine, &WindowId::new("idea"));
+
+        assert!(
+            effects
+                .iter()
+                .any(|effect| matches!(effect, Effect::Focus(id) if id.as_str() == "idea")),
+            "{effects:?}"
         );
     }
 

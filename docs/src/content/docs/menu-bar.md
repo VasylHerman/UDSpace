@@ -39,7 +39,7 @@ Click the text to open the menu.
   marks the workspace each monitor shows now.
 - **Each workspace line also opens a submenu**. Its first line, **Show workspace**, switches to
   the workspace as well. Below it is one line per window, with its application and title; floating windows end
-  with `(floating)`. Choose a window to focus it; when its workspace is not shown, UDSpace shows
+  with `(floating)`, and windows in the full screen of macOS with `(full screen)`. Choose a window to focus it; when its workspace is not shown, UDSpace shows
   it first.
 - **Stop arranging windows** brings every window back into sight, switches the key bindings off
   and leaves windows where you put them. **Arrange windows again** restores the layout and the
