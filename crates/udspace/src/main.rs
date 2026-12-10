@@ -24,6 +24,7 @@ USAGE: udspace                    Start UDSpace
        udspace <COMMAND>          Send a command to the running UDSpace
        udspace <COMMAND> --help
        udspace list-windows | list-workspaces | list-monitors [--json]
+       udspace subscribe [focus] [workspace] [mode]
 
 OPTIONS:
   --check-permission
@@ -80,6 +81,7 @@ fn main() -> ExitCode {
             }
             ExitCode::SUCCESS
         }
+        [SUBSCRIBE, rest @ ..] => subscribe(rest),
         [name, rest @ ..] if command::spec_of(name).is_some() || is_query(name) => {
             run_command(&args, rest)
         }
@@ -96,10 +98,12 @@ fn main() -> ExitCode {
 /// Starts the window manager.
 #[cfg(target_os = "macos")]
 fn start() -> ExitCode {
+    use socket::Reply;
     use std::time::Duration;
     use udspace_core::command::Command;
     use udspace_core::engine::Event;
     use udspace_core::ipc::Answer;
+    use udspace_macos::events;
 
     /// How long a command waits for the window manager.
     const WAIT: Duration = Duration::from_secs(3);
@@ -118,7 +122,8 @@ fn start() -> ExitCode {
         move |handle| {
             let watching = handle.clone();
             let busy = || Answer::failed("UDSpace is starting or busy; try again".to_owned());
-            let serve = move |words: Vec<String>| match query::parse(&words) {
+            let following = handle.clone();
+            let answer = move |words: Vec<String>| match query::parse(&words) {
                 _ if words.first().is_some_and(|word| word == DUMP_WINDOWS) => {
                     handle.dump_windows(WAIT).map_or_else(
                         || {
@@ -143,6 +148,15 @@ fn start() -> ExitCode {
                         .ask(WAIT, move |engine| run_from_command_line(engine, &chain))
                         .unwrap_or_else(busy),
                 },
+            };
+            let serve = move |words: Vec<String>| match words.split_first() {
+                Some((first, kinds)) if first == SUBSCRIBE => match events::parse(kinds) {
+                    Err(problem) => Reply::Answer(Answer::usage(problem)),
+                    Ok(kinds) => following
+                        .subscribe(kinds, WAIT)
+                        .map_or_else(|| Reply::Answer(busy()), Reply::Stream),
+                },
+                _ => Reply::Answer(answer(words)),
             };
             // An edit of the config file applies by itself, like the `reload-config` command.
             if let (Some(config), Ok(reload)) =
@@ -395,6 +409,88 @@ fn check_config(path: &Path, is_default_path: bool) -> ExitCode {
     }
 }
 
+/// The command that prints the events UDSpace sends as it changes.
+const SUBSCRIBE: &str = "subscribe";
+
+/// Exit code of `udspace subscribe` when the stream ended without UDSpace ending: the
+/// subscriber fell too far behind, or UDSpace stopped by a fault.
+#[cfg(target_os = "macos")]
+const EXIT_CUT: u8 = 3;
+
+/// What `udspace subscribe` says when the stream ended without UDSpace ending.
+#[cfg(target_os = "macos")]
+const CUT: &str = "the event stream ended without UDSpace ending: this subscriber fell too far \
+                   behind, or UDSpace stopped by a fault; run `udspace subscribe` again";
+
+/// Whether a stream was cut: it ended, and not after the line that says UDSpace ends.
+#[cfg(target_os = "macos")]
+fn was_cut(stop: socket::Stop, saw_end: bool) -> bool {
+    stop == socket::Stop::Ended && !saw_end
+}
+
+/// Handles `udspace subscribe [kind...]`: prints one line of JSON per event until UDSpace ends
+/// or the reader of the output closes it.
+#[cfg(target_os = "macos")]
+fn subscribe(kinds: &[&str]) -> ExitCode {
+    use std::io::{self, Write};
+    use udspace_core::ipc;
+    use udspace_macos::{events, output};
+
+    if kinds.iter().any(|word| matches!(*word, "-h" | "--help")) {
+        println!(
+            "udspace {SUBSCRIBE} [focus] [workspace] [mode]\n\nKeep running and print one line \
+             of JSON for each change of the kinds named, every kind without a name. The first \
+             line of each kind is the state now. Ends with 0 when UDSpace ends or the reader of \
+             the output closes it, and with {EXIT_CUT} when the stream was cut because this \
+             subscriber fell too far behind or UDSpace stopped by a fault."
+        );
+        return ExitCode::SUCCESS;
+    }
+    if let Err(problem) = events::parse(kinds) {
+        eprintln!("udspace: {problem}");
+        return ExitCode::from(2);
+    }
+    let mut words = vec![SUBSCRIBE.to_owned()];
+    words.extend(kinds.iter().map(|kind| (*kind).to_owned()));
+    let stdout = io::stdout();
+    let mut saw_end = false;
+    let followed = socket::follow(
+        &socket::path(),
+        words,
+        |line| {
+            if line == events::END {
+                saw_end = true;
+                return false;
+            }
+            let mut out = stdout.lock();
+            writeln!(out, "{line}").and_then(|()| out.flush()).is_ok()
+        },
+        || !output::is_closed(&io::stdout()),
+    );
+    match followed {
+        Ok((answer, _)) if answer.exit != ipc::EXIT_OK => {
+            eprintln!("udspace: {}", answer.stderr);
+            ExitCode::from(u8::try_from(answer.exit).unwrap_or(1))
+        }
+        Ok((_, stop)) if was_cut(stop, saw_end) => {
+            eprintln!("udspace: {CUT}");
+            ExitCode::from(EXIT_CUT)
+        }
+        Ok(_) => ExitCode::SUCCESS,
+        Err(problem) => {
+            eprintln!("udspace: {problem}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+/// Handles `udspace subscribe`.
+#[cfg(not(target_os = "macos"))]
+fn subscribe(_kinds: &[&str]) -> ExitCode {
+    eprintln!("udspace: this system is not supported yet; see `udspace --help`");
+    ExitCode::from(2)
+}
+
 /// The query that prints what the application in front says about its windows.
 const DUMP_WINDOWS: &str = "dump-windows";
 
@@ -445,5 +541,26 @@ fn run_command(words: &[String], rest: &[&str]) -> ExitCode {
             eprintln!("udspace: {problem}");
             ExitCode::from(2)
         }
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn when_the_stream_ends_after_udspace_said_it_ends_then_it_was_not_cut() {
+        assert!(!was_cut(socket::Stop::Ended, true));
+    }
+
+    #[test]
+    fn when_the_stream_ends_without_udspace_saying_so_then_it_was_cut() {
+        assert!(was_cut(socket::Stop::Ended, false));
+    }
+
+    #[test]
+    fn when_the_follower_stopped_by_itself_then_it_was_not_cut() {
+        assert!(!was_cut(socket::Stop::Asked, false));
+        assert!(!was_cut(socket::Stop::Asked, true));
     }
 }

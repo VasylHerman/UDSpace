@@ -48,3 +48,4 @@ When one is settled it becomes a page here and the issue is closed with a link t
 | [34](0034-focus-follows-a-pointer-that-came-to-rest/) | Focus follows a pointer that came to rest | Accepted |
 | [35](0035-windows-in-the-fullscreen-of-macos-are-found-by-number/) | Windows in the fullscreen of macOS are found by number | Accepted |
 | [36](0036-udspace-draws-one-window-of-its-own-a-message-panel/) | UDSpace draws one window of its own: a message panel | Accepted |
+| [9036](9036-events-are-lines-of-versioned-json-worked-out-by-comparing-the-state/) | Events are lines of versioned JSON, worked out by comparing the state | Accepted |

@@ -45,6 +45,7 @@ use crate::announce::{Announcement, NotLoaded};
 use crate::apps::{self, AppInfo};
 use crate::away::{Away, Change, Reason};
 use crate::ax::{Notice, Route};
+use crate::events::{Kind, Line, Snapshot, Subscribers};
 use crate::focus_gate::FocusGate;
 use crate::menu::Status;
 use crate::worker::{Report, Worker};
@@ -105,6 +106,8 @@ enum Message {
     SetEnabled(bool),
     /// The monitors may have changed; these are the ones connected now.
     Monitors(Vec<Monitor>),
+    /// Someone follows these kinds of event; answer where the lines arrive.
+    Subscribe(Vec<Kind>, Sender<Receiver<Line>>),
 }
 
 type Call = Box<dyn FnOnce(&mut Engine) -> Vec<Effect> + Send>;
@@ -160,6 +163,19 @@ impl Handle {
     pub fn dump_windows(&self, wait: Duration) -> Option<String> {
         let (answer, answered) = mpsc::channel();
         self.inbox.send(Message::Dump(answer)).ok()?;
+        answered.recv_timeout(wait).ok()
+    }
+
+    /// Follows the events of `kinds`: the lines arrive on the receiver, the state now first,
+    /// then one line per change. When UDSpace ends on purpose the last line is
+    /// [`crate::events::END`]; the receiver also sees the end, without that line, when it fell
+    /// too far behind. See [`crate::events`].
+    ///
+    /// Returns `None` when the window manager did not answer within `wait`.
+    #[must_use]
+    pub fn subscribe(&self, kinds: Vec<Kind>, wait: Duration) -> Option<Receiver<Line>> {
+        let (answer, answered) = mpsc::channel();
+        self.inbox.send(Message::Subscribe(kinds, answer)).ok()?;
         answered.recv_timeout(wait).ok()
     }
 
@@ -231,6 +247,7 @@ pub fn start(
         enabled: true,
         problems: BTreeMap::new(),
         shown_status: None,
+        subscribers: Subscribers::default(),
         away: Away::new(SETTLE_AFTER_AWAY),
         held: None,
         pointer_was: None,
@@ -446,6 +463,8 @@ struct Manager {
     problems: BTreeMap<&'static str, String>,
     /// The status last given to the menu bar.
     shown_status: Option<Status>,
+    /// Those who follow the events of `udspace subscribe`.
+    subscribers: Subscribers,
     /// Where the pointer was when it was last looked at, for `focus-follows-mouse`.
     pointer_was: Option<(i32, i32)>,
     /// The pointer moved and what is under it was not looked at yet.
@@ -538,6 +557,9 @@ impl Manager {
                 }
                 Ok(Message::Problem(kind, text)) => self.note(kind, text),
                 Ok(Message::SetEnabled(enabled)) => self.set_enabled(enabled),
+                Ok(Message::Subscribe(kinds, answer)) => {
+                    let _ = answer.send(self.subscribers.add(kinds));
+                }
                 Ok(Message::DesktopChanged) => {
                     for worker in self.workers.values() {
                         worker.desktop_changed();
@@ -551,21 +573,13 @@ impl Manager {
                 Ok(Message::Report { pid, report }) => self.apply(pid, report),
                 Ok(Message::Event(event)) => self.tell(event),
                 Ok(Message::BringBack(done)) => {
-                    // UDSpace is about to end: write the layout down as it is now.
+                    // UDSpace is about to end: write the layout down as it is now, and tell
+                    // those who follow the events.
                     self.keep_layout(true);
-                    self.bring_windows_back(&done);
+                    let told = self.subscribers.end();
+                    self.bring_windows_back(&done, told);
                 }
-                // The worker answers by itself; without one the caller gets no answer.
-                Ok(Message::Dump(answer)) => {
-                    let worker = self
-                        .system_focus
-                        .as_ref()
-                        .and_then(|window| self.windows.get(window))
-                        .and_then(|pid| self.workers.get(pid));
-                    if let Some(worker) = worker {
-                        worker.dump(answer);
-                    }
-                }
+                Ok(Message::Dump(answer)) => self.dump(answer),
                 // Before the window manager has started the call is dropped, which tells the
                 // caller that there is no answer.
                 Ok(Message::Call(call)) => {
@@ -585,6 +599,7 @@ impl Manager {
             self.check_held();
             self.follow_pointer();
             self.show_status();
+            self.publish();
             self.keep_layout(false);
             if self.away.returned(Instant::now()) {
                 self.look_again();
@@ -766,6 +781,27 @@ impl Manager {
                     inbox: self.inbox.clone(),
                 },
             );
+        }
+    }
+
+    /// Asks the worker of the focused window for what its application says about its windows.
+    /// The worker answers by itself; without one the caller gets no answer.
+    fn dump(&self, answer: Sender<String>) {
+        let worker = self
+            .system_focus
+            .as_ref()
+            .and_then(|window| self.windows.get(window))
+            .and_then(|pid| self.workers.get(pid));
+        if let Some(worker) = worker {
+            worker.dump(answer);
+        }
+    }
+
+    /// Tells those who follow the events what changed. Before the window manager has started
+    /// there is nothing to tell yet.
+    fn publish(&mut self) {
+        if self.first_look.is_none() && !self.subscribers.is_empty() {
+            self.subscribers.publish(Snapshot::of(&self.engine));
         }
     }
 
@@ -994,9 +1030,9 @@ impl Manager {
         }
     }
 
-    /// Asks every worker to bring its parked windows back and answers when all have, or when
-    /// the caller stops waiting.
-    fn bring_windows_back(&self, done: &Sender<()>) {
+    /// Asks every worker to bring its parked windows back and answers when all have, and every
+    /// subscriber was `told` that UDSpace ends, or when the caller stops waiting.
+    fn bring_windows_back(&self, done: &Sender<()>, told: Receiver<()>) {
         let (finished, all) = mpsc::channel();
         for worker in self.workers.values() {
             worker.bring_all_back(finished.clone());
@@ -1013,6 +1049,8 @@ impl Manager {
                         break;
                     }
                 }
+                // Every subscriber wrote its last line or is gone.
+                while told.recv().is_ok() {}
                 let _ = done.send(());
             });
     }
