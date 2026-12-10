@@ -91,7 +91,18 @@ The same threads carry out what the core decides:
 - **A window the system set aside leaves the layout and returns to its place.** A minimized
   window, a window in the fullscreen of macOS and the windows of a hidden application are not
   tiled. The core remembers the container, position and share of space each had and puts it
-  back there; when that container is gone, the window goes to the end of its workspace.
+  back there; when that container is gone, the window goes to the end of its workspace. The
+  saved layout keeps that place too.
+- **A window in the fullscreen of macOS stays on its workspace.** It is on a desktop of its own,
+  missing from the list of windows of its application while another desktop is shown; that does
+  not make it closed. When its workspace is focused and it is the window to focus there, focusing
+  it brings its desktop. When the workspace that holds it is no longer shown and the focused
+  workspace has no window to focus, the core asks for the desktop, and the backend brings the
+  Finder to the front. At startup, before the first scan, the state of every window is told
+  first, so such a window is placed by the rules or the saved layout and never tiled or parked;
+  without either it goes to the workspace shown on the monitor where macOS shows it.
+  Windows on such a desktop are found by trying the element numbers of each application; see
+  [decision 35](../decisions/0035-windows-in-the-fullscreen-of-macos-are-found-by-number/).
 - **The menu-bar icon is drawn from a description.** After every event the manager works out
   what the icon should show: the active workspace, the mode, the workspaces with windows and
   the messages for the user. That description is plain data with its own tests; the main

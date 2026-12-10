@@ -147,7 +147,9 @@ pub enum Event {
     /// The pointer came to rest over this window, with no button held and nothing such as a
     /// menu above it. With `focus-follows-mouse` the window gets focus.
     PointerOver(WindowId),
-    /// The system minimized a window, put it in its own fullscreen, or undid that.
+    /// The system minimized a window, put it in its own fullscreen, or undid that. It may
+    /// arrive before the window appears, as at startup: the state is then applied when the
+    /// window appears, so that a window found in the fullscreen of the system is never tiled.
     WindowState {
         /// The window.
         window: WindowId,
@@ -216,6 +218,10 @@ pub enum Effect {
     ShowMessage(String),
     /// Read the config file and send [`Event::ConfigChanged`], or tell the user why not.
     ReloadConfig,
+    /// Leave the fullscreen of the system for the desktop. The window that had focus is in the
+    /// fullscreen of the system on a workspace that is no longer shown, and the focused
+    /// workspace has no window to focus that would bring the desktop back by itself.
+    ShowDesktop,
 }
 
 /// The window manager.
@@ -325,6 +331,12 @@ impl Engine {
     #[must_use]
     pub fn mode(&self) -> &str {
         &self.mode
+    }
+
+    /// What the system did to a window that takes it out of the layout, as last reported.
+    #[must_use]
+    pub fn window_state(&self, window: &WindowId) -> WindowState {
+        self.states.get(window).copied().unwrap_or_default()
     }
 
     /// What is known about every managed window, in the order of their identifiers.
@@ -485,6 +497,9 @@ impl Engine {
         for info in windows {
             self.appear(info, during_startup);
         }
+        // A state reported for a window that did not appear belongs to no window.
+        let known = &self.windows;
+        self.states.retain(|window, _| known.contains_key(window));
         if let Some(window) = focused {
             self.backend_focused(window);
         }
@@ -548,10 +563,12 @@ impl Engine {
     fn appear(&mut self, info: WindowInfo, during_startup: bool) {
         let id = info.id.clone();
         if self.tree.node_of(&id).is_some() {
-            self.windows.insert(id, info);
+            // Placed already, as from the saved layout.
+            self.windows.insert(id.clone(), info);
+            self.place_reported_state(&id);
             return;
         }
-        let workspace = self.focus.workspace();
+        let workspace = self.workspace_for_new_window(&info);
         let target = match info.kind {
             WindowKind::Dialog => Target::Slot(workspace, Slot::Floating),
             WindowKind::Normal => self.place_for_new_window(workspace),
@@ -563,6 +580,40 @@ impl Engine {
         self.normalize();
         let commands = self.rule_commands(&id, during_startup, false);
         self.run_for_window(&id, &commands);
+        // After the rules, so that the window is set aside on the workspace they chose.
+        self.place_reported_state(&id);
+    }
+
+    /// Sets a window aside when its state was reported before it appeared.
+    fn place_reported_state(&mut self, window: &WindowId) {
+        if self.states.contains_key(window) {
+            self.place_by_state(window);
+            self.normalize();
+            self.fullscreen.forget_stale(&self.tree);
+        }
+    }
+
+    /// The workspace a new window goes to before the rules run: the focused one. A window that
+    /// is in the fullscreen of the system already, as found at startup, goes to the workspace
+    /// shown on the monitor where the system shows it.
+    fn workspace_for_new_window(&self, info: &WindowInfo) -> WorkspaceId {
+        let focused = self.focus.workspace();
+        if self.states.get(&info.id) != Some(&WindowState::NativeFullscreen) {
+            return focused;
+        }
+        let (x, y) = (
+            info.frame.x.saturating_add(info.frame.width / 2),
+            info.frame.y.saturating_add(info.frame.height / 2),
+        );
+        self.monitors
+            .list()
+            .iter()
+            .find(|monitor| {
+                let area = monitor.frame;
+                x >= area.x && x < area.right() && y >= area.y && y < area.bottom()
+            })
+            .and_then(|monitor| self.monitors.shown_on(&monitor.id))
+            .unwrap_or(focused)
     }
 
     /// A new tiled window goes right after the focused one, or after the window used last.
@@ -572,7 +623,10 @@ impl Engine {
         };
         self.focus
             .window(&self.tree)
-            .filter(|node| self.tree.parent(*node).is_some())
+            .filter(|node| {
+                self.tree.parent(*node).is_some()
+                    && self.tree.workspace_of(*node) == Some(workspace)
+            })
             .or_else(|| self.tree.most_recent_window(root))
             .and_then(|anchor| {
                 let parent = self.tree.parent(anchor)?;
@@ -1033,11 +1087,33 @@ impl Engine {
         }
         self.requested.retain(|window, _| placed.contains(window));
 
-        if let Some(window) = self.focus.focused(&self.tree).window
-            && self.backend_focus.as_ref() != Some(&window)
-        {
-            self.backend_focus = Some(window.clone());
-            self.effects.push(Effect::Focus(window));
+        match self.focus.focused(&self.tree).window {
+            Some(window) => {
+                if self.backend_focus.as_ref() != Some(&window) {
+                    self.backend_focus = Some(window.clone());
+                    self.effects.push(Effect::Focus(window));
+                }
+            }
+            None => {
+                if self
+                    .backend_focus
+                    .as_ref()
+                    .is_some_and(|window| self.left_in_native_fullscreen(window))
+                {
+                    self.backend_focus = None;
+                    self.effects.push(Effect::ShowDesktop);
+                }
+            }
         }
+    }
+
+    /// Whether a window is in the fullscreen of the system on a workspace no monitor shows.
+    fn left_in_native_fullscreen(&self, window: &WindowId) -> bool {
+        self.states.get(window) == Some(&WindowState::NativeFullscreen)
+            && self
+                .tree
+                .node_of(window)
+                .and_then(|node| self.tree.workspace_of(node))
+                .is_some_and(|workspace| self.monitors.showing(workspace).is_none())
     }
 }

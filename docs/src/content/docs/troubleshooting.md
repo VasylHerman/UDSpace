@@ -65,6 +65,10 @@ window in sight at once, choose **Stop arranging windows** in the menu of the me
 After a forced end of UDSpace, such as `kill -9`, windows can stay out of sight. Start UDSpace
 again and it takes them back.
 
+A window in the full screen of macOS is on a desktop of its own. `udspace list-windows` marks it
+with `native-fullscreen` in the last column; `udspace workspace <name>` with its workspace brings
+it back. UDSpace also finds such windows when it starts.
+
 ## The config is not applied
 
 - `udspace --config-path` prints the file UDSpace reads.

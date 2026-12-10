@@ -49,6 +49,9 @@ use crate::menu::Status;
 use crate::worker::{Report, Worker};
 use crate::{hotkeys, login_item, menu_bar, on_top, pointer, screens};
 
+/// The application that shows the desktop.
+const FINDER: &str = "com.apple.finder";
+
 /// How often everything is compared with reality, to correct whatever an announcement missed.
 const RESCAN_EVERY: Duration = Duration::from_secs(5);
 
@@ -417,7 +420,7 @@ struct FirstLook {
     /// The applications that have not looked yet; `None` until the applications are known.
     waiting_for: Option<BTreeSet<i32>>,
     windows: Vec<WindowInfo>,
-    /// Events to send right after the first scan.
+    /// What the system did to windows and applications, to send around the first scan.
     later: Vec<Event>,
 }
 
@@ -608,12 +611,21 @@ impl Manager {
                 || look.waiting_for.as_ref().is_some_and(BTreeSet::is_empty)
         });
         if ready && let Some(look) = self.first_look.take() {
+            // The state of a window comes first, so that a window found minimized or in the
+            // fullscreen of macOS is never tiled or parked.
+            let (states, later): (Vec<Event>, Vec<Event>) = look
+                .later
+                .into_iter()
+                .partition(|event| matches!(event, Event::WindowState { .. }));
+            for event in states {
+                self.tell(event);
+            }
             self.tell(Event::Scan {
                 monitors: look.monitors,
                 windows: look.windows,
                 focused: self.system_focus.clone(),
             });
-            for event in look.later {
+            for event in later {
                 self.tell(event);
             }
         }
@@ -897,6 +909,19 @@ impl Manager {
                     worker.close(window);
                 }
             }
+            Effect::ShowDesktop => {
+                // The Finder shows the desktop: bringing it to the front leaves the fullscreen
+                // of macOS. A window of its own that it focuses on the way is not followed.
+                let finder = self
+                    .apps
+                    .iter()
+                    .find(|(_, app)| app.id == FINDER)
+                    .and_then(|(pid, _)| self.workers.get(pid));
+                if let Some(finder) = finder {
+                    self.focus_gate.order_desktop(Instant::now());
+                    finder.bring_to_front();
+                }
+            }
             Effect::MovePointer {
                 x,
                 y,
@@ -1056,7 +1081,14 @@ impl Manager {
                 if self.first_look.is_some() {
                     return;
                 }
-                let Some(window) = self.focus_gate.report(window, Instant::now()) else {
+                let from_finder = self.apps.get(&pid).is_some_and(|app| app.id == FINDER);
+                let now = Instant::now();
+                let passed = if from_finder {
+                    self.focus_gate.report_from_desktop_app(window, now)
+                } else {
+                    self.focus_gate.report(window, now)
+                };
+                let Some(window) = passed else {
                     return;
                 };
                 Event::WindowFocused(window)

@@ -23,5 +23,5 @@ There is no public way to ask which desktop a window is on.
 
 - An application that keeps a closed window is noticed 0.7 seconds later than before. Applications that destroy their windows are noticed at once, as before.
 - A window that is closed but kept, at the very moment another desktop comes into view, stays in the layout as a gap until its application destroys it or shows it again.
-- Windows on a desktop that was never shown since UDSpace started are not known until that desktop is shown.
+- Windows on a desktop that was never shown since UDSpace started are not known until that desktop is shown. Windows in the fullscreen of macOS are the exception: see [decision 35](../0035-windows-in-the-fullscreen-of-macos-are-found-by-number/).
 - UDSpace does not manage desktops. Its workspaces are meant to be used on one desktop; other desktops and fullscreen do not break the layout, and that is all.

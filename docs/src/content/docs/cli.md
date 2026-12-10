@@ -48,7 +48,8 @@ udspace list-windows
  	17234.1	5	Terminal	notes
 ```
 
-- `list-windows`: mark, window identifier, workspace, application, title.
+- `list-windows`: mark, window identifier, workspace, application, title, and
+  `native-fullscreen` last for a window in the full screen of macOS.
 - `list-workspaces`: mark, name, monitor that shows it or `-`, number of windows.
 - `list-monitors`: mark, name, workspace it shows, size.
 
@@ -70,6 +71,7 @@ them. New fields may be added.
 | `floating` | true or false | Whether it floats above the tiled windows. |
 | `visible` | true or false | Whether its workspace is shown on a monitor. |
 | `dialog` | true or false | Whether UDSpace treats it as a dialog. |
+| `native-fullscreen` | true or false | Whether it is in the full screen of macOS, on a desktop of its own. |
 | `frame` | object | `x`, `y`, `width`, `height` in screen points, from the top-left corner of the main monitor. |
 
 ### list-workspaces

@@ -12,6 +12,7 @@ pub mod away;
 pub mod ax;
 pub mod classify;
 pub mod focus_gate;
+pub mod fullscreen_search;
 pub mod hotkeys;
 pub mod keycodes;
 pub mod known;

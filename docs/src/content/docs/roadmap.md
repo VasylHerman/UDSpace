@@ -36,6 +36,7 @@ what works.
 | macOS backend: focus | ✅ |
 | macOS backend: close a window, move the pointer, reload the config | ✅ |
 | macOS backend: minimized windows, the fullscreen of macOS, hidden applications, other desktops | ✅ |
+| Windows in the fullscreen of macOS stay on their workspace, also after a restart | ✅ |
 | Workspaces: hide and show windows | ✅ |
 | Multiple monitors, pinning, per-monitor gaps; plugging, unplugging and rearranging | ✅ |
 | Hotkeys and binding modes | ✅ |

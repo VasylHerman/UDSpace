@@ -5,7 +5,7 @@
 
 use serde_json::{Value, json};
 
-use crate::engine::{Engine, WindowKind};
+use crate::engine::{Engine, WindowKind, WindowState};
 use crate::layout::Rect;
 use crate::tree::Slot;
 
@@ -126,6 +126,7 @@ fn windows(engine: &Engine) -> (Vec<Value>, Vec<String>) {
         let visible =
             workspace.is_some_and(|workspace| engine.monitors().showing(workspace).is_some());
         let is_focused = focused.as_ref() == Some(&window.id);
+        let native_fullscreen = engine.window_state(&window.id) == WindowState::NativeFullscreen;
         items.push(json!({
             "id": window.id.as_str(),
             "app-id": window.app_id,
@@ -136,16 +137,23 @@ fn windows(engine: &Engine) -> (Vec<Value>, Vec<String>) {
             "floating": floating,
             "visible": visible,
             "dialog": window.kind == WindowKind::Dialog,
+            "native-fullscreen": native_fullscreen,
             "frame": frame(window.frame),
         }));
-        lines.push(format!(
+        let mut line = format!(
             "{}\t{}\t{}\t{}\t{}",
             mark(is_focused),
             window.id.as_str(),
             workspace_name,
             window.app_name,
             window.title
-        ));
+        );
+        // A window in the fullscreen of the system is marked in a column of its own, last, so
+        // that the columns before it stay where they are.
+        if native_fullscreen {
+            line.push_str("\tnative-fullscreen");
+        }
+        lines.push(line);
     }
     (items, lines)
 }

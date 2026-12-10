@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{Engine, WindowInfo};
+use super::{Engine, Home, WindowInfo};
 use crate::config::Layout;
 use crate::monitors::MonitorId;
 use crate::saved::{self, Saved};
@@ -52,26 +52,36 @@ impl Engine {
                 continue;
             };
             let mut tiled = self.saved_node(root);
-            // A window that is minimized, in the fullscreen of the system or of a hidden
-            // application comes back as a tiled window of its workspace.
-            if let saved::Node::Container { children, .. } = &mut tiled {
-                for slot in [Slot::NativeFullscreen, Slot::Minimized, Slot::HiddenApp] {
-                    for node in self.tree.slot(workspace, slot) {
-                        if let Some(window) = self.saved_window(*node) {
-                            children.push(saved::Node::Window {
-                                weight: 1.0,
-                                window,
-                            });
-                        }
-                    }
-                }
-            }
-            let floating: Vec<saved::Window> = self
+            let mut floating: Vec<saved::Window> = self
                 .tree
                 .slot(workspace, Slot::Floating)
                 .iter()
                 .filter_map(|node| self.saved_window(*node))
                 .collect();
+            // A window that is minimized, in the fullscreen of the system or of a hidden
+            // application is saved where it returns to: `saved_node` put back the ones whose
+            // container is still there, the floating ones go with the floating windows, and
+            // the rest come back as tiled windows at the end of their workspace.
+            for slot in [Slot::NativeFullscreen, Slot::Minimized, Slot::HiddenApp] {
+                for node in self.tree.slot(workspace, slot) {
+                    let Some(window) = self.saved_window(*node) else {
+                        continue;
+                    };
+                    match self.homes.get(&WindowId::new(window.id.clone())) {
+                        Some(Home::Floating) => floating.push(window),
+                        Some(Home::Tiled { parent, .. })
+                            if self.home_is_there(*parent, workspace) => {}
+                        _ => {
+                            if let saved::Node::Container { children, .. } = &mut tiled {
+                                children.push(saved::Node::Window {
+                                    weight: 1.0,
+                                    window,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
             let shown = self.monitors.showing(workspace).is_some();
             let empty = floating.is_empty()
                 && matches!(&tiled, saved::Node::Container { children, .. } if children.is_empty());
@@ -110,6 +120,45 @@ impl Engine {
         })
     }
 
+    /// Whether a container that a set-aside window returns to still exists on its workspace.
+    fn home_is_there(&self, parent: NodeId, workspace: WorkspaceId) -> bool {
+        self.tree.is_container(parent) && self.tree.workspace_of(parent) == Some(workspace)
+    }
+
+    /// The set-aside windows that return to `container`, by the position they return to.
+    fn returning_to(&self, container: NodeId) -> Vec<(usize, saved::Node)> {
+        let Some(workspace) = self.tree.workspace_of(container) else {
+            return Vec::new();
+        };
+        let mut returning: Vec<(usize, saved::Node)> = self
+            .homes
+            .iter()
+            .filter_map(|(window, home)| {
+                let Home::Tiled {
+                    parent,
+                    index,
+                    weight,
+                } = *home
+                else {
+                    return None;
+                };
+                let node = self.tree.node_of(window)?;
+                if parent != container || self.tree.workspace_of(node) != Some(workspace) {
+                    return None;
+                }
+                Some((
+                    index,
+                    saved::Node::Window {
+                        weight: weight.unwrap_or(1.0),
+                        window: self.saved_window(node)?,
+                    },
+                ))
+            })
+            .collect();
+        returning.sort_by_key(|(index, _)| *index);
+        returning
+    }
+
     fn saved_node(&self, node: NodeId) -> saved::Node {
         let weight = self.tree.weight(node).unwrap_or(1.0);
         if let Some(window) = self.saved_window(node) {
@@ -119,19 +168,21 @@ impl Engine {
             .tree
             .layout(node)
             .unwrap_or((Layout::Tiles, Orientation::Horizontal));
+        let mut children: Vec<saved::Node> = self
+            .tree
+            .children(node)
+            .iter()
+            .filter(|child| self.tree.is_container(**child) || self.tree.window(**child).is_some())
+            .map(|child| self.saved_node(*child))
+            .collect();
+        for (index, window) in self.returning_to(node) {
+            children.insert(index.min(children.len()), window);
+        }
         saved::Node::Container {
             layout: layout_name(layout).to_owned(),
             orientation: orientation_name(orientation).to_owned(),
             weight,
-            children: self
-                .tree
-                .children(node)
-                .iter()
-                .filter(|child| {
-                    self.tree.is_container(**child) || self.tree.window(**child).is_some()
-                })
-                .map(|child| self.saved_node(*child))
-                .collect(),
+            children,
         }
     }
 
