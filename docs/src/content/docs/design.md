@@ -309,8 +309,10 @@ How the extension carries out the orders that place windows:
   character. A window that does not change at all within 0.5 s refused the frame, and its frame
   is sent then. A minimized window takes its frame only when it is shown, and is reported then.
 - **A window larger than its place** that kept the top-left corner it was given has a smallest
-  size: the core takes the room from its neighbour, as when the user pulls an edge. Any other
-  frame that is not the one asked for is asked for again at most twice, then kept. See
+  size: the core remembers it and takes the room from its neighbour, as when the user pulls an
+  edge, down to the neighbour's own smallest size. A report of a frame asked for earlier is late
+  and only leads to asking again. Any other frame that is not the one asked for is asked for
+  again at most twice, then kept. See
   [decision 40](../decisions/0040-a-window-that-needs-more-room-takes-it-from-its-neighbour/).
 - **`focus`** activates the window with the current time of the shell, which works without an
   action of the user, and raises it. **`close`** asks the window to close; an application may

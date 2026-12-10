@@ -29,6 +29,8 @@ struct SimWindow {
     state: WindowState,
     /// The smallest width and height the window takes.
     min_size: Option<(i32, i32)>,
+    /// A window that answers every frame with another, larger one: how many it answered.
+    hostile: Option<i32>,
 }
 
 /// A simulated session.
@@ -128,6 +130,7 @@ impl Sim {
                     hidden: false,
                     state: window.state,
                     min_size: window.min_size,
+                    hostile: window.hostile,
                 };
                 (renamed(id), window)
             })
@@ -201,12 +204,16 @@ impl Sim {
                     // A window with a smallest size keeps its top-left corner and grows to it,
                     // and the system reports the frame it really took.
                     let (width, height) = window.min_size.unwrap_or((0, 0));
-                    let took = Rect::new(
+                    let mut took = Rect::new(
                         frame.x,
                         frame.y,
                         frame.width.max(width),
                         frame.height.max(height),
                     );
+                    if let Some(answered) = window.hostile.as_mut() {
+                        *answered += 1;
+                        took.width = frame.width + 20 + 10 * *answered;
+                    }
                     window.info.frame = took;
                     if took != *frame {
                         return Some(Event::WindowResized {
@@ -279,6 +286,15 @@ impl Sim {
         self.open_any(name, name, name, WindowKind::Normal, Some((width, height)));
     }
 
+    /// Opens a tiled window that answers every frame it is given with another one: it keeps
+    /// the top-left corner and is wider each time, more than any smallest size would explain.
+    pub fn open_hostile(&mut self, name: &str) {
+        self.open(name);
+        if let Some(window) = self.windows.get_mut(&WindowId::new(name)) {
+            window.hostile = Some(0);
+        }
+    }
+
     /// Opens a window that floats, such as a dialog.
     pub fn open_dialog(&mut self, name: &str) {
         self.open_window(name, name, name, WindowKind::Dialog);
@@ -314,6 +330,7 @@ impl Sim {
                 hidden: false,
                 state: WindowState::Normal,
                 min_size,
+                hostile: None,
             },
         );
         self.send(Event::WindowAppeared(info));
