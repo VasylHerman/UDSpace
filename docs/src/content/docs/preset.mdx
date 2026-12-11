@@ -42,7 +42,9 @@ udspace preset --undo
 
 Every setting gets back the value it had, and a setting that was not set is deleted again. Your
 config comes back from `udspace.toml.before-preset`. Without one, the config of the preset is
-deleted, so that UDSpace uses its built-in config, but only when you have not changed it.
+deleted, so that UDSpace uses its built-in config, but only when you have not changed it. A config
+you changed after `udspace preset` is never deleted or overwritten: it is kept as
+`udspace.toml.preset-edited`.
 
 ## By hand
 

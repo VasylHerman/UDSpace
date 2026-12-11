@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use super::{
-    ApplyStep, BACKUP_NAME, Before, CONFIG, ConfigNow, Kind, Now, SETTINGS, Setting, State,
-    UndoStep, Value, plan_apply, plan_undo,
+    ApplyStep, BACKUP_NAME, Before, CONFIG, ConfigNow, EDITED_NAME, Kind, Now, SETTINGS, Setting,
+    State, UndoStep, Value, plan_apply, plan_undo,
 };
 
 /// What a program that was run said.
@@ -71,6 +71,10 @@ pub struct Paths {
 impl Paths {
     fn backup(&self) -> PathBuf {
         self.config.with_file_name(BACKUP_NAME)
+    }
+
+    fn edited(&self) -> PathBuf {
+        self.config.with_file_name(EDITED_NAME)
     }
 }
 
@@ -332,6 +336,44 @@ pub fn apply(runner: &mut dyn Runner, paths: &Paths) -> Report {
     report
 }
 
+/// Puts a setting back as it was before the preset.
+fn restore_setting(
+    runner: &mut dyn Runner,
+    setting: &Setting,
+    before: Before,
+    report: &mut Report,
+) {
+    match before {
+        Before::Unset => {
+            let ran = runner.defaults(&["delete", setting.domain, setting.key]);
+            if ran.ok || is_missing(&ran) {
+                report.done(format!("deleted {}, it was not set before", name(setting)));
+            } else {
+                report.problem(format!(
+                    "macOS refused to delete {}: {}",
+                    name(setting),
+                    reason(&ran)
+                ));
+            }
+        }
+        Before::Was(kind, text) => {
+            let value = Value::new(kind, &text);
+            let [flag, written] = value.write_args();
+            let ran = runner.defaults(&["write", setting.domain, setting.key, &flag, &written]);
+            if ran.ok {
+                report.done(format!("set {} back to {}", name(setting), value.shown()));
+            } else {
+                report.problem(format!(
+                    "macOS refused to set {} back to {}: {}",
+                    name(setting),
+                    value.shown(),
+                    reason(&ran)
+                ));
+            }
+        }
+    }
+}
+
 /// Undoes the preset: puts back every saved setting and the config, restarts the Dock, and
 /// deletes the state file when all of it worked.
 pub fn undo(runner: &mut dyn Runner, paths: &Paths) -> Report {
@@ -343,10 +385,16 @@ pub fn undo(runner: &mut dyn Runner, paths: &Paths) -> Report {
             return report;
         }
     };
+    let now: Vec<Now> = SETTINGS
+        .iter()
+        .map(|setting| read_now(runner, setting))
+        .collect();
     let steps = match plan_undo(
         saved.as_ref(),
+        &now,
         config_now(&paths.config),
         exists(&paths.backup()),
+        exists(&paths.edited()),
     ) {
         Ok(steps) => steps,
         Err(problem) => {
@@ -354,37 +402,40 @@ pub fn undo(runner: &mut dyn Runner, paths: &Paths) -> Report {
             return report;
         }
     };
+    let mut edited_kept = true;
     for step in steps {
         match step {
-            UndoStep::Restore(index, Before::Unset) => {
+            UndoStep::Restore(index, before) => {
+                restore_setting(runner, &SETTINGS[index], before, &mut report);
+            }
+            UndoStep::Already(index, before) => {
                 let setting = &SETTINGS[index];
-                let ran = runner.defaults(&["delete", setting.domain, setting.key]);
-                if ran.ok || is_missing(&ran) {
-                    report.done(format!("deleted {}, it was not set before", name(setting)));
-                } else {
-                    report.problem(format!(
-                        "macOS refused to delete {}: {}",
+                match before {
+                    Before::Unset => {
+                        report.done(format!("{} is not set, as before", name(setting)));
+                    }
+                    Before::Was(kind, text) => report.done(format!(
+                        "{} is {} already, as before",
                         name(setting),
-                        reason(&ran)
-                    ));
+                        Value::new(kind, &text).shown()
+                    )),
                 }
             }
-            UndoStep::Restore(index, Before::Was(kind, text)) => {
-                let setting = &SETTINGS[index];
-                let value = Value::new(kind, &text);
-                let [flag, written] = value.write_args();
-                let ran = runner.defaults(&["write", setting.domain, setting.key, &flag, &written]);
-                if ran.ok {
-                    report.done(format!("set {} back to {}", name(setting), value.shown()));
-                } else {
+            UndoStep::SetEditedAside => match fs::rename(&paths.config, paths.edited()) {
+                Ok(()) => report.done(format!(
+                    "kept the config you changed after `udspace preset` as {}",
+                    paths.edited().display()
+                )),
+                Err(error) => {
                     report.problem(format!(
-                        "macOS refused to set {} back to {}: {}",
-                        name(setting),
-                        value.shown(),
-                        reason(&ran)
+                        "cannot move {} to {}: {error}; the config was left as it is",
+                        paths.config.display(),
+                        paths.edited().display()
                     ));
+                    edited_kept = false;
                 }
-            }
+            },
+            UndoStep::PutConfigBack if !edited_kept => {}
             UndoStep::PutConfigBack => match fs::rename(paths.backup(), &paths.config) {
                 Ok(()) => report.done(format!(
                     "moved your config back from {}",
@@ -723,6 +774,69 @@ mod tests {
         assert_eq!(fake.get("com.apple.dock", "tilesize").unwrap().1, "16");
         assert_eq!(fake.restarts, 1);
         assert_eq!(fs::read_to_string(&paths.config).unwrap(), CONFIG);
+    }
+
+    #[test]
+    fn undo_finishes_when_macos_refused_a_setting_at_apply() {
+        let dir = Dir::new();
+        let paths = dir.paths();
+        let mut fake = Fake {
+            refused: vec!["com.apple.universalaccess"],
+            ..user_mac()
+        };
+
+        assert!(apply(&mut fake, &paths).failed());
+        let undone = undo(&mut fake, &paths);
+        assert!(!undone.failed(), "{:?}", undone.lines);
+        assert_before(&fake);
+        assert!(!exists(&paths.state));
+    }
+
+    #[test]
+    fn undo_keeps_a_changed_config_aside_and_puts_the_old_one_back() {
+        let dir = Dir::new();
+        let paths = dir.paths();
+        mine(&paths);
+        let mut fake = user_mac();
+
+        assert!(!apply(&mut fake, &paths).failed());
+        fs::write(&paths.config, "# changed\n").unwrap();
+        let undone = undo(&mut fake, &paths);
+        assert!(!undone.failed(), "{:?}", undone.lines);
+        assert_eq!(fs::read_to_string(&paths.config).unwrap(), "# mine\n");
+        assert_eq!(fs::read_to_string(paths.edited()).unwrap(), "# changed\n");
+    }
+
+    #[test]
+    fn when_the_edited_name_is_taken_then_undo_changes_nothing() {
+        let dir = Dir::new();
+        let paths = dir.paths();
+        mine(&paths);
+        let mut fake = user_mac();
+
+        assert!(!apply(&mut fake, &paths).failed());
+        fs::write(&paths.config, "# changed\n").unwrap();
+        fs::write(paths.edited(), "# older\n").unwrap();
+        let writes = fake.writes;
+        let undone = undo(&mut fake, &paths);
+        assert!(undone.failed());
+        assert_eq!(undone.lines.len(), 1, "{:?}", undone.lines);
+        assert_eq!(fake.writes, writes);
+        assert_eq!(fs::read_to_string(&paths.config).unwrap(), "# changed\n");
+        assert!(exists(&paths.state));
+    }
+
+    #[test]
+    fn a_stray_backup_does_not_become_the_config() {
+        let dir = Dir::new();
+        let paths = dir.paths();
+        let mut fake = Fake::default();
+
+        assert!(!apply(&mut fake, &paths).failed());
+        fs::write(paths.backup(), "# stray\n").unwrap();
+        assert!(!undo(&mut fake, &paths).failed());
+        assert!(!exists(&paths.config));
+        assert_eq!(fs::read_to_string(paths.backup()).unwrap(), "# stray\n");
     }
 
     #[test]

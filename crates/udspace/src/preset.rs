@@ -14,6 +14,10 @@ pub const CONFIG: &str = include_str!("../../../docs/public/preset.toml");
 /// Name of the file the config from before is moved to, next to the config.
 pub const BACKUP_NAME: &str = "udspace.toml.before-preset";
 
+/// Name of the file a config changed after `udspace preset` is moved to, when undo puts the
+/// config from before back.
+pub const EDITED_NAME: &str = "udspace.toml.preset-edited";
+
 /// Name of the file, in the state directory of UDSpace, that keeps what was there before.
 pub const STATE_FILE: &str = "preset-before.txt";
 
@@ -347,6 +351,11 @@ pub fn plan_apply(
 pub enum UndoStep {
     /// Put the setting with this index back as it was.
     Restore(usize, Before),
+    /// The setting with this index holds its value from before already, as when macOS refused
+    /// to change it.
+    Already(usize, Before),
+    /// Move the config, changed after `udspace preset`, to [`EDITED_NAME`].
+    SetEditedAside,
     /// Move [`BACKUP_NAME`] back to the config.
     PutConfigBack,
     /// Delete the config, which is the config of the preset.
@@ -361,16 +370,21 @@ pub enum UndoStep {
 
 /// The steps that undo the preset.
 ///
-/// `saved` is the state file, `config` what the config file is now, and `backup_exists`
-/// whether [`BACKUP_NAME`] exists.
+/// `saved` is the state file, `now` what each setting of [`SETTINGS`] holds, in the same order,
+/// `config` what the config file is now, and `backup_exists` and `edited_taken` whether
+/// [`BACKUP_NAME`] and [`EDITED_NAME`] exist. A setting that holds its saved value already is
+/// left alone. A config is never deleted or overwritten unless it is the unchanged preset.
 ///
 /// # Errors
 ///
-/// A sentence, and nothing must change, when there is no state file.
+/// A sentence, and nothing must change, when there is no state file, or when a changed config
+/// would have to be moved to [`EDITED_NAME`] and that name is taken.
 pub fn plan_undo(
     saved: Option<&State>,
+    now: &[Now],
     config: ConfigNow,
     backup_exists: bool,
+    edited_taken: bool,
 ) -> Result<Vec<UndoStep>, String> {
     let Some(state) = saved else {
         return Err(
@@ -379,22 +393,39 @@ pub fn plan_undo(
                 .to_owned(),
         );
     };
+    let put_back = state.config_existed && backup_exists;
+    if put_back && config == ConfigNow::Other && edited_taken {
+        return Err(format!(
+            "{EDITED_NAME} exists already, so the config you changed cannot be kept under that \
+             name; nothing was changed. Move or delete {EDITED_NAME} and run \
+             `udspace preset --undo` again"
+        ));
+    }
     let mut steps: Vec<UndoStep> = state
         .settings
         .iter()
-        .map(|(index, before)| UndoStep::Restore(*index, before.clone()))
+        .map(|(index, before)| {
+            if now.get(*index) == Some(&Now::Read(before.clone())) {
+                UndoStep::Already(*index, before.clone())
+            } else {
+                UndoStep::Restore(*index, before.clone())
+            }
+        })
         .collect();
-    steps.push(match config {
-        _ if backup_exists => UndoStep::PutConfigBack,
-        ConfigNow::Preset => UndoStep::RemoveConfig,
-        ConfigNow::Other if state.config_existed => UndoStep::KeepConfig(format!(
+    match config {
+        ConfigNow::Other if put_back => {
+            steps.extend([UndoStep::SetEditedAside, UndoStep::PutConfigBack]);
+        }
+        _ if put_back => steps.push(UndoStep::PutConfigBack),
+        ConfigNow::Preset => steps.push(UndoStep::RemoveConfig),
+        ConfigNow::Other if state.config_existed => steps.push(UndoStep::KeepConfig(format!(
             "{BACKUP_NAME} is gone, so the config is left as it is"
-        )),
-        ConfigNow::Other => UndoStep::KeepConfig(
+        ))),
+        ConfigNow::Other => steps.push(UndoStep::KeepConfig(
             "it was changed after `udspace preset`, so it is left as it is".to_owned(),
-        ),
-        ConfigNow::Missing => UndoStep::KeepConfig("there is no config".to_owned()),
-    });
+        )),
+        ConfigNow::Missing => steps.push(UndoStep::KeepConfig("there is no config".to_owned())),
+    }
     steps.extend([UndoStep::RestartDock, UndoStep::ForgetState]);
     Ok(steps)
 }
@@ -533,7 +564,7 @@ mod tests {
 
     #[test]
     fn when_there_is_no_saved_state_then_undo_changes_nothing() {
-        let error = plan_undo(None, ConfigNow::Preset, true).unwrap_err();
+        let error = plan_undo(None, &[], ConfigNow::Preset, true, false).unwrap_err();
         assert!(error.contains("nothing to undo"), "{error}");
     }
 
@@ -543,7 +574,7 @@ mod tests {
             settings: vec![(0, Before::Unset), (4, was_int("48"))],
             config_existed: false,
         };
-        let steps = plan_undo(Some(&state), ConfigNow::Preset, false).unwrap();
+        let steps = plan_undo(Some(&state), &[], ConfigNow::Preset, false, false).unwrap();
         assert_eq!(
             steps,
             [
@@ -562,14 +593,61 @@ mod tests {
             settings: Vec::new(),
             config_existed: true,
         };
-        let steps = plan_undo(Some(&state), ConfigNow::Preset, true).unwrap();
+        let steps = plan_undo(Some(&state), &[], ConfigNow::Preset, true, false).unwrap();
         assert!(steps.contains(&UndoStep::PutConfigBack));
     }
 
     #[test]
     fn undo_keeps_a_config_that_was_changed_after_the_preset() {
         let state = State::default();
-        let steps = plan_undo(Some(&state), ConfigNow::Other, false).unwrap();
+        let steps = plan_undo(Some(&state), &[], ConfigNow::Other, false, false).unwrap();
+        assert!(matches!(steps[0], UndoStep::KeepConfig(_)), "{steps:?}");
+    }
+
+    #[test]
+    fn undo_leaves_alone_a_setting_that_holds_its_saved_value_already() {
+        let state = State {
+            settings: vec![(0, Before::Unset), (4, was_int("48"))],
+            config_existed: false,
+        };
+        let mut now = read_all(&was_int("16"));
+        now[0] = Now::Read(Before::Unset);
+        let steps = plan_undo(Some(&state), &now, ConfigNow::Preset, false, false).unwrap();
+        assert_eq!(steps[0], UndoStep::Already(0, Before::Unset));
+        assert_eq!(steps[1], UndoStep::Restore(4, was_int("48")));
+    }
+
+    #[test]
+    fn undo_sets_a_changed_config_aside_before_it_puts_the_old_one_back() {
+        let state = State {
+            settings: Vec::new(),
+            config_existed: true,
+        };
+        let steps = plan_undo(Some(&state), &[], ConfigNow::Other, true, false).unwrap();
+        assert_eq!(
+            steps[..2],
+            [UndoStep::SetEditedAside, UndoStep::PutConfigBack]
+        );
+    }
+
+    #[test]
+    fn when_the_edited_name_is_taken_then_undo_changes_nothing() {
+        let state = State {
+            settings: vec![(4, was_int("48"))],
+            config_existed: true,
+        };
+        let error = plan_undo(Some(&state), &[], ConfigNow::Other, true, true).unwrap_err();
+        assert!(error.contains(EDITED_NAME), "{error}");
+        assert!(error.contains("nothing was changed"), "{error}");
+    }
+
+    #[test]
+    fn a_stray_backup_is_not_put_back_when_no_config_existed() {
+        let state = State::default();
+        let steps = plan_undo(Some(&state), &[], ConfigNow::Preset, true, false).unwrap();
+        assert!(!steps.contains(&UndoStep::PutConfigBack), "{steps:?}");
+        assert!(steps.contains(&UndoStep::RemoveConfig), "{steps:?}");
+        let steps = plan_undo(Some(&state), &[], ConfigNow::Other, true, false).unwrap();
         assert!(matches!(steps[0], UndoStep::KeepConfig(_)), "{steps:?}");
     }
 
