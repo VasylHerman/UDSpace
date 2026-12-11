@@ -15,7 +15,7 @@ import {
 test('the hello line is the agreed one, on one line', () => {
     assert.equal(
         helloLine('50.1', '1'),
-        '{"hello":{"protocol":1,"shell":"50.1","extension":"1"}}\n');
+        '{"hello":{"protocol":2,"shell":"50.1","extension":"1"}}\n');
 });
 
 test('a message is one object with one key and ends the line', () => {
@@ -48,10 +48,10 @@ test('a line is read as a message only when it is one object with one key', () =
 
 test('the hello of UDSpace gives its version', () => {
     assert.deepEqual(
-        readHelloAnswer('{"hello":{"protocol":1,"udspace":"1.0.1"}}'),
+        readHelloAnswer('{"hello":{"protocol":2,"udspace":"1.0.1"}}'),
         { kind: 'hello', udspace: '1.0.1' });
     assert.deepEqual(
-        readHelloAnswer('{"hello":{"protocol":1}}'),
+        readHelloAnswer('{"hello":{"protocol":2}}'),
         { kind: 'hello', udspace: 'unknown' });
 });
 
@@ -67,6 +67,6 @@ test('a refusal keeps the reason for the user', () => {
 test('any other first line is not an answer', () => {
     assert.equal(readHelloAnswer('garbage').kind, 'invalid');
     assert.equal(readHelloAnswer('{"ping":{}}').kind, 'invalid');
-    assert.equal(readHelloAnswer('{"hello":{"protocol":2,"udspace":"9"}}').kind, 'invalid');
+    assert.equal(readHelloAnswer('{"hello":{"protocol":1,"udspace":"9"}}').kind, 'invalid');
     assert.equal(readHelloAnswer('{"hello":"1"}').kind, 'invalid');
 });

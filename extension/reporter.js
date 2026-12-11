@@ -10,12 +10,14 @@ import Shell from 'gi://Shell';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import { minimize } from './actions.js';
 import { Reports, appIdOf, enumName, monitorNames, windowState } from './reports.js';
 
 /** @typedef {import('./reports.js').Window} Window */
 /** @typedef {import('./reports.js').Monitor} Monitor */
 /** @typedef {import('./reports.js').Frame} Frame */
 /** @typedef {import('./reports.js').MonitorName} MonitorName */
+/** @typedef {import('./hidden.js').Hidden} Hidden */
 /** @typedef {{ disconnect(id: number): void }} Connected */
 
 /**
@@ -37,6 +39,13 @@ export const FIRST_CHANGE_MS = 500;
  */
 export const PARENT_CHECK_MS = 1000;
 
+/**
+ * How long a window the extension hid and someone else showed may take to get focus, in
+ * milliseconds. The window switcher and the overview show a window and focus it at once; an
+ * application that shows its own window does not focus it, and the window is hidden again.
+ */
+export const FOCUS_WAIT_MS = 250;
+
 /** The signals of the window properties that change its description or its state. */
 const WINDOW_NOTIFICATIONS = [
     'notify::title',
@@ -45,7 +54,6 @@ const WINDOW_NOTIFICATIONS = [
     'notify::window-type',
 ];
 const STATE_NOTIFICATIONS = [
-    'notify::minimized',
     'notify::fullscreen',
     'notify::maximized-horizontally',
     'notify::maximized-vertically',
@@ -64,6 +72,8 @@ class Tracked {
     openTimer = 0;
     /** The timer that reports the frame once it stopped changing. */
     settleTimer = 0;
+    /** The timer that hides the window again when it was shown by someone else and got no focus. */
+    focusTimer = 0;
 }
 
 /**
@@ -73,6 +83,8 @@ class Tracked {
 export class Reporter {
     /** @type {(line: string) => void} */
     #send;
+    /** @type {Hidden} */
+    #hidden;
     #reports = new Reports();
     /** @type {Map<Meta.Window, Tracked>} */
     #tracked = new Map();
@@ -84,10 +96,17 @@ export class Reporter {
     #snapshotWanted = false;
     /** The timer that looks at the parents of the windows. */
     #parentTimer = 0;
+    /** Focus reports are held back: a batch of orders is carried out. */
+    #holding = false;
 
-    /** @param {(line: string) => void} send - sends one whole line to UDSpace */
-    constructor(send) {
+    /**
+     * @param {(line: string) => void} send - sends one whole line to UDSpace
+     * @param {Hidden} hidden - the windows the extension hid, which are reported as not
+     *   minimized
+     */
+    constructor(send, hidden) {
         this.#send = send;
+        this.#hidden = hidden;
     }
 
     /** Starts following the shell. */
@@ -137,7 +156,7 @@ export class Reporter {
         const windows = [...this.#tracked.values()].map(tracked => {
             this.#clearTimer(tracked, 'openTimer');
             this.#clearTimer(tracked, 'settleTimer');
-            return describe(tracked.window, this.#tracker);
+            return this.#describe(tracked.window);
         });
         const focus = global.display.focus_window;
         this.#sendAll(this.#reports.snapshot(
@@ -158,6 +177,39 @@ export class Reporter {
             return;
         this.#reports.asked(windowId(window), frame);
         if (!window.minimized)
+            this.#settle(tracked, FIRST_CHANGE_MS);
+    }
+
+    /** Holds back focus reports while a batch of orders is carried out. */
+    hold() {
+        this.#holding = true;
+    }
+
+    /**
+     * A batch of orders was carried out. When `report`, the focus is reported as the user moved
+     * it; else the window with focus now is the one UDSpace knows of, and nothing is reported.
+     *
+     * @param {boolean} report
+     */
+    release(report) {
+        this.#holding = false;
+        if (report) {
+            this.#reportFocus();
+            return;
+        }
+        const focus = global.display.focus_window;
+        this.#reports.assumeFocus(focus ? windowId(focus) : null);
+    }
+
+    /**
+     * A window the extension hid was shown again. It takes the frame asked for while it was
+     * hidden now, and that frame is reported once it stopped changing.
+     *
+     * @param {Meta.Window} window
+     */
+    shown(window) {
+        const tracked = this.#tracked.get(window);
+        if (tracked !== undefined)
             this.#settle(tracked, FIRST_CHANGE_MS);
     }
 
@@ -194,9 +246,16 @@ export class Reporter {
         on('size-changed', () => this.#settle(tracked));
         on('position-changed', () => this.#settle(tracked));
         for (const name of WINDOW_NOTIFICATIONS)
-            on(name, () => this.#sendAll(this.#reports.changed(describe(window, this.#tracker))));
+            on(name, () => this.#sendAll(this.#reports.changed(this.#describe(window))));
+        // A window the extension hid and that the user shows through the shell, as by picking it
+        // in the window switcher, is not hidden by the extension any more.
+        on('notify::minimized', () => {
+            if (this.#hidden.minimizedChanged(windowId(window), window.minimized))
+                this.#waitForFocus(tracked);
+            this.#reportState(window);
+        });
         for (const name of STATE_NOTIFICATIONS)
-            on(name, () => this.#sendAll(this.#reports.state(windowId(window), stateOf(window))));
+            on(name, () => this.#reportState(window));
         if (!isNew) {
             this.#open(tracked);
             return;
@@ -208,14 +267,41 @@ export class Reporter {
         });
     }
 
+    /**
+     * A window the extension hid was shown by someone else. When it gets focus in a moment, the
+     * user picked it; when it does not, its application showed it, and it is hidden again.
+     *
+     * @param {Tracked} tracked
+     */
+    #waitForFocus(tracked) {
+        this.#clearTimer(tracked, 'focusTimer');
+        tracked.focusTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, FOCUS_WAIT_MS, () => {
+            tracked.focusTimer = 0;
+            if (this.#hidden.waitOver(windowId(tracked.window)) && !tracked.window.minimized)
+                minimize(tracked.window);
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    /** @param {Meta.Window} window */
+    #describe(window) {
+        return describe(window, this.#tracker, this.#hidden);
+    }
+
+    /** @param {Meta.Window} window */
+    #reportState(window) {
+        this.#sendAll(this.#reports.state(windowId(window), stateOf(window, this.#hidden)));
+    }
+
     /** @param {Tracked} tracked */
     #open(tracked) {
-        this.#sendAll(this.#reports.opened(describe(tracked.window, this.#tracker)));
+        this.#sendAll(this.#reports.opened(this.#describe(tracked.window)));
     }
 
     /** @param {Tracked} tracked */
     #closed(tracked) {
         const id = windowId(tracked.window);
+        this.#hidden.closed(id);
         this.#untrack(tracked);
         this.#tracked.delete(tracked.window);
         this.#sendAll(this.#reports.closed(id));
@@ -244,11 +330,12 @@ export class Reporter {
         tracked.signals = [];
         this.#clearTimer(tracked, 'openTimer');
         this.#clearTimer(tracked, 'settleTimer');
+        this.#clearTimer(tracked, 'focusTimer');
     }
 
     /**
      * @param {Tracked} tracked
-     * @param {'openTimer' | 'settleTimer'} timer
+     * @param {'openTimer' | 'settleTimer' | 'focusTimer'} timer
      */
     #clearTimer(tracked, timer) {
         if (tracked[timer] !== 0) {
@@ -262,19 +349,31 @@ export class Reporter {
         for (const tracked of this.#tracked.values()) {
             const parent = tracked.window.get_transient_for();
             if (this.#reports.parentDiffers(windowId(tracked.window), parent ? windowId(parent) : undefined))
-                this.#sendAll(this.#reports.changed(describe(tracked.window, this.#tracker)));
+                this.#sendAll(this.#reports.changed(this.#describe(tracked.window)));
         }
     }
 
     /** The window tracker matched windows to applications again. */
     #describeAll() {
         for (const tracked of this.#tracked.values())
-            this.#sendAll(this.#reports.changed(describe(tracked.window, this.#tracker)));
+            this.#sendAll(this.#reports.changed(this.#describe(tracked.window)));
     }
 
     #reportFocus() {
+        if (this.#holding)
+            return;
         const focus = global.display.focus_window;
-        this.#sendAll(this.#reports.focused(focus ? windowId(focus) : null));
+        const id = focus ? windowId(focus) : null;
+        // A window the extension hid got focus: the user picked it in the window switcher or the
+        // overview. It is reported even when UDSpace knows it as focused, so that UDSpace shows
+        // its workspace.
+        const picked = id !== null && this.#hidden.focused(id);
+        if (picked && focus !== null) {
+            const tracked = this.#tracked.get(focus);
+            if (tracked !== undefined)
+                this.#clearTimer(tracked, 'focusTimer');
+        }
+        this.#sendAll(this.#reports.focused(id, picked));
     }
 
     #reportMonitors() {
@@ -323,12 +422,15 @@ function rectangle(rect) {
 }
 
 /**
+ * The state of a window as the user sees it: a window the extension hid is not minimized.
+ *
  * @param {Meta.Window} window
+ * @param {Hidden} hidden
  * @returns {import('./reports.js').WindowState}
  */
-function stateOf(window) {
+function stateOf(window, hidden) {
     return windowState({
-        minimized: window.minimized,
+        minimized: hidden.minimizedForUser(windowId(window), window.minimized),
         fullscreen: window.fullscreen,
         maximized: window.maximized_horizontally && window.maximized_vertically,
     });
@@ -343,9 +445,10 @@ function stateOf(window) {
  *
  * @param {Meta.Window} window
  * @param {Shell.WindowTracker} tracker
+ * @param {Hidden} hidden
  * @returns {Window}
  */
-function describe(window, tracker) {
+function describe(window, tracker, hidden) {
     const app = tracker.get_window_app(window);
     const isX11 = window.get_client_type() === Meta.WindowClientType.X11;
     const wmClass = window.get_wm_class() ?? '';
@@ -363,7 +466,7 @@ function describe(window, tracker) {
         kind: enumName(/** @type {Record<string, unknown>} */ (/** @type {unknown} */ (Meta.WindowType)),
             window.get_window_type()),
         frame: frameOf(window),
-        state: stateOf(window),
+        state: stateOf(window, hidden),
     };
     if (appId !== '')
         described.app_id = appId;

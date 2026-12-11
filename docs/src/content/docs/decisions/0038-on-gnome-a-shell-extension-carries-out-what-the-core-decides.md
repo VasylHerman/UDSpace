@@ -28,6 +28,11 @@ A proof of concept tried the first way on Ubuntu 26.04 with GNOME Shell 50, in a
 - They talk over a Unix socket in the runtime directory of the user, in lines of JSON, like the command line does. The UDSpace process listens; the extension connects, and tries again with a growing pause when the process is not there. The first line each way names the version of the protocol, and a version the other side does not know ends the connection with a message the user can read.
 - The extension never waits. Every read and write is asynchronous.
 - A window of a workspace that is not shown is minimized by the extension, without animation. The extension remembers which windows it minimized itself, so a window the user minimizes is still reported as minimized. When the user picks a hidden window in the window switcher or the overview, the shell reports the focus and the core shows the workspace of that window.
+- UDSpace sends the orders of one step of the core together, and the extension carries them out
+  in a fixed sequence: frames, shows, the focus asked for, hides. It reports no focus that the
+  shell moved because of its own hides, and takes the focus away instead of letting the shell
+  give it to a window on another monitor. A window it hid that someone else shows without focus
+  is hidden again.
 - GNOME's own workspaces are not used. UDSpace keeps every window on the GNOME workspace it is on.
 - The extension reports the frame a window really took, when it has stopped changing. It asks for the position and the size in two calls: first both, then the position alone. Checking the placement of windows later showed that a terminal on Wayland given less than its smallest size also ignores the position asked for with the size.
 - A key combination the shell refuses is reported to the user with the name of the GNOME shortcut that holds it. The combinations of the settings service are looked up in the settings, because the shell does not refuse them.

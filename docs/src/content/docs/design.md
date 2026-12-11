@@ -222,8 +222,8 @@ and the connection stays.
 The connection starts like this:
 
 ```text
-extension → {"hello":{"protocol":1,"shell":"50.1","extension":"1"}}
-UDSpace   → {"hello":{"protocol":1,"udspace":"1.0.1"}}
+extension → {"hello":{"protocol":2,"shell":"50.1","extension":"1"}}
+UDSpace   → {"hello":{"protocol":2,"udspace":"1.0.1"}}
 UDSpace   → {"send_snapshot":{}}
 extension → {"snapshot":{"monitors":[...],"windows":[...],"focused":"101"}}
 ```
@@ -284,6 +284,7 @@ To the extension:
 | `hello` | `protocol`, `udspace` | The answer to a hello whose protocol UDSpace knows. |
 | `refuse` | `reason` | The answer to a hello UDSpace cannot accept; the connection ends after it. |
 | `send_snapshot` | | Send a `snapshot`. |
+| `orders` | `orders` | The orders of one step of the core, a list of the messages below from `set_frame` to `move_fullscreen`, each written as on a line of its own. UDSpace sends every order this way. |
 | `set_frame` | `window`, `frame` | Put a window at this frame. The position is asked for again in a call of its own. |
 | `focus` | `window` | Give a window keyboard focus and raise it. |
 | `hide` | `window` | Minimize a window, without animation: its workspace is not shown. |
@@ -295,6 +296,20 @@ To the extension:
 | `message` | `text` | Tell the user something. |
 
 How the extension carries out the orders that place windows:
+
+- **One step at a time.** The orders of an `orders` message are carried out together: the frames
+  first, then the windows shown again, so that a window takes its frame while it is still hidden
+  and is never seen moving into place; then the focus UDSpace asked for; the hides last. When the
+  window with focus is about to be hidden and UDSpace asked to focus no window, as when the
+  workspace shown now is empty, the extension takes the input focus away from every window
+  first: minimizing the window with focus would make the shell give it to the topmost window of
+  its workspace, on any monitor. Focus reports are held back while the orders are carried out;
+  afterwards the focus is reported only when it is not the window UDSpace asked for and not
+  the result of a hide. Protocol 1 sent each order on a line of its own.
+- **A hidden window shown by someone else** is waited for, for 0.25 s. The window switcher and
+  the overview show a window and focus it: the focus is reported, also when UDSpace knew that
+  window as focused, and UDSpace shows its workspace. An application that shows its own window
+  does not focus it, and the extension hides it again.
 
 - **`set_frame`** first leaves the maximized state, which includes a window tiled to half the
   screen: the shell keeps a maximized window at the size of the monitor. GNOME 46 names the

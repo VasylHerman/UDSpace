@@ -393,8 +393,12 @@ impl Session {
 
     /// The messages that carry out effects. The ones for the process itself are done here.
     /// Without an extension that is ready nothing is sent: when one is, it hears everything.
+    ///
+    /// The orders that act on windows go in one [`ToShell::Orders`] after the other messages,
+    /// so that the extension carries them out as one step and knows which focus it caused.
     fn carry_out(&mut self, effects: Vec<Effect>) -> Vec<Output> {
-        let mut outputs = Vec::new();
+        let mut messages = Vec::new();
+        let mut orders = Vec::new();
         let mut queue = std::collections::VecDeque::from(effects);
         while let Some(effect) = queue.pop_front() {
             let message = match effect {
@@ -420,11 +424,22 @@ impl Session {
             if let ToShell::Message { text } = &message {
                 log(text);
             }
-            if let Some(shell) = self.shell.filter(|shell| shell.ready) {
-                outputs.push(Output::Send(shell.connection, message));
+            if message.is_order() {
+                orders.push(message);
+            } else {
+                messages.push(message);
             }
         }
-        outputs
+        if !orders.is_empty() {
+            messages.push(ToShell::Orders { orders });
+        }
+        match self.shell.filter(|shell| shell.ready) {
+            Some(shell) => messages
+                .into_iter()
+                .map(|message| Output::Send(shell.connection, message))
+                .collect(),
+            None => Vec::new(),
+        }
     }
 }
 
@@ -489,7 +504,10 @@ mod tests {
         else {
             panic!("refused: {outputs:?}");
         };
-        assert!(reason.contains("protocol 2"), "{reason}");
+        assert!(
+            reason.contains(&format!("protocol {}", PROTOCOL + 1)),
+            "{reason}"
+        );
         assert!(session.shell.is_none());
     }
 
@@ -676,6 +694,36 @@ mod tests {
             r#"{"window_state":{"window":"1","state":"maximized"}}"#
         );
         assert!(info(&session, "1").is_some());
+    }
+
+    #[test]
+    fn when_a_step_has_orders_then_they_go_together_after_the_other_messages() {
+        let mut session = ready_session();
+        let window = |id: &str| WindowId::new(id);
+        let outputs = session.carry_out(vec![
+            Effect::Hide(window("2")),
+            Effect::ShowMessage("hello".to_owned()),
+            Effect::Show(window("1")),
+            Effect::Focus(window("1")),
+        ]);
+        let id = |id: &str| id.to_owned();
+        assert_eq!(
+            outputs,
+            vec![
+                Output::Send(1, ToShell::Message { text: id("hello") }),
+                Output::Send(
+                    1,
+                    ToShell::Orders {
+                        orders: vec![
+                            ToShell::Hide { window: id("2") },
+                            ToShell::Show { window: id("1") },
+                            ToShell::Focus { window: id("1") },
+                        ]
+                    }
+                ),
+            ]
+        );
+        assert_eq!(session.carry_out(Vec::new()), Vec::new(), "no empty batch");
     }
 
     #[test]

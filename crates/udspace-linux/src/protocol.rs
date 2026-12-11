@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use udspace_core::layout::Rect;
 
 /// The version of the protocol this build speaks.
-pub const PROTOCOL: u32 = 1;
+pub const PROTOCOL: u32 = 2;
 
 /// The longest line either side sends. A snapshot of hundreds of windows is far below it.
 pub const LONGEST_LINE: usize = 4 << 20;
@@ -222,6 +222,13 @@ pub enum ToShell {
     },
     /// Send a [`FromShell::Snapshot`]. Reports sent before the snapshot are not used.
     SendSnapshot {},
+    /// The orders of one step of the core, carried out together: frames and shows first, then
+    /// the focus asked for, then the hides. Focus the shell moves because of a hide is not
+    /// reported. Each order is one of [`ToShell::is_order`].
+    Orders {
+        /// The orders, in the order the core gave them.
+        orders: Vec<ToShell>,
+    },
     /// Put a window at this frame: ask for the position and the size, then for the position
     /// alone, which a window that refuses the size ignores in the first call.
     SetFrame {
@@ -320,6 +327,21 @@ impl FromShell {
 }
 
 impl ToShell {
+    /// Whether the message acts on windows or the pointer, and so goes in [`ToShell::Orders`].
+    #[must_use]
+    pub fn is_order(&self) -> bool {
+        matches!(
+            self,
+            Self::SetFrame { .. }
+                | Self::Focus { .. }
+                | Self::Hide { .. }
+                | Self::Show { .. }
+                | Self::Close { .. }
+                | Self::MovePointer { .. }
+                | Self::MoveFullscreen { .. }
+        )
+    }
+
     /// Reads a message from one line.
     ///
     /// # Errors
@@ -342,27 +364,47 @@ mod tests {
 
     #[test]
     fn when_the_hello_lines_agreed_with_the_extension_are_read_then_they_decode() {
-        let hello = r#"{"hello":{"protocol":1,"shell":"50.1","extension":"1"}}"#;
+        let hello = r#"{"hello":{"protocol":2,"shell":"50.1","extension":"1"}}"#;
         assert_eq!(
             FromShell::decode(hello),
             Ok(FromShell::Hello {
-                protocol: 1,
+                protocol: 2,
                 shell: "50.1".to_owned(),
                 extension: "1".to_owned()
             })
         );
         let answer = ToShell::Hello {
-            protocol: 1,
+            protocol: 2,
             udspace: "1.0.1".to_owned(),
         };
         assert_eq!(
             answer.encode(),
-            r#"{"hello":{"protocol":1,"udspace":"1.0.1"}}"#
+            r#"{"hello":{"protocol":2,"udspace":"1.0.1"}}"#
         );
         let refuse = ToShell::Refuse {
             reason: "no".to_owned(),
         };
         assert_eq!(refuse.encode(), r#"{"refuse":{"reason":"no"}}"#);
+    }
+
+    #[test]
+    fn when_orders_are_sent_together_then_each_is_a_message_of_its_own_in_a_list() {
+        let orders = ToShell::Orders {
+            orders: vec![
+                ToShell::Hide {
+                    window: "1".to_owned(),
+                },
+                ToShell::Focus {
+                    window: "2".to_owned(),
+                },
+            ],
+        };
+        let line = orders.encode();
+        assert_eq!(
+            line,
+            r#"{"orders":{"orders":[{"hide":{"window":"1"}},{"focus":{"window":"2"}}]}}"#
+        );
+        assert_eq!(ToShell::decode(&line), Ok(orders));
     }
 
     #[test]

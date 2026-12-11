@@ -15,7 +15,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
@@ -28,7 +28,8 @@ use crate::session::{Connection, Output, Session};
 /// that takes longer is stuck, and its connection is ended.
 const PATIENCE: Duration = Duration::from_secs(5);
 /// How long a new connection may take to send its first line. One that sends nothing in time
-/// is ended, so silent connections do not pile up.
+/// is ended, so silent connections do not pile up. A watcher of the connection ends it by
+/// shutting the socket down: a read timeout of the socket was seen not to fire on macOS.
 const HELLO_WITHIN: Duration = Duration::from_secs(5);
 /// How often the acceptor looks whether it must stop while no connection arrives.
 const LOOK_EVERY: Duration = Duration::from_millis(50);
@@ -234,11 +235,21 @@ fn open(
         let _ = inputs.send(Input::Closed(connection));
         return Ok(());
     };
+    let Ok(watched) = stream.try_clone() else {
+        let _ = inputs.send(Input::Closed(connection));
+        return Ok(());
+    };
     let _ = stream.set_write_timeout(Some(PATIENCE));
     let to_owner = inputs.clone();
+    let (first_line, waiting) = mpsc::channel();
     let started = thread::Builder::new()
-        .name("shell-reader".to_owned())
-        .spawn(move || read(&reading, connection, &to_owner, hello_within))
+        .name("shell-hello".to_owned())
+        .spawn(move || end_unless_hello(&watched, &waiting, hello_within))
+        .and_then(|_| {
+            thread::Builder::new()
+                .name("shell-reader".to_owned())
+                .spawn(move || read(&reading, connection, &to_owner, &first_line))
+        })
         .and_then(|_| {
             thread::Builder::new()
                 .name("shell-writer".to_owned())
@@ -250,18 +261,23 @@ fn open(
     Ok(())
 }
 
-/// Passes every line of a connection on, until it ends, sends a line that is too long, or
-/// sends no first line within `hello_within`.
+/// Ends a connection by shutting its socket down, which also ends a read that waits, unless
+/// its first line arrives within `hello_within`. Returns when the line arrived, the reader
+/// ended, or the connection was ended.
+fn end_unless_hello(stream: &UnixStream, first_line: &Receiver<()>, hello_within: Duration) {
+    if let Err(RecvTimeoutError::Timeout) = first_line.recv_timeout(hello_within) {
+        let _ = stream.shutdown(Shutdown::Both);
+    }
+}
+
+/// Passes every line of a connection on, until it ends or sends a line that is too long. The
+/// first line is also told to `first_line`.
 fn read(
     stream: &UnixStream,
     connection: Connection,
     inputs: &Sender<Input>,
-    hello_within: Duration,
+    first_line: &Sender<()>,
 ) {
-    if stream.set_read_timeout(Some(hello_within)).is_err() {
-        let _ = inputs.send(Input::Closed(connection));
-        return;
-    }
     let mut first = true;
     let mut reader = BufReader::new(stream);
     let mut line = Vec::new();
@@ -274,9 +290,7 @@ fn read(
                 // After the first line the extension may stay quiet as long as it likes.
                 if first {
                     first = false;
-                    if stream.set_read_timeout(None).is_err() {
-                        break;
-                    }
+                    let _ = first_line.send(());
                 }
                 let text = String::from_utf8_lossy(&line).into_owned();
                 if inputs.send(Input::Line(connection, text)).is_err() {
@@ -376,8 +390,9 @@ mod tests {
     fn when_a_connection_sends_no_first_line_in_time_then_it_is_ended() {
         let path = socket("silent");
         let (inputs, received) = mpsc::channel();
-        let _listening =
-            listen_within(&path, inputs, Duration::from_millis(200)).expect("listening");
+        // No time at all for the first line: the connection is ended whenever it is accepted,
+        // whatever the timing of the threads.
+        let _listening = listen_within(&path, inputs, Duration::ZERO).expect("listening");
         let mut stream = UnixStream::connect(&path).expect("connected");
         assert!(wait_for_closed(&received, PATIENCE));
         let mut rest = Vec::new();

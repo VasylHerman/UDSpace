@@ -1,5 +1,5 @@
-// The orders of UDSpace that place, focus and close windows and move the pointer: what they say
-// and the geometry the extension needs to carry them out.
+// The orders of UDSpace that place, focus, hide, show and close windows and move the pointer:
+// what they say and the geometry the extension needs to carry them out.
 //
 // This module is pure: no imports of the shell or of GObject, so it runs under Node.js for its
 // tests as well as inside GNOME Shell.
@@ -16,11 +16,13 @@
  * @typedef {{ kind: 'set_frame', window: string, frame: Frame }
  *   | { kind: 'focus', window: string }
  *   | { kind: 'close', window: string }
+ *   | { kind: 'hide', window: string }
+ *   | { kind: 'show', window: string }
  *   | { kind: 'move_pointer', x: number, y: number, unlessWithin: Frame | null }} Order
  */
 
 /** The order names this module reads. */
-export const ORDERS = /** @type {const} */ (['set_frame', 'focus', 'close', 'move_pointer']);
+export const ORDERS = /** @type {const} */ (['set_frame', 'focus', 'close', 'hide', 'show', 'move_pointer']);
 
 /**
  * Reads an order of UDSpace. Returns null when the message is not one of {@link ORDERS} or its
@@ -42,7 +44,9 @@ export function readOrder(name, body) {
         return window !== null && frame !== null ? { kind: 'set_frame', window, frame } : null;
     }
     case 'focus':
-    case 'close': {
+    case 'close':
+    case 'hide':
+    case 'show': {
         const window = readWindow(fields.window);
         return window !== null ? { kind: name, window } : null;
     }
@@ -58,6 +62,109 @@ export function readOrder(name, body) {
     default:
         return null;
     }
+}
+
+/**
+ * Reads the body of an `orders` message: the orders of one step of UDSpace, each a message of
+ * its own. Returns the orders that are as the protocol says and the names of the ones that are
+ * not, or null when the body is not a list of orders.
+ *
+ * @param {unknown} body
+ * @returns {{ orders: Order[], invalid: string[] } | null}
+ */
+export function readOrders(body) {
+    const list = typeof body === 'object' && body !== null
+        ? /** @type {Record<string, unknown>} */ (body).orders
+        : undefined;
+    if (!Array.isArray(list))
+        return null;
+    /** @type {Order[]} */
+    const orders = [];
+    /** @type {string[]} */
+    const invalid = [];
+    for (const item of list) {
+        const keys = typeof item === 'object' && item !== null && !Array.isArray(item)
+            ? Object.keys(item)
+            : [];
+        const name = keys.length === 1 ? keys[0] : '';
+        const order = name === '' ? null : readOrder(name, /** @type {Record<string, unknown>} */ (item)[name]);
+        if (order === null)
+            invalid.push(name === '' ? 'an order without a name' : name);
+        else
+            orders.push(order);
+    }
+    return { orders, invalid };
+}
+
+/** The place of each kind of order in a batch. */
+const SEQUENCE = /** @type {const} */ (['set_frame', 'show', 'close', 'move_pointer', 'focus', 'hide']);
+
+/**
+ * The orders of one step in the sequence they are carried out in. Frames come before the
+ * windows are shown, so that a window is never seen moving into place; then the focus UDSpace
+ * asked for, so that hiding the window that had focus never lets the shell pick another; the
+ * hides come last. Orders of one kind keep their sequence.
+ *
+ * @param {Order[]} orders
+ * @returns {Order[]}
+ */
+export function sequence(orders) {
+    return orders
+        .map((order, index) => ({ order, index }))
+        .sort((a, b) => SEQUENCE.indexOf(a.order.kind) - SEQUENCE.indexOf(b.order.kind) ||
+            a.index - b.index)
+        .map(({ order }) => order);
+}
+
+/**
+ * The window a batch gives focus to, or null when it asks for none: the last `focus` order.
+ *
+ * @param {Order[]} orders
+ * @returns {string | null}
+ */
+export function askedFocus(orders) {
+    let asked = null;
+    for (const order of orders) {
+        if (order.kind === 'focus')
+            asked = order.window;
+    }
+    return asked;
+}
+
+/**
+ * Whether the input focus is taken away from every window before the hides of a batch. When
+ * the window with focus is hidden and UDSpace asked to focus no window, as when the workspace
+ * shown now is empty, the shell would give focus to the topmost window of its workspace, which
+ * may be on another monitor.
+ *
+ * @param {{ asked: string | null, focused: string | null, orders: Order[] }} batch
+ * @returns {boolean}
+ */
+export function unfocusBeforeHides({ asked, focused, orders }) {
+    return asked === null && focused !== null &&
+        orders.some(order => order.kind === 'hide' && order.window === focused);
+}
+
+/**
+ * What the extension does about focus after a batch, with the focus reports of the batch held
+ * back:
+ *
+ * - `quiet`: report nothing. The focus is what UDSpace asked for, or no window has it.
+ * - `unfocus`: the shell gave focus to another window because the batch hid the one that had
+ *   it, and UDSpace asked for none: take the focus away again and report nothing.
+ * - `report`: something else moved the focus while the batch was carried out: report it.
+ *
+ * @param {{ asked: string | null, now: string | null, hidFocused: boolean }} batch - `now` is
+ *   the window with focus after the batch, `hidFocused` whether a hide minimized the window
+ *   that had focus at that moment
+ * @returns {'quiet' | 'unfocus' | 'report'}
+ */
+export function focusAfterBatch({ asked, now, hidFocused }) {
+    if (now === asked || now === null)
+        return 'quiet';
+    if (hidFocused)
+        return asked === null ? 'unfocus' : 'quiet';
+    return 'report';
 }
 
 /**
