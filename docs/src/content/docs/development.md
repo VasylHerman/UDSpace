@@ -269,19 +269,32 @@ mise run ext:cycle            # disable and enable it ten times, then check the 
 ```
 
 - `ext:session` creates the virtual machine `udspace-gnome-2604` (or `udspace-gnome-2404`) the
-  first time and installs GNOME Shell in it. Then it packs and installs the extension, stops an
-  earlier session, removes the X11 sockets it left behind (with them the next session hangs at
-  start), and starts GNOME Shell inside `dbus-run-session` with the extension enabled. It fails
-  when the shell does not accept the extension, and prints the end of the shell log.
+  first time and installs GNOME Shell and `xprop` in it. Then it packs and installs the
+  extension, stops an earlier session, removes the X11 sockets it left behind (with them the next
+  session hangs at start), and starts GNOME Shell inside `dbus-run-session` with the extension
+  enabled. It fails when the shell does not accept the extension, and prints the end of the shell
+  log.
+- A headless shell can hang at start: its sound part reads the sound settings from the X11
+  display on the thread that draws, while Xwayland, still starting, waits for that thread. The
+  sound library does that only when `SSH_CONNECTION` is set, and every command reaches the
+  virtual machine over ssh, so the shell starts without the ssh variables. `xprop -root -spy`
+  stays connected to the X11 display for the life of the session, so Xwayland is never stopped
+  and started again. And `ext:session` checks that the shell answers on D-Bus; when it does not,
+  it starts the shell again, up to three times, then fails with the end of the shell log. The
+  log of an attempt that failed is kept as `shell-attempt-<n>.log` next to `shell.log`.
+- Every call into the virtual machine has a time limit, in the machine and on the Mac, so no task
+  waits for ever on a machine or a session that does not answer.
 - GNOME on Wayland loads a new version of an extension only when the shell starts, so run
   `ext:session` again after every change.
 - The shell log is `~/.cache/udspace-session/shell.log` in the virtual machine. The session has
-  a D-Bus of its own, whose address is in `~/.cache/udspace-session/bus`.
+  a D-Bus of its own, whose address is in `~/.cache/udspace-session/bus`. X11 applications
+  need the `DISPLAY` and `XAUTHORITY` written in `~/.cache/udspace-session/x11`.
 - The tasks enable, disable and look at the extension through the shell's own D-Bus interface,
   `org.gnome.Shell.Extensions`, not with the `gnome-extensions` command: on GNOME 46 that command
   needs a service that does not start in a session without a screen.
-- `ext:cycle` fails when the extension does not come back after an enable, or when the shell
-  wrote a warning, a critical message or a JavaScript error after the first disable.
+- `ext:cycle` fails when the session does not answer, when the extension does not come back
+  after an enable, or when the shell wrote a warning, a critical message or a JavaScript error
+  after the first disable.
 - `limactl stop udspace-gnome-2604` stops the virtual machine; `limactl delete` removes it.
 
 On a machine that runs GNOME itself, `mise run ext:install` installs the extension there. Log out
