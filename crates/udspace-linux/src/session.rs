@@ -267,13 +267,13 @@ impl Session {
     /// The events of what the user did with the pointer.
     fn pointer(&mut self, message: FromShell) -> Vec<Event> {
         match message {
+            // A window the core does not manage leaves the record of the held one alone.
             FromShell::WindowGrabbed { window } => {
-                self.held = self.known(window);
-                self.held
-                    .clone()
-                    .map(Event::WindowGrabbed)
-                    .into_iter()
-                    .collect()
+                let Some(window) = self.known(window) else {
+                    return Vec::new();
+                };
+                self.held = Some(window.clone());
+                vec![Event::WindowGrabbed(window)]
             }
             // The frame the window was left at comes first: what the drag means is read from it.
             FromShell::WindowReleased {
@@ -981,6 +981,8 @@ mod tests {
     fn when_the_extension_goes_away_while_a_window_is_held_then_it_is_let_go_at_the_snapshot() {
         let mut session = two_windows("");
         grab(&mut session, "1");
+        // A window the core does not manage, taken meanwhile, does not make it forget.
+        assert_eq!(grab(&mut session, "9"), Vec::new());
         session.closed(1);
         session.line(1, &hello(PROTOCOL));
         let mut moved = shell_window("1", "normal", "One");

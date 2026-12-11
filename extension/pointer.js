@@ -7,6 +7,25 @@
 /** How often the place of the pointer is read while UDSpace asks for it, in milliseconds. */
 export const POINTER_CHECK_MS = 40;
 
+/**
+ * The longest wait for the frame of a window let go to stop changing, in milliseconds. An
+ * application that keeps changing its size is reported let go with the frame it has then.
+ */
+export const RELEASE_LIMIT_MS = 1000;
+
+/**
+ * How long to wait before the window let go is reported: until its frame has been still for
+ * `settle` milliseconds, but never past `deadline`.
+ *
+ * @param {number} now - milliseconds
+ * @param {number} deadline - milliseconds, on the same clock as `now`
+ * @param {number} settle - milliseconds
+ * @returns {number} milliseconds, 0 or more
+ */
+export function releasePause(now, deadline, settle) {
+    return Math.max(0, Math.min(settle, deadline - now));
+}
+
 /** The bit of `Meta.GrabOp` that every grab of a window has: a move or a resize. */
 const WINDOW_GRAB = 0x1;
 

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { Rest, isPointerGrab, topmostAt } from '../pointer.js';
+import { RELEASE_LIMIT_MS, Rest, isPointerGrab, releasePause, topmostAt } from '../pointer.js';
 
 test('a move or a resize with the pointer is a grab and one from the keyboard is not', () => {
     // The values of Meta.GrabOp in GNOME 46 to 50.
@@ -48,4 +48,11 @@ test('the window at a point is the topmost one that holds it', () => {
     assert.equal(topmostAt(windows, 10, 10), 'tiled');
     assert.equal(topmostAt(windows, 960, 10), null, 'the right edge is outside');
     assert.equal(topmostAt([], 10, 10), null);
+});
+
+test('a window let go waits for its frame to settle, but not past the limit', () => {
+    const deadline = 5000 + RELEASE_LIMIT_MS;
+    assert.equal(releasePause(5000, deadline, 100), 100, 'right after the button went up');
+    assert.equal(releasePause(deadline - 30, deadline, 100), 30, 'near the limit');
+    assert.equal(releasePause(deadline + 200, deadline, 100), 0, 'past it: at once');
 });

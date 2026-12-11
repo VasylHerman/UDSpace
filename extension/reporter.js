@@ -11,7 +11,7 @@ import Shell from 'gi://Shell';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import { minimize } from './actions.js';
-import { isPointerGrab } from './pointer.js';
+import { RELEASE_LIMIT_MS, isPointerGrab, releasePause } from './pointer.js';
 import { Reports, appIdOf, enumName, monitorNames, windowState } from './reports.js';
 
 /** @typedef {import('./reports.js').Window} Window */
@@ -81,6 +81,8 @@ class Tracked {
     releaseTimer = 0;
     /** Where the pointer was when the window was let go. */
     pointer = { x: 0, y: 0 };
+    /** When the window let go is reported at the latest, in milliseconds of the monotonic clock. */
+    releaseBy = 0;
 }
 
 /**
@@ -332,18 +334,22 @@ export class Reporter {
         tracked.held = false;
         const [x, y] = global.get_pointer();
         tracked.pointer = { x, y };
+        tracked.releaseBy = now() + RELEASE_LIMIT_MS;
         this.#clearTimer(tracked, 'settleTimer');
         this.#waitForRelease(tracked);
     }
 
     /**
-     * Reports the window let go when its frame has not changed for {@link SETTLE_MS}.
+     * Reports the window let go when its frame has not changed for {@link SETTLE_MS}, and at
+     * the latest {@link RELEASE_LIMIT_MS} after the button went up, with the frame it has then:
+     * until then UDSpace leaves the window where it is.
      *
      * @param {Tracked} tracked
      */
     #waitForRelease(tracked) {
         this.#clearTimer(tracked, 'releaseTimer');
-        tracked.releaseTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, SETTLE_MS, () => {
+        const pause = releasePause(now(), tracked.releaseBy, SETTLE_MS);
+        tracked.releaseTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, pause, () => {
             tracked.releaseTimer = 0;
             this.#reportReleased(tracked);
             return GLib.SOURCE_REMOVE;
@@ -474,6 +480,11 @@ export class Reporter {
         for (const line of lines)
             this.#send(line);
     }
+}
+
+/** Milliseconds of the monotonic clock. */
+function now() {
+    return Math.floor(GLib.get_monotonic_time() / 1000);
 }
 
 /**
