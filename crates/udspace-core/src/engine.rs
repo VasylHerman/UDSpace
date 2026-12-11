@@ -10,6 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+mod floating_focus;
 mod grab;
 mod hover;
 mod min_size;
@@ -997,13 +998,10 @@ impl Engine {
     /// Returns why the command changed nothing.
     pub fn run(&mut self, command: &Command) -> Result<(), Refusal> {
         match command {
-            Command::Focus(direction) => match self.floating_focused() {
-                Some(node) => {
-                    let start = self.tiled_at_centre_of(node);
-                    self.directional().focus_from(start, *direction)
-                }
-                None => self.directional().focus(*direction),
-            },
+            Command::Focus(direction) => {
+                let layout = self.focus_layout();
+                self.directional().focus(&layout, *direction)
+            }
             Command::Move(direction) => self.directional().move_window(*direction),
             Command::Swap(direction) => self.directional().swap(*direction),
             Command::JoinWith(direction) => self.directional().join_with(*direction),
@@ -1121,49 +1119,6 @@ impl Engine {
         }
         self.effects.push(Effect::WindowRulesApplied { changed });
         Ok(())
-    }
-
-    /// The focused window, when it floats.
-    fn floating_focused(&self) -> Option<NodeId> {
-        let node = self.focus.window(&self.tree)?;
-        matches!(
-            self.tree.location(node),
-            Some(Location::Slot(_, Slot::Floating))
-        )
-        .then_some(node)
-    }
-
-    /// The tiled window under the centre of a floating window, or the one nearest to it. Where
-    /// frames overlap, as in an accordion, the most recently used of them: the one on top.
-    fn tiled_at_centre_of(&self, node: NodeId) -> Option<NodeId> {
-        let workspace = self.tree.workspace_of(node)?;
-        let frame = self.windows.get(self.tree.window(node)?)?.frame;
-        let x = i64::from(frame.x) + i64::from(frame.width) / 2;
-        let y = i64::from(frame.y) + i64::from(frame.height) / 2;
-        // How far a point lies outside a span: zero inside it.
-        let off = |point: i64, start: i32, end: i32| {
-            (i64::from(start) - point)
-                .max(point - i64::from(end))
-                .max(0)
-        };
-        let input = self.input_for(workspace)?;
-        let recency = self.focus.windows_by_recency(&self.tree, workspace);
-        let rank = |node: NodeId| {
-            recency
-                .iter()
-                .position(|n| *n == node)
-                .unwrap_or(usize::MAX)
-        };
-        layout(&self.tree, workspace, &input)
-            .into_iter()
-            .filter(|placement| self.tree.parent(placement.node).is_some())
-            .min_by_key(|placement| {
-                let rect = placement.rect;
-                let dx = off(x, rect.x, rect.right() - 1);
-                let dy = off(y, rect.y, rect.bottom() - 1);
-                (dx * dx + dy * dy, rank(placement.node))
-            })
-            .map(|placement| placement.node)
     }
 
     fn move_mouse(&mut self, target: MouseTarget) -> Result<(), Refusal> {

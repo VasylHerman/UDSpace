@@ -71,10 +71,10 @@ pub const COMMANDS: &[CommandSpec] = &[
         Group::FocusAndMovement,
         "focus",
         "focus (left|down|up|right)",
-        "Focus the nearest window in that direction. From a floating window, start at the tiled \
-         window under its centre, or the nearest one: focus its neighbour in that direction, or \
-         that window itself when it has none. Focus from a tiled window never goes to a floating \
-         one.",
+        "Focus the nearest window in that direction. Floating windows count too: for the move, \
+         each stands next to the tiled window under its centre, or the nearest one when the \
+         centre is in a gap or off the tiles: after it when the centre is in its right or lower \
+         half or beyond it, before it otherwise, and at the start or the end of an accordion.",
         "The focused window is in the fullscreen of the system, or no window or monitor is in \
          that direction.",
     ),

@@ -61,6 +61,12 @@ impl World {
         }
     }
 
+    /// `focus` in the tree as it is, with no floating window in the layout.
+    fn focus(&mut self, direction: Direction) -> Result<(), Refusal> {
+        let layout = self.tree.clone();
+        self.run().focus(&layout, direction)
+    }
+
     /// The tree of a workspace on one line, after checking that it is sound.
     fn show_workspace(&self, workspace: WorkspaceId) -> String {
         assert_eq!(self.tree.check(), [], "{}", self.tree);
@@ -80,10 +86,10 @@ const NO_FLATTEN: &str = "enable-normalization-flatten-containers = false";
 fn when_focus_moves_in_a_row_then_the_neighbour_is_focused() {
     let mut world = World::new("h[a b c]", "b");
 
-    world.run().focus(Left).expect("a window on the left");
+    world.focus(Left).expect("a window on the left");
     assert_eq!(world.show(), "h[a* b c]");
-    world.run().focus(Right).expect("a window on the right");
-    world.run().focus(Right).expect("a window on the right");
+    world.focus(Right).expect("a window on the right");
+    world.focus(Right).expect("a window on the right");
     assert_eq!(world.show(), "h[a b c*]");
 }
 
@@ -91,8 +97,8 @@ fn when_focus_moves_in_a_row_then_the_neighbour_is_focused() {
 fn when_nothing_is_in_that_direction_then_focus_is_refused_and_stays() {
     let mut world = World::new("h[a b c]", "c");
 
-    assert_eq!(world.run().focus(Right), Err(Refusal::NothingThere));
-    assert_eq!(world.run().focus(Up), Err(Refusal::NothingThere));
+    assert_eq!(world.focus(Right), Err(Refusal::NothingThere));
+    assert_eq!(world.focus(Up), Err(Refusal::NothingThere));
     assert_eq!(world.show(), "h[a b c*]");
 }
 
@@ -101,7 +107,7 @@ fn when_focus_enters_a_container_across_its_orientation_then_its_last_used_windo
     let mut world = World::new("h[a v[b c d]]", "c");
     world.look_at("a");
 
-    world.run().focus(Right).expect("a container on the right");
+    world.focus(Right).expect("a container on the right");
 
     assert_eq!(world.show(), "h[a v[b c* d]]");
 }
@@ -110,7 +116,7 @@ fn when_focus_enters_a_container_across_its_orientation_then_its_last_used_windo
 fn when_focus_leaves_a_nested_container_then_it_reaches_the_window_outside() {
     let mut world = World::new("h[a v[b c]]", "c");
 
-    world.run().focus(Left).expect("a window on the left");
+    world.focus(Left).expect("a window on the left");
     assert_eq!(world.show(), "h[a* v[b c]]");
 }
 
@@ -118,9 +124,9 @@ fn when_focus_leaves_a_nested_container_then_it_reaches_the_window_outside() {
 fn when_focus_moves_inside_a_nested_container_then_it_stays_inside() {
     let mut world = World::new("h[a v[b c]]", "b");
 
-    world.run().focus(Down).expect("a window below");
+    world.focus(Down).expect("a window below");
     assert_eq!(world.show(), "h[a v[b c*]]");
-    assert_eq!(world.run().focus(Down), Err(Refusal::NothingThere));
+    assert_eq!(world.focus(Down), Err(Refusal::NothingThere));
 }
 
 #[test]
@@ -128,7 +134,7 @@ fn when_focus_enters_a_container_along_its_orientation_then_the_nearest_window_i
     let mut world = World::new("h[a v[h[b c] d]]", "c");
     world.look_at("a");
 
-    world.run().focus(Right).expect("a container on the right");
+    world.focus(Right).expect("a container on the right");
 
     assert_eq!(world.show(), "h[a v[h[b* c] d]]", "b is nearer to a than c");
 }
@@ -137,9 +143,9 @@ fn when_focus_enters_a_container_along_its_orientation_then_the_nearest_window_i
 fn when_focus_moves_in_an_accordion_then_the_neighbour_is_focused() {
     let mut world = World::new("va[a b c]", "b");
 
-    world.run().focus(Up).expect("a window above");
+    world.focus(Up).expect("a window above");
     assert_eq!(world.show(), "va[a* b c]");
-    assert_eq!(world.run().focus(Left), Err(Refusal::NothingThere));
+    assert_eq!(world.focus(Left), Err(Refusal::NothingThere));
 }
 
 #[test]
@@ -155,7 +161,7 @@ fn when_the_focused_window_floats_then_directional_commands_say_so() {
     world.look_at("f");
     let floating = |command| Err(Refusal::Floating { command });
 
-    assert_eq!(world.run().focus(Left), floating("focus"));
+    assert_eq!(world.focus(Left), floating("focus"));
     assert_eq!(world.run().move_window(Left), floating("move"));
     assert_eq!(world.run().swap(Left), floating("swap"));
     assert_eq!(world.run().join_with(Left), floating("join-with"));
@@ -182,7 +188,7 @@ fn when_no_window_is_focused_then_commands_that_need_one_are_refused() {
     };
 
     assert_eq!(world.run().move_window(Left), Err(Refusal::NoWindow));
-    assert_eq!(world.run().focus(Left), Err(Refusal::NothingThere));
+    assert_eq!(world.focus(Left), Err(Refusal::NothingThere));
 }
 
 // focus across monitors
@@ -213,11 +219,11 @@ fn two_monitors(left: &str, right: &str, focused: &str) -> (World, WorkspaceId) 
 fn when_focus_passes_the_edge_of_a_workspace_then_it_enters_the_next_monitor() {
     let (mut world, other) = two_monitors("h[a b]", "h[c d]", "b");
 
-    world.run().focus(Right).expect("a monitor on the right");
+    world.focus(Right).expect("a monitor on the right");
 
     assert_eq!(world.focus.workspace(), other);
     assert_eq!(world.show_workspace(other), "h[c* d]");
-    world.run().focus(Left).expect("a monitor on the left");
+    world.focus(Left).expect("a monitor on the left");
     assert_eq!(world.show(), "h[a b*]");
 }
 
@@ -225,12 +231,12 @@ fn when_focus_passes_the_edge_of_a_workspace_then_it_enters_the_next_monitor() {
 fn when_the_next_monitor_shows_an_empty_workspace_then_the_workspace_is_focused() {
     let (mut world, other) = two_monitors("h[a]", "h[]", "a");
 
-    world.run().focus(Right).expect("a monitor on the right");
+    world.focus(Right).expect("a monitor on the right");
 
     assert_eq!(world.focus.workspace(), other);
     assert_eq!(world.focus.focused(&world.tree).window, None);
-    assert_eq!(world.run().focus(Up), Err(Refusal::NothingThere));
-    world.run().focus(Left).expect("a monitor on the left");
+    assert_eq!(world.focus(Up), Err(Refusal::NothingThere));
+    world.focus(Left).expect("a monitor on the left");
     assert_eq!(world.show(), "h[a*]");
 }
 
@@ -513,9 +519,10 @@ fn when_random_commands_run_then_the_tree_stays_sound_and_keeps_every_window() {
             let direction = directions[random.below(4)];
             let step = random.below(6);
             log.push((step, direction));
+            let layout = world.tree.clone();
             let mut run = world.run();
             let _ = match step {
-                0 => run.focus(direction),
+                0 => run.focus(&layout, direction),
                 1 => run.move_window(direction),
                 2 => run.swap(direction),
                 3 => run.join_with(direction),

@@ -142,16 +142,18 @@ impl Directional<'_> {
         }
     }
 
-    /// `focus`: focuses the nearest window in a direction. At the edge of the workspace it goes
-    /// on to the monitor in that direction.
+    /// `focus`: focuses the nearest window in a direction, moving in `layout`: a copy of the
+    /// tree in which floating windows may stand in the tiled layout for this move. Focus is
+    /// given in the tree itself. At the edge of the workspace it goes on to the monitor in
+    /// that direction.
     ///
     /// # Errors
     ///
-    /// Refuses when the focused window floats or is in the system's own fullscreen, or nothing
-    /// is in that direction.
-    pub fn focus(&mut self, direction: Direction) -> Result<(), Refusal> {
+    /// Refuses when the focused window is not tiled in `layout`, or nothing is in that
+    /// direction.
+    pub fn focus(&mut self, layout: &Tree, direction: Direction) -> Result<(), Refusal> {
         let found = match self.focus.window(self.tree) {
-            Some(node) if self.tree.parent(node).is_some() => neighbour(self.tree, node, direction),
+            Some(node) if layout.parent(node).is_some() => neighbour(layout, node, direction),
             Some(node) => {
                 let command = "focus";
                 return Err(match self.tree.location(node) {
@@ -163,34 +165,11 @@ impl Directional<'_> {
             }
             None => None,
         };
-        if let Some(window) = found.and_then(|node| enter(self.tree, node, direction)) {
+        if let Some(window) = found.and_then(|node| enter(layout, node, direction)) {
             self.focus_node(window);
             return Ok(());
         }
         self.focus_beyond(direction)
-    }
-
-    /// `focus` from a floating window, as if it stood at the place of `start`: the tiled window
-    /// under its centre, or the nearest one. Focus goes to the neighbour of `start` in the
-    /// direction, or to `start` itself when it has none. Without `start`, because the workspace
-    /// has no tiled window, it goes on as from an empty workspace.
-    ///
-    /// # Errors
-    ///
-    /// Refuses when there is no `start` and nothing is in that direction.
-    pub fn focus_from(
-        &mut self,
-        start: Option<NodeId>,
-        direction: Direction,
-    ) -> Result<(), Refusal> {
-        let Some(start) = start else {
-            return self.focus_beyond(direction);
-        };
-        let window = neighbour(self.tree, start, direction)
-            .and_then(|node| enter(self.tree, node, direction))
-            .unwrap_or(start);
-        self.focus_node(window);
-        Ok(())
     }
 
     /// The edge of the workspace: `focus` continues on the monitor in that direction.
