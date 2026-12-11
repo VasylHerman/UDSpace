@@ -16,7 +16,7 @@ On the first start UDSpace asks for one permission of macOS and waits until you 
 [Install](../install/#first-start) shows where the switch is. After that your open windows are
 arranged side by side, and the menu bar shows `1`: the name of the active workspace.
 
-Two settings of macOS remove the sliding desktop and make Mission Control readable:
+A few settings of macOS remove the sliding desktop, make Mission Control readable and hide the Dock:
 [Recommended macOS settings](../install/#recommended-macos-settings).
 
 ## 2. Try the built-in keys

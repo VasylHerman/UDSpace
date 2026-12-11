@@ -56,12 +56,14 @@ udspace --check-permission
 
 ## Recommended macOS settings
 
-Two settings of macOS make it work better with UDSpace. Run this once:
+A few settings of macOS make it work better with UDSpace. Run this once:
 
 ```sh
 defaults write com.apple.universalaccess reduceMotion -bool true
 defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
 defaults write com.apple.dock expose-group-apps -bool true
+defaults write com.apple.dock autohide -bool true
+defaults write com.apple.dock tilesize -int 16
 killall Dock
 ```
 
@@ -69,14 +71,18 @@ killall Dock
 | --- | --- |
 | Reduce motion (the first two lines) | No sliding desktop when you switch to or from a window in the full screen of macOS: the screen changes with a short fade. |
 | `expose-group-apps` | Mission Control shows the windows of workspaces that are not shown at a readable size, grouped by application, and not as tiny thumbnails in a corner. |
+| `autohide`, `tilesize` | The Dock hides until the pointer reaches its edge, so the tiles get its room, and it is as small as macOS allows when it shows. |
 
 The same switches are in System Settings: **Accessibility → Display → Reduce motion** and
-**Desktop & Dock → Mission Control → Group windows by application**. To undo:
+**Desktop & Dock → Mission Control → Group windows by application**, and the Dock's size and
+**Automatically hide and show the Dock** in **Desktop & Dock**. To undo:
 
 ```sh
 defaults delete com.apple.universalaccess reduceMotion
 defaults delete com.apple.Accessibility ReduceMotionEnabled
 defaults delete com.apple.dock expose-group-apps
+defaults delete com.apple.dock autohide
+defaults delete com.apple.dock tilesize
 killall Dock
 ```
 
