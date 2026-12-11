@@ -394,20 +394,13 @@ impl Session {
     /// The messages that carry out effects. The ones for the process itself are done here.
     /// Without an extension that is ready nothing is sent: when one is, it hears everything.
     ///
-    /// A window that is shown again gets its frame first: the shell gives a hidden window the
-    /// frame asked for when it is shown, so it is never seen moving into place.
+    /// The orders that act on windows go in one [`ToShell::Orders`] after the other messages,
+    /// so that the extension carries them out as one step and knows which focus it caused.
     fn carry_out(&mut self, effects: Vec<Effect>) -> Vec<Output> {
-        let mut outputs = Vec::new();
+        let mut messages = Vec::new();
+        let mut orders = Vec::new();
         let mut queue = std::collections::VecDeque::from(effects);
         while let Some(effect) = queue.pop_front() {
-            if let Effect::Show(window) = &effect
-                && let Some(at) = queue.iter().position(
-                    |later| matches!(later, Effect::SetFrame { window: placed, .. } if placed == window),
-                )
-            {
-                queue.insert(at + 1, effect);
-                continue;
-            }
             let message = match effect {
                 Effect::ReloadConfig => {
                     let text = match (self.read_config)() {
@@ -431,11 +424,22 @@ impl Session {
             if let ToShell::Message { text } = &message {
                 log(text);
             }
-            if let Some(shell) = self.shell.filter(|shell| shell.ready) {
-                outputs.push(Output::Send(shell.connection, message));
+            if message.is_order() {
+                orders.push(message);
+            } else {
+                messages.push(message);
             }
         }
-        outputs
+        if !orders.is_empty() {
+            messages.push(ToShell::Orders { orders });
+        }
+        match self.shell.filter(|shell| shell.ready) {
+            Some(shell) => messages
+                .into_iter()
+                .map(|message| Output::Send(shell.connection, message))
+                .collect(),
+            None => Vec::new(),
+        }
     }
 }
 
@@ -500,7 +504,10 @@ mod tests {
         else {
             panic!("refused: {outputs:?}");
         };
-        assert!(reason.contains("protocol 2"), "{reason}");
+        assert!(
+            reason.contains(&format!("protocol {}", PROTOCOL + 1)),
+            "{reason}"
+        );
         assert!(session.shell.is_none());
     }
 
@@ -690,65 +697,33 @@ mod tests {
     }
 
     #[test]
-    fn when_a_window_is_shown_and_placed_then_it_gets_its_frame_before_it_is_shown() {
+    fn when_a_step_has_orders_then_they_go_together_after_the_other_messages() {
         let mut session = ready_session();
-        let window = WindowId::new("1");
-        let frame = udspace_core::layout::Rect::new(0, 32, 960, 1048);
+        let window = |id: &str| WindowId::new(id);
         let outputs = session.carry_out(vec![
-            Effect::Hide(WindowId::new("2")),
-            Effect::Show(window.clone()),
-            Effect::SetFrame {
-                window: window.clone(),
-                frame,
-            },
-            Effect::Focus(window),
+            Effect::Hide(window("2")),
+            Effect::ShowMessage("hello".to_owned()),
+            Effect::Show(window("1")),
+            Effect::Focus(window("1")),
         ]);
-        let sent: Vec<_> = outputs
-            .into_iter()
-            .map(|output| match output {
-                Output::Send(1, message) => message,
-                other => panic!("sent to the extension: {other:?}"),
-            })
-            .collect();
         let id = |id: &str| id.to_owned();
-        assert_eq!(
-            sent,
-            vec![
-                ToShell::Hide { window: id("2") },
-                ToShell::SetFrame {
-                    window: id("1"),
-                    frame: frame.into()
-                },
-                ToShell::Show { window: id("1") },
-                ToShell::Focus { window: id("1") },
-            ]
-        );
-    }
-
-    #[test]
-    fn when_a_window_is_shown_and_not_placed_then_it_is_shown_where_the_core_said() {
-        let mut session = ready_session();
-        let outputs = session.carry_out(vec![
-            Effect::Show(WindowId::new("1")),
-            Effect::Focus(WindowId::new("1")),
-        ]);
         assert_eq!(
             outputs,
             vec![
+                Output::Send(1, ToShell::Message { text: id("hello") }),
                 Output::Send(
                     1,
-                    ToShell::Show {
-                        window: "1".to_owned()
-                    }
-                ),
-                Output::Send(
-                    1,
-                    ToShell::Focus {
-                        window: "1".to_owned()
+                    ToShell::Orders {
+                        orders: vec![
+                            ToShell::Hide { window: id("2") },
+                            ToShell::Show { window: id("1") },
+                            ToShell::Focus { window: id("1") },
+                        ]
                     }
                 ),
             ]
         );
+        assert_eq!(session.carry_out(Vec::new()), Vec::new(), "no empty batch");
     }
 
     #[test]

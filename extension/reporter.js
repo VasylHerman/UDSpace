@@ -10,6 +10,7 @@ import Shell from 'gi://Shell';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import { minimize } from './actions.js';
 import { Reports, appIdOf, enumName, monitorNames, windowState } from './reports.js';
 
 /** @typedef {import('./reports.js').Window} Window */
@@ -38,6 +39,13 @@ export const FIRST_CHANGE_MS = 500;
  */
 export const PARENT_CHECK_MS = 1000;
 
+/**
+ * How long a window the extension hid and someone else showed may take to get focus, in
+ * milliseconds. The window switcher and the overview show a window and focus it at once; an
+ * application that shows its own window does not focus it, and the window is hidden again.
+ */
+export const FOCUS_WAIT_MS = 250;
+
 /** The signals of the window properties that change its description or its state. */
 const WINDOW_NOTIFICATIONS = [
     'notify::title',
@@ -64,6 +72,8 @@ class Tracked {
     openTimer = 0;
     /** The timer that reports the frame once it stopped changing. */
     settleTimer = 0;
+    /** The timer that hides the window again when it was shown by someone else and got no focus. */
+    focusTimer = 0;
 }
 
 /**
@@ -86,6 +96,8 @@ export class Reporter {
     #snapshotWanted = false;
     /** The timer that looks at the parents of the windows. */
     #parentTimer = 0;
+    /** Focus reports are held back: a batch of orders is carried out. */
+    #holding = false;
 
     /**
      * @param {(line: string) => void} send - sends one whole line to UDSpace
@@ -168,6 +180,27 @@ export class Reporter {
             this.#settle(tracked, FIRST_CHANGE_MS);
     }
 
+    /** Holds back focus reports while a batch of orders is carried out. */
+    hold() {
+        this.#holding = true;
+    }
+
+    /**
+     * A batch of orders was carried out. When `report`, the focus is reported as the user moved
+     * it; else the window with focus now is the one UDSpace knows of, and nothing is reported.
+     *
+     * @param {boolean} report
+     */
+    release(report) {
+        this.#holding = false;
+        if (report) {
+            this.#reportFocus();
+            return;
+        }
+        const focus = global.display.focus_window;
+        this.#reports.assumeFocus(focus ? windowId(focus) : null);
+    }
+
     /**
      * A window the extension hid was shown again. It takes the frame asked for while it was
      * hidden now, and that frame is reported once it stopped changing.
@@ -217,7 +250,8 @@ export class Reporter {
         // A window the extension hid and that the user shows through the shell, as by picking it
         // in the window switcher, is not hidden by the extension any more.
         on('notify::minimized', () => {
-            this.#hidden.minimizedChanged(windowId(window), window.minimized);
+            if (this.#hidden.minimizedChanged(windowId(window), window.minimized))
+                this.#waitForFocus(tracked);
             this.#reportState(window);
         });
         for (const name of STATE_NOTIFICATIONS)
@@ -229,6 +263,22 @@ export class Reporter {
         tracked.openTimer = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
             tracked.openTimer = 0;
             this.#open(tracked);
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    /**
+     * A window the extension hid was shown by someone else. When it gets focus in a moment, the
+     * user picked it; when it does not, its application showed it, and it is hidden again.
+     *
+     * @param {Tracked} tracked
+     */
+    #waitForFocus(tracked) {
+        this.#clearTimer(tracked, 'focusTimer');
+        tracked.focusTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, FOCUS_WAIT_MS, () => {
+            tracked.focusTimer = 0;
+            if (this.#hidden.waitOver(windowId(tracked.window)) && !tracked.window.minimized)
+                minimize(tracked.window);
             return GLib.SOURCE_REMOVE;
         });
     }
@@ -280,11 +330,12 @@ export class Reporter {
         tracked.signals = [];
         this.#clearTimer(tracked, 'openTimer');
         this.#clearTimer(tracked, 'settleTimer');
+        this.#clearTimer(tracked, 'focusTimer');
     }
 
     /**
      * @param {Tracked} tracked
-     * @param {'openTimer' | 'settleTimer'} timer
+     * @param {'openTimer' | 'settleTimer' | 'focusTimer'} timer
      */
     #clearTimer(tracked, timer) {
         if (tracked[timer] !== 0) {
@@ -309,8 +360,20 @@ export class Reporter {
     }
 
     #reportFocus() {
+        if (this.#holding)
+            return;
         const focus = global.display.focus_window;
-        this.#sendAll(this.#reports.focused(focus ? windowId(focus) : null));
+        const id = focus ? windowId(focus) : null;
+        // A window the extension hid got focus: the user picked it in the window switcher or the
+        // overview. It is reported even when UDSpace knows it as focused, so that UDSpace shows
+        // its workspace.
+        const picked = id !== null && this.#hidden.focused(id);
+        if (picked && focus !== null) {
+            const tracked = this.#tracked.get(focus);
+            if (tracked !== undefined)
+                this.#clearTimer(tracked, 'focusTimer');
+        }
+        this.#sendAll(this.#reports.focused(id, picked));
     }
 
     #reportMonitors() {

@@ -166,9 +166,25 @@ impl FakeShell {
                     self.focused = Some(window.clone());
                 }
             }
+            ToShell::Orders { orders } => return self.batch(orders),
             ToShell::Hide { window } | ToShell::Show { window } => {
+                let hide = matches!(message, ToShell::Hide { .. });
                 if let Some(known) = self.windows.get_mut(window) {
-                    known.hidden = matches!(message, ToShell::Hide { .. });
+                    known.hidden = hide;
+                }
+                // Minimizing the window with focus makes GNOME give focus to the topmost window
+                // of its workspace, on any monitor.
+                if hide && self.focused.as_ref() == Some(window) {
+                    self.focused = self
+                        .windows
+                        .values()
+                        .rev()
+                        .find(|other| {
+                            other.window.id != *window
+                                && !other.hidden
+                                && other.window.state != State::Minimized
+                        })
+                        .map(|other| other.window.id.clone());
                 }
             }
             ToShell::Close { window } => {
@@ -187,6 +203,52 @@ impl FakeShell {
             | ToShell::MoveFullscreen { .. } => {}
         }
         Vec::new()
+    }
+
+    /// Carries out the orders of one step as the extension does: frames and shows, then the
+    /// focus asked for, then the hides, with focus reports held back. When the window with focus
+    /// is hidden and no focus was asked for, focus is taken away first. Afterwards the focus is
+    /// reported only when the batch did not cause it.
+    fn batch(&mut self, orders: &[ToShell]) -> Vec<FromShell> {
+        let rank = |order: &ToShell| match order {
+            ToShell::SetFrame { .. } => 0,
+            ToShell::Show { .. } => 1,
+            ToShell::Focus { .. } => 3,
+            ToShell::Hide { .. } => 4,
+            _ => 2,
+        };
+        let mut sequence: Vec<&ToShell> = orders.iter().collect();
+        sequence.sort_by_key(|order| rank(order));
+        let asked = orders
+            .iter()
+            .filter_map(|order| match order {
+                ToShell::Focus { window } => Some(window.clone()),
+                _ => None,
+            })
+            .next_back();
+        let before = self.focused.clone();
+        let mut hid_focused = false;
+        let mut reports = Vec::new();
+        for order in sequence {
+            if let ToShell::Hide { window } = order {
+                if asked.is_none() && self.focused.as_ref() == Some(window) {
+                    self.focused = None;
+                }
+                hid_focused |= self.focused.as_ref() == Some(window);
+            }
+            reports.extend(self.received(order));
+        }
+        let now = self.focused.clone();
+        if now != asked && now.is_some() {
+            if !hid_focused && now != before {
+                reports.push(FromShell::WindowFocused {
+                    window: now.unwrap_or_default(),
+                });
+            } else if hid_focused && asked.is_none() {
+                self.focused = None;
+            }
+        }
+        reports
     }
 
     /// What the extension does when the connection ends: it shows every window it hid and
@@ -354,7 +416,10 @@ fn carry_out(session: &mut Session, shell: &mut FakeShell, outputs: Vec<Output>)
                     shell.sent(&report);
                     outputs.extend(session.line(1, &report.encode()));
                 }
-                got.push(message);
+                match message {
+                    ToShell::Orders { orders } => got.extend(orders),
+                    message => got.push(message),
+                }
             }
             other => panic!("unexpected: {other:?}"),
         }
@@ -383,8 +448,9 @@ fn window_of(message: &ToShell) -> Option<&str> {
     }
 }
 
-#[test]
-fn when_a_workspace_is_switched_on_one_monitor_then_the_other_monitor_is_left_alone() {
+/// Two monitors with Notes focused on the first and Sketch on the second, each on its own
+/// workspace. Returns the workspace of each window.
+fn two_monitors() -> (Session, FakeShell, BTreeMap<String, String>) {
     let mut session = session();
     let mut shell = FakeShell::default();
     let recorded = recorded();
@@ -412,6 +478,53 @@ fn when_a_workspace_is_switched_on_one_monitor_then_the_other_monitor_is_left_al
         before[NOTES], before[SKETCH],
         "one window on each monitor: {before:?}"
     );
+    (session, shell, before)
+}
+
+/// The monitor the core has focused, from `list-monitors --json`.
+fn focused_monitor(session: &mut Session) -> String {
+    let (listed, _) = session.command(&["list-monitors".to_owned(), "--json".to_owned()]);
+    let monitors: Vec<Value> = serde_json::from_str(&listed.stdout).expect("JSON");
+    monitors
+        .iter()
+        .find(|monitor| monitor["focused"] == true)
+        .and_then(|monitor| monitor["id"].as_str())
+        .unwrap_or_default()
+        .to_owned()
+}
+
+#[test]
+fn when_one_monitor_shows_an_empty_workspace_then_focus_stays_on_that_monitor() {
+    let (mut session, mut shell, before) = two_monitors();
+    let first = focused_monitor(&mut session);
+    let sent = run(&mut session, &mut shell, "workspace 3");
+    assert!(shell.windows[NOTES].hidden);
+    // GNOME would have given focus to Sketch on the other monitor; the extension took it away.
+    assert_eq!(shell.focused, None);
+    assert!(
+        !sent
+            .iter()
+            .any(|message| window_of(message) == Some(SKETCH)),
+        "{sent:?}"
+    );
+    assert_eq!(focused_monitor(&mut session), first);
+    // A new window opens on the monitor the user is on.
+    shell.open("2700537500", "org.udspace.Notes");
+    let opened = FromShell::WindowOpened {
+        window: shell.windows["2700537500"].window.clone(),
+    };
+    play(&mut session, &mut shell, &opened);
+    let (listed, _) = session.command(&list_windows());
+    let now = workspaces(&listed.stdout);
+    assert_eq!(now["2700537500"], "3");
+    assert_eq!(now[SKETCH], before[SKETCH]);
+    assert_eq!(focused_monitor(&mut session), first);
+    assert_eq!(disagreements(&listed.stdout, &shell), Vec::<String>::new());
+}
+
+#[test]
+fn when_a_workspace_is_switched_on_one_monitor_then_the_other_monitor_is_left_alone() {
+    let (mut session, mut shell, before) = two_monitors();
     let sketch_frame = shell.windows[SKETCH].window.frame;
 
     // A workspace of its own for a new window on the first monitor.

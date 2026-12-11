@@ -35,7 +35,11 @@ leaves the windows of the other monitors where they are.
 - A window of a workspace that is not shown is minimized, without the animation. Its application
   sees it minimized: some applications pause video or stop drawing until it is shown again.
 - A hidden window stays in the window switcher and in the overview. Picking it there shows its
-  workspace on its monitor and focuses it.
+  workspace on its monitor and focuses it. An application that shows its own hidden window,
+  without your picking it, does not bring it over the workspace you are looking at: UDSpace
+  hides it again.
+- Switching a monitor to an empty workspace keeps the focus on that monitor, so the next window
+  you open appears there.
 - A window you minimize yourself stays minimized when its workspace is shown again.
 - When UDSpace quits or the extension is turned off, every window it hid is shown again. UDSpace
   hides them again when it is back.

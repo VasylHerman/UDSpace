@@ -268,20 +268,32 @@ export class Reports {
     /**
      * The window with keyboard focus, or null when none has it. A window that was not reported
      * yet is reported as focused when it is. A window that gets focus again after no window had
-     * it is reported again: its workspace may have been hidden in between, and the focus report
-     * is how UDSpace hears that the user picked it in the window switcher or the overview.
+     * it is reported again.
      *
      * @param {string | null} id
+     * @param {boolean} [again] - report it also when it is the window reported last: the user
+     *   picked a hidden window, and UDSpace must show its workspace
      * @returns {string[]}
      */
-    focused(id) {
+    focused(id, again = false) {
         this.#focus = id;
         if (id === null)
             this.#reportedFocus = null;
-        if (id === null || id === this.#reportedFocus || !this.#windows.has(id))
+        if (id === null || (id === this.#reportedFocus && !again) || !this.#windows.has(id))
             return [];
         this.#reportedFocus = id;
         return [encode('window_focused', { window: id })];
+    }
+
+    /**
+     * The window with keyboard focus, or null, is the one UDSpace knows of: it asked for it.
+     * Nothing is reported.
+     *
+     * @param {string | null} id
+     */
+    assumeFocus(id) {
+        this.#focus = id;
+        this.#reportedFocus = id !== null && this.#windows.has(id) ? id : null;
     }
 
     /**

@@ -140,6 +140,25 @@ test('focus that moves to another window and back is reported each time', () => 
     assert.deepEqual(reports.focused(null), []);
 });
 
+test('a hidden window the user picks is reported focused even when it was focused last', () => {
+    const reports = new Reports();
+    reports.opened(window());
+    assert.deepEqual(names(reports.focused('7')), ['window_focused']);
+    assert.deepEqual(reports.focused('7'), []);
+    assert.deepEqual(names(reports.focused('7', true)), ['window_focused']);
+});
+
+test('focus UDSpace asked for is taken as reported, and nothing is sent for it', () => {
+    const reports = new Reports();
+    reports.opened(window());
+    reports.opened(window({ id: '8' }));
+    reports.focused('7');
+    reports.assumeFocus('8');
+    assert.deepEqual(reports.focused('8'), [], 'UDSpace knows it');
+    reports.assumeFocus(null);
+    assert.deepEqual(names(reports.focused('8')), ['window_focused']);
+});
+
 test('a window that gets focus again after no window had it is reported again', () => {
     const reports = new Reports();
     reports.opened(window());

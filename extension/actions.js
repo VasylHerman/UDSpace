@@ -1,6 +1,11 @@
 // Carries out the orders of UDSpace that place, focus, hide, show and close windows and move the
 // pointer.
 //
+// UDSpace sends the orders of one step together, in an `orders` message, and they are carried
+// out as one batch: see `sequence` in `orders.js` for the order of the calls. While a batch is
+// carried out the reporter holds back focus reports, so that focus the shell moved because of a
+// hide is never reported as if the user had moved it.
+//
 // The frame a window really takes is reported by `reporter.js`, which is told about every frame
 // asked for and every window shown again. Nothing here waits: every call of the shell returns at
 // once.
@@ -10,9 +15,20 @@ import Meta from 'gi://Meta';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import { ORDERS, contains, placementCalls, readOrder } from './orders.js';
+import {
+    ORDERS,
+    askedFocus,
+    contains,
+    focusAfterBatch,
+    placementCalls,
+    readOrder,
+    readOrders,
+    sequence,
+    unfocusBeforeHides,
+} from './orders.js';
 
 /** @typedef {import('./orders.js').Frame} Frame */
+/** @typedef {import('./orders.js').Order} Order */
 /** @typedef {import('./hidden.js').Hidden} Hidden */
 
 /**
@@ -21,6 +37,9 @@ import { ORDERS, contains, placementCalls, readOrder } from './orders.js';
  * @typedef {object} Placed
  * @property {(window: Meta.Window, frame: Frame) => void} placed - a window was asked for a frame
  * @property {(window: Meta.Window) => void} shown - a window the extension hid was shown again
+ * @property {() => void} hold - hold back focus reports: a batch starts
+ * @property {(report: boolean) => void} release - a batch ended: report the focus now when
+ *   `report`, else take it as known to UDSpace
  */
 
 /**
@@ -55,22 +74,66 @@ export class Actions {
     }
 
     /**
-     * Carries out a message of UDSpace when it is one of these orders. Returns false for any
-     * other message, so its owner can pass it on. An order for a window that is gone is left
-     * out.
+     * Carries out a message of UDSpace when it is a batch of orders or one order. Returns false
+     * for any other message, so its owner can pass it on. An order for a window that is gone is
+     * left out.
      *
      * @param {string} name
      * @param {unknown} body
      * @returns {boolean}
      */
     handle(name, body) {
+        if (name === 'orders') {
+            const read = readOrders(body);
+            if (read === null) {
+                console.log('UDSpace: the orders are not as the protocol says; they are left out');
+                return true;
+            }
+            for (const invalid of read.invalid)
+                console.log(`UDSpace: the order "${invalid}" is not as the protocol says; it is left out`);
+            this.#batch(read.orders);
+            return true;
+        }
         if (!(/** @type {readonly string[]} */ (ORDERS)).includes(name))
             return false;
         const order = readOrder(name, body);
-        if (order === null) {
+        if (order === null)
             console.log(`UDSpace: the order "${name}" is not as the protocol says; it is left out`);
-            return true;
+        else
+            this.#batch([order]);
+        return true;
+    }
+
+    /**
+     * Carries out the orders of one step of UDSpace, with focus reports held back.
+     *
+     * @param {Order[]} orders
+     */
+    #batch(orders) {
+        const asked = askedFocus(orders);
+        const display = global.display;
+        let hidFocused = false;
+        this.#reporter.hold();
+        try {
+            for (const order of sequence(orders)) {
+                if (order.kind === 'hide' && unfocusBeforeHides({
+                    asked, focused: focusedId(), orders: [order],
+                }))
+                    display.unset_input_focus(global.get_current_time());
+                if (order.kind === 'hide' && focusedId() === order.window)
+                    hidFocused = true;
+                this.#carryOut(order);
+            }
+        } finally {
+            const action = focusAfterBatch({ asked, now: focusedId(), hidFocused });
+            if (action === 'unfocus')
+                display.unset_input_focus(global.get_current_time());
+            this.#reporter.release(action === 'report');
         }
+    }
+
+    /** @param {Order} order */
+    #carryOut(order) {
         switch (order.kind) {
         case 'set_frame': {
             const window = findWindow(order.window);
@@ -103,7 +166,6 @@ export class Actions {
             movePointer(order.x, order.y, order.unlessWithin);
             break;
         }
-        return true;
     }
 
     /**
@@ -161,12 +223,22 @@ function isMaximized(window) {
 }
 
 /**
+ * The number of the window with keyboard focus, or null when none has it.
+ *
+ * @returns {string | null}
+ */
+function focusedId() {
+    const focus = global.display.focus_window;
+    return focus ? String(focus.get_id()) : null;
+}
+
+/**
  * Minimizes a window without the animation, which would show it shrinking at every switch of
  * workspace.
  *
  * @param {Meta.Window} window
  */
-function minimize(window) {
+export function minimize(window) {
     skipEffect(window);
     window.minimize();
 }
