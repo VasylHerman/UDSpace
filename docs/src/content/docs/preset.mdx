@@ -1,0 +1,72 @@
+---
+title: "The fast preset for macOS"
+---
+
+import { Code } from '@astrojs/starlight/components';
+import preset from '../../../public/preset.toml?raw';
+
+One preset, two steps, about a minute: macOS stops animating, the Dock gets out of the way, and
+every application is one key away. It is the setup UDSpace is developed with.
+
+| Before | After |
+| --- | --- |
+| The desktop slides when you go to a window in the full screen of macOS. | The screen changes with a short fade. |
+| The Dock takes a strip of every screen. | The Dock is hidden and tiny; the tiles get its room. |
+| Mission Control shows parked windows as tiny thumbnails in a corner. | Large windows, grouped by application. |
+| You look for a window. | `alt-s` is Slack, `alt-m` is Mail, `alt-1` the browser, `alt-2` the editor. |
+
+## 1. Set up macOS
+
+```sh
+defaults write com.apple.universalaccess reduceMotion -bool true
+defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
+defaults write com.apple.dock expose-group-apps -bool true
+defaults write com.apple.dock autohide -bool true
+defaults write com.apple.dock tilesize -int 16
+killall Dock
+```
+
+The first two lines are **Reduce motion**, the third is **Group windows by application**, the last
+two hide the Dock and make it as small as macOS allows. All of them are also switches in System
+Settings, under Accessibility → Display and Desktop & Dock.
+
+## 2. Take the config
+
+A config you already have is kept next to the new one, as `udspace.toml.before-preset`.
+
+```sh
+mkdir -p ~/.config/udspace && cd ~/.config/udspace
+[ -e udspace.toml ] && mv udspace.toml udspace.toml.before-preset
+curl -fsSL https://vasylherman.github.io/UDSpace/preset.toml -o udspace.toml
+udspace --check-config
+```
+
+UDSpace reads the file as soon as it is saved. Then change the applications at the end of the file
+to yours: `udspace focused-app-id` prints the identifier of the application in front.
+
+## What is in the config
+
+Workspaces are named after the keys that show them, and each application opens on its own: `alt`
+and a key shows a workspace, `alt-shift` and a key sends the focused window there. A workspace
+shows one window at a time until you ask for tiles with `alt-slash`.
+[Configuration](../configuration/) explains every setting.
+
+<Code code={preset} lang="toml" title="~/.config/udspace/udspace.toml" />
+
+## Undo
+
+```sh
+defaults delete com.apple.universalaccess reduceMotion
+defaults delete com.apple.Accessibility ReduceMotionEnabled
+defaults delete com.apple.dock expose-group-apps
+defaults delete com.apple.dock autohide
+defaults delete com.apple.dock tilesize
+killall Dock
+```
+
+For the config, put yours back, or only delete the file to get the built-in config:
+
+```sh
+cd ~/.config/udspace && rm udspace.toml
+[ -e udspace.toml.before-preset ] && mv udspace.toml.before-preset udspace.toml
+```

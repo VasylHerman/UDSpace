@@ -54,6 +54,11 @@ udspace --check-permission
 - UDSpace has no Dock icon. It shows the active workspace in the menu bar; see
   [Menu-bar icon](../menu-bar/).
 
+## The fast preset
+
+A few settings of macOS and one config remove the animations, hide the Dock and put every
+application one key away: [The fast preset for macOS](../preset/).
+
 ## Stop UDSpace
 
 Choose **Quit UDSpace** in the menu of the menu-bar icon, or run:

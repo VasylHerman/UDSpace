@@ -1,15 +1,15 @@
 ---
 title: UDSpace
-description: A keyboard-driven tiling window manager written in Rust.
+description: Every window one key away. A keyboard-driven tiling window manager for macOS and Ubuntu, written in Rust.
 template: splash
 hero:
-  tagline: A keyboard-driven tiling window manager written in Rust. Windows never overlap, workspaces switch instantly, and everything is set in one plain text file.
+  tagline: Every window one key away. Press a key and the application is in front of you, with no animation and no searching. Windows never overlap, and everything is set in one plain text file.
   actions:
     - text: Install
       link: install/
       icon: right-arrow
-    - text: Configuration
-      link: configuration/
+    - text: The fast preset
+      link: preset/
       variant: secondary
     - text: View on GitHub
       link: https://github.com/VasylHerman/UDSpace
@@ -18,6 +18,18 @@ hero:
 ---
 
 import { Card, CardGrid } from '@astrojs/starlight/components';
+
+## Stop arranging windows
+
+You press `alt-s` and Slack is there. `alt-m` is Mail, `alt-1` the browser, `alt-2` the editor.
+Nothing slides, nothing fades, nothing has to be found or dragged into place: UDSpace puts every
+window where it belongs and switches between them at once.
+
+- **Instant.** A workspace switch moves the windows itself, so macOS plays no animation.
+- **Yours in a minute.** [The fast preset](preset/) sets up macOS and gives you a config from
+  daily use: two steps, and one command each to undo.
+- **Safe.** No System Integrity Protection to turn off, no private system calls to break with
+  the next update of macOS. Quit UDSpace and every window is back on the screen.
 
 ## What v1 does
 
