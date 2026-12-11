@@ -133,7 +133,7 @@ and reminds you to take a break.
 const AM_ROWS: string[][] = [['kernel_task', '23.0', '44:39:28.69', '867', '1,470', '0', 'root', ''], ['WindowServer', '17.8', '63:07:28.02', '32', '151', '449', '_windowserver', ''], ['Google Chrome', '9.5', '11:42:05.11', '53', '42', '707', 'user', '#1a73e8'], ['coreaudiod', '8.4', '10:23:49.38', '8', '50', '636', '_coreaudiod', ''], ['Virtual Machine Service for Docker', '8.3', '28:01:42.29', '33', '377', '82375', 'user', '#ccc'], ['trustd', '5.1', '12:10:00.93', '5', '0', '1387', '_trustd', ''], ['Activity Monitor', '3.8', '7:19:18.93', '16', '8', '754', 'user', '#1d1d1f'], ['iTerm2', '3.6', '8:53:43.90', '8', '10', '68680', 'user', '#000'], ['launchd', '3.3', '3:31:42.23', '4', '0', '1', 'root', ''], ['Google Chrome Helper (Renderer)', '3.1', '10:18:25.43', '34', '131', '1075', 'user', ''], ['WhatsApp', '3.0', '1:02:34.77', '50', '331', '18695', 'user', '#25d366'], ['Slack', '2.4', '2:26:20.29', '20', '41', '23754', 'user', '#4a154b'], ['mds_stores', '2.1', '7:14:14.15', '7', '0', '518', '_mds_stores', ''], ['IntelliJ IDEA', '2.0', '1:40:15.48', '122', '54', '76933', 'user', '#e8456b'], ['mds', '1.4', '7:16:16.18', '8', '13', '407', 'root', ''], ['photoanalysisd', '1.2', '30:48.03', '6', '0', '662', 'user', ''], ['Finder', '0.9', '2:10:44.51', '12', '5', '701', 'user', '#3f8ef3'], ['Mail', '0.6', '1:05:12.33', '18', '9', '2210', 'user', '#3d9cf0'], ['udspace', '0.3', '0:42:10.07', '9', '2', '61234', 'user', '#ff7a45'], ['Telegram', '0.2', '0:31:02.40', '24', '6', '5120', 'user', '#2aabee']];
 ---
 <figure class="demo not-content" tabindex="-1" data-demo data-spaces={JSON.stringify(SPACES)} data-start={START}>
-  <div class="screen" aria-label={T.screen}>
+  <div class="screen" role="region" aria-label={T.screen}>
     <div class="menubar">
       <span class="strip">
         {SPACES.map((s) => <button type="button" data-key={s.key.toLowerCase()} data-strip={s.key} title={s.label}>{s.key}</button>)}
@@ -1596,7 +1596,7 @@ const AM_ROWS: string[][] = [['kernel_task', '23.0', '44:39:28.69', '867', '1,47
     const runKeys = (keys: string[], scroll: boolean) => {
       timers.forEach(clearTimeout);
       timers = [];
-      if (paused) setPaused(false);
+      if (paused) start();
       // A first key that names the workspace on screen would toggle it. When it only leads to the workspace for
       // the keys after it (⌥1 before ⌥/), skip it. When the switch is the point (⌥S, or ⌥2 twice), go to another
       // workspace first, as a visible key press, so a repeated card shows the switch every time.
@@ -1689,7 +1689,7 @@ const AM_ROWS: string[][] = [['kernel_task', '23.0', '44:39:28.69', '867', '1,47
     document.addEventListener('click', (e) => { if (!menu.hidden && !menu.contains(e.target as Node)) openMenu(false); });
     menu.querySelectorAll<HTMLElement>('[data-menu-ws]').forEach((l) => l.addEventListener('click', () => {
       openMenu(false);
-      if (paused) setPaused(false);
+      if (paused) start();
       act(l.dataset.menuWs!.toLowerCase());
     }));
     menu.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => openMenu(false)));
@@ -1710,12 +1710,15 @@ const AM_ROWS: string[][] = [['kernel_task', '23.0', '44:39:28.69', '867', '1,47
       indicator.hidden = true;
       startBtn.hidden = false;
     });
-    startBtn.addEventListener('click', () => {
+    // Starts UDSpace again after Pause or Quit: the Start button, a card and the menu all come here.
+    const start = () => {
+      const quit = !startBtn.hidden;
       startBtn.hidden = true;
       indicator.hidden = false;
       setPaused(false);
-      say('UDSpace started');
-    });
+      if (quit) say('UDSpace started');
+    };
+    startBtn.addEventListener('click', start);
 
     const act = (key: string) => {
       if (paused) return;
@@ -1741,8 +1744,10 @@ const AM_ROWS: string[][] = [['kernel_task', '23.0', '44:39:28.69', '867', '1,47
     codes.KeyL = 'l';
     let visible = false;
     new IntersectionObserver(([e]) => { visible = e.isIntersecting; }, { threshold: 0.3 }).observe(root);
+    const typing = (t: EventTarget | null) =>
+      t instanceof HTMLElement && (t.isContentEditable || t.matches('input, textarea, select'));
     window.addEventListener('keydown', (e) => {
-      if (!visible) return;
+      if (!visible || typing(e.target)) return;
       if (e.key === 'Alt') { holdAlt(true); return; }
       if (!e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
       holdAlt(true);
