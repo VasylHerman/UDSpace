@@ -1,0 +1,7 @@
+{
+  "uuid": "udspace-e2e@vasylherman.github.io",
+  "name": "UDSpace end-to-end helper",
+  "description": "Test only: lets mise run test:e2e run JavaScript in the shell. Never part of the package.",
+  "shell-version": ["46", "47", "48", "49", "50"],
+  "version-name": "1"
+}

@@ -1,0 +1,178 @@
+#!/usr/bin/env bash
+#MISE description="Install the .deb in the virtual machine of ext:session and run the end-to-end scenarios on GNOME: [24.04|26.04]"
+. "$(dirname "$0")/../../lib/common.sh"
+. "$ROOT/mise/lib/extension.sh"
+
+# The run installs UDSpace from its package, and nothing else, into the virtual machine of
+# ext:session, starts a fresh headless session with the extension of the package and a test-only
+# helper, and runs mise/e2e/run.py there. Whatever it changes in the machine it puts back, also
+# after a failure: the files it touches are saved first, the package is removed, and a session
+# that was running before is started again.
+
+release="$(ext_release "${1:-}")"
+vm="$(ext_vm "$release")"
+version="$(workspace_version)"
+uuid="$(ext_uuid)"
+helper="$ROOT/mise/e2e/helper"
+helper_uuid="$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).uuid' "$helper/metadata.json")"
+logs="$ROOT/target/e2e/$release"
+work=/tmp/udspace-e2e
+started=$SECONDS
+
+# The package is checked before the machine is touched.
+[[ -d "$ROOT/target/deb" ]] && ls "$ROOT/target/deb/udspace_${version}_"*.deb >/dev/null 2>&1 \
+  || die "target/deb holds no package of udspace $version; build it first with: mise run release:deb"
+
+ext_vm_up "$release"
+arch="$(ext_limit 30 limactl list --format '{{.Arch}}' "$vm" </dev/null)" || die "limactl list did not answer"
+case "$arch" in
+  aarch64) arch=arm64 ;;
+  x86_64) arch=amd64 ;;
+  *) die "$vm runs on $arch; the packages are for amd64 and arm64" ;;
+esac
+deb="$ROOT/target/deb/udspace_${version}_$arch.deb"
+[[ -f "$deb" ]] || die "target/deb holds no package of udspace $version for $arch; build it first with: mise run release:deb"
+(cd "$ROOT/target/deb" && shasum -a 256 -c "$(basename "$deb").sha256" >/dev/null) \
+  || die "$(basename "$deb") does not match its checksum; build it again with: mise run release:deb"
+
+# Functions for the scripts in the machine: what the run saves, and how it puts it back.
+read -r -d '' E2E_VM_LIB <<'LIB' || true
+WORK=/tmp/udspace-e2e
+BACKUP="$HOME/.cache/udspace-e2e-backup"
+UUID="$1"; HELPER_UUID="$2"
+# Every path the run may change, under the home directory.
+saved_paths() {
+  printf '%s\n' .config/dconf/user .config/udspace .local/state/udspace \
+    .config/systemd/user/udspace.service \
+    .config/systemd/user/graphical-session.target.wants/udspace.service \
+    ".local/share/gnome-shell/extensions/$UUID" ".local/share/gnome-shell/extensions/$HELPER_UUID"
+}
+# Stops UDSpace, the applications the run opened and the session.
+stop_all() {
+  systemctl --user stop udspace.service 2>/dev/null || true
+  pkill -x udspace 2>/dev/null || true
+  pkill -f '^xterm -T e2e-' 2>/dev/null || true
+  pkill -x gnome-text-edit 2>/dev/null || true
+  pkill -f '^gnome-shell --headless' 2>/dev/null || true
+  pkill -f '^xprop -root -spy' 2>/dev/null || true
+  for _ in $(seq 50); do pgrep -f '^gnome-shell --headless' >/dev/null || break; sleep 0.1; done
+  pkill -KILL -f '^gnome-shell --headless' 2>/dev/null || true
+}
+# Puts back what the last run saved, and removes the package when the run installed it.
+restore() {
+  [[ -d "$BACKUP" ]] || return 0
+  stop_all
+  if [[ -e "$BACKUP/package-installed-by-run" ]]; then
+    sudo DEBIAN_FRONTEND=noninteractive apt-get purge -yq udspace >/dev/null
+  fi
+  local state path
+  while read -r state path; do
+    rm -rf "${HOME:?}/$path"
+    if [[ "$state" == present ]]; then
+      mkdir -p "$(dirname "$HOME/$path")"
+      cp -a "$BACKUP/files/$path" "$HOME/$path"
+    fi
+  done < "$BACKUP/list"
+  systemctl --user daemon-reload 2>/dev/null || true
+  rm -rf "$BACKUP" "$WORK"
+  echo "==> put back what the run changed"
+}
+LIB
+
+# Copies a file or a folder into the work folder of the machine.
+copy_in() { ext_limit 60 limactl copy -r "$1" "$vm:$work/" </dev/null || die "could not copy $1 into $vm"; }
+
+finish() {
+  local status=$?
+  trap - EXIT
+  say "putting $vm back as it was"
+  mkdir -p "$logs"
+  ext_limit 60 limactl copy "$vm:$work/udspace.log" "$logs/udspace.log" </dev/null >/dev/null 2>&1 || true
+  ext_limit 60 limactl copy "$vm:.cache/udspace-session/shell.log" "$logs/shell.log" </dev/null >/dev/null 2>&1 || true
+  # Whether a session ran before the run is kept in the backup, so the first of a run that was
+  # cut off and the run after it decide the same.
+  had_session="$(ext_vm_run "$vm" 20 "$uuid" "$helper_uuid" \
+    <<<"$E2E_VM_LIB"$'\n''cat "$BACKUP/session-was-running" 2>/dev/null || true')" || had_session=""
+  ext_vm_run "$vm" 300 "$uuid" "$helper_uuid" <<<"$E2E_VM_LIB"$'\n'"restore" || status=1
+  if [[ "$had_session" == yes ]]; then
+    say "starting the session that ran before"
+    ext_session_start "$vm" "$uuid" || status=1
+  fi
+  say "logs of the run: target/e2e/$release/"
+  say "took $((SECONDS - started)) seconds"
+  exit "$status"
+}
+trap finish EXIT
+
+say "preparing $vm: saving what the run changes, installing $(basename "$deb")"
+ext_vm_run "$vm" 600 "$uuid" "$helper_uuid" <<SCRIPT
+$E2E_VM_LIB
+# Whether a session is running, to be started again at the end with the extension in the home
+# directory, as ext:session starts it. A run that was cut off left its backup and maybe its own
+# shell: then what that run recorded counts, and its backup is put back first.
+if [[ -e "\$BACKUP/session-was-running" ]]; then
+  session="\$(cat "\$BACKUP/session-was-running")"
+elif [[ -s "\$EXT_SESSION/bus" ]] && pgrep -f '^gnome-shell --headless' >/dev/null && ext_answers; then
+  session=yes
+else
+  session=no
+fi
+restore
+mkdir -p "\$BACKUP/files"
+: > "\$BACKUP/list"
+echo "\$session" > "\$BACKUP/session-was-running"
+if dpkg-query -W -f='\${Status}' udspace 2>/dev/null | grep -q 'ok installed'; then
+  echo "error: a udspace package is installed in this machine; the run installs its own." >&2
+  echo "Remove it first: limactl shell $vm sudo apt-get purge -y udspace" >&2
+  exit 1
+fi
+if pgrep -x udspace >/dev/null; then
+  echo "==> stopping a udspace that runs in the machine; the run does not start it again"
+fi
+stop_all
+# The applications the scenarios open, and the GObject bindings of Python for the driver.
+missing=()
+for package in xterm gnome-text-editor python3-gi; do
+  dpkg-query -W -f='\${Status}' "\$package" 2>/dev/null | grep -q 'ok installed' || missing+=("\$package")
+done
+if ((\${#missing[@]})); then
+  sudo apt-get update -q
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends "\${missing[@]}"
+fi
+while read -r path; do
+  if [[ -e "\$HOME/\$path" || -L "\$HOME/\$path" ]]; then
+    mkdir -p "\$(dirname "\$BACKUP/files/\$path")"
+    cp -a "\$HOME/\$path" "\$BACKUP/files/\$path"
+    echo "present \$path" >> "\$BACKUP/list"
+  else
+    echo "absent \$path" >> "\$BACKUP/list"
+  fi
+done < <(saved_paths)
+# From here on, restore puts everything back. Nothing of UDSpace stays in the home directory:
+# the shell has to find the extension of the package.
+rm -rf "\$HOME/.config/udspace" "\$HOME/.local/state/udspace" "\$HOME/.local/share/gnome-shell/extensions/\$UUID" \
+  "\$HOME/.config/systemd/user/udspace.service" \
+  "\$HOME/.config/systemd/user/graphical-session.target.wants/udspace.service"
+rm -rf "\$WORK" && mkdir -p "\$WORK"
+SCRIPT
+
+copy_in "$deb"
+copy_in "$helper"
+copy_in "$ROOT/mise/e2e/run.py"
+copy_in "$ROOT/crates/udspace-core/tests/fixtures/reference.toml"
+ext_vm_run "$vm" 300 "$(basename "$deb")" "$helper_uuid" <<'SCRIPT'
+touch "$HOME/.cache/udspace-e2e-backup/package-installed-by-run"
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq "/tmp/udspace-e2e/$1" >/dev/null
+mkdir -p "$HOME/.local/share/gnome-shell/extensions"
+cp -r /tmp/udspace-e2e/helper "$HOME/.local/share/gnome-shell/extensions/$2"
+echo "==> installed $(udspace --version) and the helper"
+SCRIPT
+
+say "starting a fresh session with the extension of the package"
+ext_session_start "$vm" "$uuid" "$helper_uuid"
+
+say "running the scenarios on Ubuntu $release"
+ext_vm_run "$vm" 600 <<'SCRIPT'
+ext_require_session
+python3 /tmp/udspace-e2e/run.py /tmp/udspace-e2e
+SCRIPT

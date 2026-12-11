@@ -25,6 +25,7 @@ mise tasks          # list every task
 | `mise run ext:install [release]` | Install the packed extension here on GNOME, or in the virtual machine of `ext:session`. |
 | `mise run ext:session [release]` | Start a headless GNOME session with two monitors and the extension in a virtual machine. |
 | `mise run ext:cycle [count] [release]` | Disable and enable the extension in that session and check the shell log stays clean. |
+| `mise run test:e2e [release]` | Install the `.deb` in that virtual machine and run the end-to-end scenarios on GNOME; not part of `ci`. |
 | `mise run docs:build` | Build this site, all languages, into `docs/dist`, and check its links. |
 | `mise run docs:check` | Check that each translated page matches the English page in structure. |
 | `mise run docs:links` | Check that every link inside the built site leads to a page. |
@@ -302,6 +303,56 @@ mise run ext:cycle            # disable and enable it ten times, then check the 
 
 On a machine that runs GNOME itself, `mise run ext:install` installs the extension there. Log out
 and in to load it, then enable it with `gnome-extensions enable udspace@vasylherman.github.io`.
+
+### The end-to-end run on Ubuntu
+
+`mise run test:e2e` checks a build the way a user gets it: the `.deb` of the current version,
+installed into the virtual machine of `ext:session`, in a fresh headless session with two
+monitors.
+
+```sh
+mise run release:deb          # once per version: the run installs this package and nothing else
+mise run test:e2e             # Ubuntu 26.04; or: mise run test:e2e 24.04
+```
+
+Run it on both releases before a release that changes the Linux backend, the extension or the
+package, and after an update of Ubuntu or GNOME in the virtual machines. It is not part of
+`mise run ci` and `mise run cicd` does not need it: it takes the virtual machines and about a
+minute for each release.
+
+- It refuses to start when `target/deb` holds no package of the current version for the
+  architecture of the virtual machine, or when the package does not match its checksum. It never
+  builds one itself.
+- It saves what it changes in the machine (the settings database, the config, state and user
+  service of UDSpace, and the extension in the home directory), installs the package, and starts
+  a session with the extension of the package and a test-only helper. At the end, also after a
+  failure, it removes the package and the helper, puts the saved files back and starts again a
+  session that was running before. A run that was cut off is put back by the next one before it
+  starts; whether a session was running is then taken from what the cut-off run saved, not from
+  the shell it left behind. Only the applications the scenarios open (`xterm`, `gnome-text-editor`) and the
+  GObject bindings of Python stay installed.
+- The scenarios are in `mise/e2e/run.py`, which runs inside the machine. They drive the shell
+  through its `Eval` call, which needs the unsafe mode of the shell; the helper extension in
+  `mise/e2e/helper/` turns it on for the length of the run. It is never part of the package.
+- Each check prints `PASS` or `FAIL`; the run fails when one check fails. The scenarios:
+  - the shell runs the extension of the package, not a copy in the home directory;
+  - the [reference config](https://github.com/VasylHerman/UDSpace/blob/main/crates/udspace-core/tests/fixtures/reference.toml)
+    places six windows, three on Wayland and three on X11, and UDSpace and the shell agree on
+    every frame;
+  - each of the two monitors switches workspaces alone, and the other keeps its windows where
+    they were;
+  - a key press, `alt-1` and `alt-3`, runs its command;
+  - a drag with the pointer swaps two windows;
+  - UDSpace quits from the top-bar menu, every window is shown and every key given back, and
+    after a new start the layout is back;
+  - the user service that `start-at-login` writes starts UDSpace with the same layout, and
+    stopping it shows every window and gives back every key.
+- A headless session has no lock screen, no login and no shell restart that keeps windows. The
+  run prints these as `NOT COVERED`; try them in a real session.
+- The headless shell starts in the overview with the pointer at 0,0, inside the barriers of the
+  hot corner. The run moves the pointer to the middle of the main monitor first and then closes
+  the overview; otherwise the hot corner opens the overview again and takes the keys.
+- The logs of UDSpace and the shell are copied to `target/e2e/<release>/`.
 
 ## Writing a scenario test
 
