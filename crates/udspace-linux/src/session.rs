@@ -20,7 +20,7 @@ use udspace_core::ipc::{Answer, EXIT_FAILED, EXIT_OK};
 use udspace_core::keys::KeyCombo;
 use udspace_core::menu::{self, DOCS, Status};
 use udspace_core::query;
-use udspace_core::saved::Saved;
+use udspace_core::saved::{self, Saved};
 use udspace_core::tree::WindowId;
 
 use crate::protocol::{self, FromShell, Greeting, MenuAction, PROTOCOL, ShellWindow, ToShell};
@@ -59,9 +59,10 @@ const CONFIG_PROBLEM: &str = "config";
 /// What the user is told while UDSpace cannot be set to start at login as the config says.
 const LOGIN_PROBLEM: &str = "login";
 
-/// How long after a change the layout is written down. Changes in that time are written
-/// together.
-pub const SAVE_AFTER: Duration = Duration::from_secs(3);
+/// How long after a change the layout is written down. Changes in that time, as the steps of
+/// one command or a burst of reports, are written together. UDSpace does not catch the signal
+/// that stops it, so this is also about the most it can lose when it is stopped: short.
+pub const SAVE_AFTER: Duration = Duration::from_millis(300);
 
 /// The connection that said hello.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,6 +98,10 @@ pub struct Session {
     /// Whether a snapshot was taken in: before it the core knows no window, and the layout is
     /// not written down, so that the saved one is not lost.
     scanned: bool,
+    /// The names of the workspaces of the layout UDSpace started with. The core leaves an empty
+    /// workspace that is not shown out of the layout it saves; one of these is kept in the file
+    /// with its monitor, so that a login, which starts without windows, does not lose it.
+    restored: Vec<String>,
     /// Writes the layout down.
     save: SaveLayout,
     /// The layout as last looked at.
@@ -133,6 +138,7 @@ impl Session {
                 )
             }),
             scanned: false,
+            restored: Vec::new(),
             save: Box::new(|_| {}),
             kept: None,
             save_at: None,
@@ -144,6 +150,11 @@ impl Session {
     /// Builds `saved`, the layout of the last run, out of the windows of the first snapshot.
     #[must_use]
     pub fn with_layout(mut self, saved: Saved) -> Self {
+        self.restored = saved
+            .workspaces
+            .iter()
+            .map(|workspace| workspace.name.clone())
+            .collect();
         self.engine.restore(saved);
         self
     }
@@ -174,7 +185,7 @@ impl Session {
         if !self.scanned {
             return None;
         }
-        let layout = self.engine.saved();
+        let layout = self.layout();
         if self.kept.as_ref() != Some(&layout) {
             self.kept = Some(layout);
             self.save_at.get_or_insert(now + SAVE_AFTER);
@@ -186,6 +197,37 @@ impl Session {
             }
         }
         self.save_at
+    }
+
+    /// The layout to write down: the one of the core, and each workspace UDSpace started with
+    /// that the core left out because it is empty and not shown, with the monitor it belongs to
+    /// now.
+    fn layout(&self) -> Saved {
+        let mut layout = self.engine.saved();
+        for name in &self.restored {
+            if layout.workspaces.iter().any(|kept| &kept.name == name) {
+                continue;
+            }
+            let Some(workspace) = self.engine.tree().workspace(name) else {
+                continue;
+            };
+            let Some(monitor) = self.engine.monitors().home_of(workspace) else {
+                continue;
+            };
+            layout.workspaces.push(saved::Workspace {
+                name: name.clone(),
+                monitor: Some(monitor.as_str().to_owned()),
+                shown: false,
+                root: saved::Node::Container {
+                    layout: "tiles".to_owned(),
+                    orientation: "horizontal".to_owned(),
+                    weight: 1.0,
+                    children: Vec::new(),
+                },
+                floating: Vec::new(),
+            });
+        }
+        layout
     }
 
     /// Makes the start at login agree with the setting, when it changed since it was applied.
