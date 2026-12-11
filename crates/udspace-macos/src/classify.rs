@@ -62,6 +62,9 @@ pub fn classify(window: &Attributes) -> Class {
         || window.minimize_button
         || window.zoom_button
         || window.fullscreen_button;
+    if is_picture_in_picture(window) {
+        return Class::Float;
+    }
     match window.subrole.as_str() {
         // An ordinary window is laid out when it can be: a window of a fixed size cannot take
         // the size of its place, and one without title bar buttons is a panel, such as the
@@ -77,6 +80,29 @@ pub fn classify(window: &Attributes) -> Class {
         _ if has_title_bar_button => Class::Float,
         _ => Class::Ignore,
     }
+}
+
+/// Browsers built on the same engine, by the start of their identifier. Only the first was
+/// recorded; the others draw the same window.
+const BROWSERS: [&str; 6] = [
+    "com.google.Chrome",
+    "org.chromium.Chromium",
+    "com.brave.Browser",
+    "com.microsoft.edgemac",
+    "com.vivaldi.Vivaldi",
+    "company.thebrowser.Browser",
+];
+
+/// Whether this is the small window a browser opens for a call or a video when its tab is not
+/// in front. It says it is an ordinary window; what gives it away is that every other window of
+/// these browsers has a button for fullscreen. Other applications have main windows without
+/// that button, so this holds for the browsers only.
+fn is_picture_in_picture(window: &Attributes) -> bool {
+    window.subrole == "AXStandardWindow"
+        && !window.fullscreen_button
+        && BROWSERS
+            .iter()
+            .any(|browser| window.app_id.starts_with(browser))
 }
 
 #[cfg(test)]

@@ -95,6 +95,25 @@
     }
   },
   {
+    "name": "browser: picture-in-picture window of a call",
+    "expect": "float",
+    "attributes": {
+      "app-id": "com.google.Chrome",
+      "close-button": true,
+      "fullscreen-button": false,
+      "height": 774,
+      "minimize-button": true,
+      "modal": false,
+      "movable": true,
+      "resizable": true,
+      "role": "AXWindow",
+      "subrole": "AXStandardWindow",
+      "title": "Meet - Weekly sync - Person",
+      "width": 1197,
+      "zoom-button": true
+    }
+  },
+  {
     "name": "calculator: fixed-size window",
     "expect": "float",
     "attributes": {
