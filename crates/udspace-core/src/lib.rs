@@ -18,6 +18,7 @@ pub mod menu;
 pub mod monitors;
 pub mod pattern;
 pub mod query;
+pub mod report;
 pub mod rules;
 pub mod saved;
 pub mod sim;

@@ -48,6 +48,14 @@ Click the text to open the menu.
 - **Open config** opens the config file in your text editor. When there is no file yet, UDSpace
   first writes one with the built-in config, so that you have something to edit.
 - **Open documentation** opens this site.
+- **Report a problem…** opens a new issue of UDSpace on GitHub in your browser, filled in with
+  what is needed to reproduce a problem: the version of UDSpace and of macOS, each monitor with
+  its size and the workspace it shows, the messages in the menu, and the windows of the shown
+  workspaces with their application identifier, workspace, frame and whether each is a dialog,
+  floats or is in the full screen of macOS. Window titles are left out: they hold file names and
+  other private text, and your home folder is written as `~`. Add what happened under **Steps**,
+  **Expected** and **Actual**, read the rest, and press **Submit**: nothing is sent before that.
+  When there are too many windows for one address, the list is cut and says so.
 - **Quit UDSpace** brings every window back into sight and ends UDSpace.
 
 ## The message panel
@@ -79,6 +87,7 @@ differences:
   **Resume** restores the layout and the key bindings.
 - **Open config** opens the config file in the application GNOME opens text files with, and
   **Open documentation** opens this site in your browser.
+- **Report a problem…** names the distribution of Linux instead of macOS.
 - **Quit UDSpace** ends UDSpace; every window it hid is shown again.
 - The messages are a config that could not be loaded or reloaded. Key combinations GNOME keeps
   for itself are told in a notification instead; see

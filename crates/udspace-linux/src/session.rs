@@ -20,6 +20,7 @@ use udspace_core::ipc::{Answer, EXIT_FAILED, EXIT_OK};
 use udspace_core::keys::KeyCombo;
 use udspace_core::menu::{self, DOCS, Status};
 use udspace_core::query;
+use udspace_core::report::{self, System};
 use udspace_core::saved::{self, Saved};
 use udspace_core::tree::WindowId;
 
@@ -810,6 +811,11 @@ impl Session {
             MenuAction::OpenDocs {} => self.send(vec![ToShell::OpenUrl {
                 url: DOCS.to_owned(),
             }]),
+            MenuAction::ReportProblem {} => {
+                let messages: Vec<String> = self.problems.values().cloned().collect();
+                let url = report::issue_url(&self.engine, &messages, &linux_system());
+                self.send(vec![ToShell::OpenUrl { url }])
+            }
             MenuAction::Quit {} => {
                 log("the user chose to quit");
                 vec![Output::Stop]
@@ -874,6 +880,23 @@ fn rules_applied(changed: usize) -> String {
 
 fn log(text: &str) {
     eprintln!("udspace: {text}");
+}
+
+/// The system, for a report of a problem: the name of the distribution from
+/// `/etc/os-release`, and the home folder.
+fn linux_system() -> System {
+    let name = std::fs::read_to_string("/etc/os-release")
+        .ok()
+        .and_then(|text| {
+            text.lines()
+                .find_map(|line| line.strip_prefix("PRETTY_NAME="))
+                .map(|name| name.trim_matches('"').to_owned())
+        })
+        .unwrap_or_else(|| "Linux".to_owned());
+    System {
+        name,
+        home: std::env::var("HOME").ok(),
+    }
 }
 
 #[cfg(test)]
@@ -1619,6 +1642,14 @@ mod tests {
                     url: DOCS.to_owned()
                 }
             )]
+        );
+        let report = choose(&mut session, MenuAction::ReportProblem {});
+        assert!(
+            matches!(
+                report.as_slice(),
+                [Output::Send(1, ToShell::OpenUrl { url })] if url.contains("/issues/new?body=")
+            ),
+            "{report:?}"
         );
         let mut session =
             ready_session().with_config_file(Box::new(|| Err("cannot create the file".to_owned())));

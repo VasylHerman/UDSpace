@@ -124,6 +124,9 @@ pub enum Action {
     OpenConfig,
     /// Open the documentation in a browser.
     OpenDocs,
+    /// Open a new issue in a browser, filled in with what is needed to reproduce a problem:
+    /// see [`crate::report`].
+    ReportProblem,
     /// End UDSpace.
     Quit,
 }
@@ -336,6 +339,7 @@ impl Status {
             ("Reload config", Action::ReloadConfig),
             ("Open config", Action::OpenConfig),
             ("Open documentation", Action::OpenDocs),
+            ("Report a problem…", Action::ReportProblem),
         ] {
             entries.push(Entry::Item {
                 title: title.to_owned(),
@@ -1029,6 +1033,7 @@ alt-shift-2 = ['workspace 2', 'mode main']
                 Action::ReloadConfig,
                 Action::OpenConfig,
                 Action::OpenDocs,
+                Action::ReportProblem,
                 Action::Quit,
             ]
         );
