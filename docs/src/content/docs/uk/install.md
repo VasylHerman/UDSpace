@@ -55,37 +55,10 @@ udspace --check-permission
 - UDSpace не має значка в Dock. Він показує активний робочий простір у рядку меню; дивіться
   [Значок у рядку меню](../menu-bar/).
 
-## Рекомендовані налаштування macOS
+## Швидкий набір налаштувань
 
-Кілька налаштувань macOS роблять роботу з UDSpace зручнішою. Виконайте один раз:
-
-```sh
-defaults write com.apple.universalaccess reduceMotion -bool true
-defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
-defaults write com.apple.dock expose-group-apps -bool true
-defaults write com.apple.dock autohide -bool true
-defaults write com.apple.dock tilesize -int 16
-killall Dock
-```
-
-| Налаштування | Що це дає |
-| --- | --- |
-| Reduce motion (перші два рядки) | Робочий стіл не з'їжджає вбік, коли ви перемикаєтеся на вікно в повноекранному режимі macOS або з нього: екран змінюється коротким згасанням. |
-| `expose-group-apps` | Mission Control показує вікна робочих просторів, яких не видно, у зручному розмірі, згруповані за застосунками, а не крихітними мініатюрами в кутку. |
-| `autohide`, `tilesize` | Dock ховається, доки вказівник не торкнеться його краю, тож плитки отримують його місце, а коли він з'являється, то має найменший розмір, який дозволяє macOS. |
-
-Ті самі перемикачі є в System Settings: **Accessibility → Display → Reduce motion** і
-**Desktop & Dock → Mission Control → Group windows by application**, а розмір Dock і
-**Automatically hide and show the Dock** — у **Desktop & Dock**. Щоб скасувати:
-
-```sh
-defaults delete com.apple.universalaccess reduceMotion
-defaults delete com.apple.Accessibility ReduceMotionEnabled
-defaults delete com.apple.dock expose-group-apps
-defaults delete com.apple.dock autohide
-defaults delete com.apple.dock tilesize
-killall Dock
-```
+Кілька налаштувань macOS і одна конфігурація прибирають анімації, ховають Dock і роблять кожен
+застосунок доступним за одну клавішу: [Швидкий набір налаштувань для macOS](../preset/).
 
 ## Зупинити UDSpace
 

@@ -1,0 +1,73 @@
+---
+title: "Швидкий набір налаштувань для macOS"
+---
+
+import { Code } from '@astrojs/starlight/components';
+import preset from '../../../../public/preset.toml?raw';
+
+Один набір, два кроки, близько хвилини: macOS перестає показувати анімації, Dock не заважає, а
+кожен застосунок — за одну клавішу. Саме з цими налаштуваннями розробляють UDSpace.
+
+| До | Після |
+| --- | --- |
+| Робочий стіл з'їжджає вбік, коли ви переходите до вікна в повноекранному режимі macOS. | Екран змінюється коротким згасанням. |
+| Dock забирає смугу на кожному екрані. | Dock схований і крихітний; його місце дістається плиткам. |
+| Mission Control показує припарковані вікна крихітними мініатюрами в кутку. | Великі вікна, згруповані за застосунками. |
+| Ви шукаєте вікно. | `alt-s` — це Slack, `alt-m` — Mail, `alt-1` — браузер, `alt-2` — редактор. |
+
+## 1. Налаштуйте macOS
+
+```sh
+defaults write com.apple.universalaccess reduceMotion -bool true
+defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
+defaults write com.apple.dock expose-group-apps -bool true
+defaults write com.apple.dock autohide -bool true
+defaults write com.apple.dock tilesize -int 16
+killall Dock
+```
+
+Перші два рядки — це **Reduce motion**, третій — **Group windows by application**, останні два
+ховають Dock і роблять його найменшим, який дозволяє macOS. Усе це також перемикачі в System
+Settings: Accessibility → Display і Desktop & Dock.
+
+## 2. Візьміть конфігурацію
+
+Конфігурація, яка у вас уже є, залишається поруч із новою під назвою `udspace.toml.before-preset`.
+
+```sh
+mkdir -p ~/.config/udspace && cd ~/.config/udspace
+[ -e udspace.toml ] && mv udspace.toml udspace.toml.before-preset
+curl -fsSL https://vasylherman.github.io/UDSpace/preset.toml -o udspace.toml
+udspace --check-config
+```
+
+UDSpace читає файл одразу після збереження. Потім замініть застосунки наприкінці файла на свої:
+`udspace focused-app-id` друкує ідентифікатор застосунку на передньому плані.
+
+## Що в конфігурації
+
+Робочі простори названо за клавішами, які їх показують, і кожен застосунок відкривається на
+своєму: `alt` і клавіша показує робочий простір, `alt-shift` і клавіша відправляє туди вікно у
+фокусі. Робочий простір показує одне вікно за раз, доки ви не попросите плитки клавішами
+`alt-slash`. Кожне налаштування пояснює сторінка [Конфігурація](../configuration/).
+
+<Code code={preset} lang="toml" title="~/.config/udspace/udspace.toml" />
+
+## Скасувати
+
+```sh
+defaults delete com.apple.universalaccess reduceMotion
+defaults delete com.apple.Accessibility ReduceMotionEnabled
+defaults delete com.apple.dock expose-group-apps
+defaults delete com.apple.dock autohide
+defaults delete com.apple.dock tilesize
+killall Dock
+```
+
+Щоб повернути конфігурацію, покладіть на місце свою або лише видаліть файл — тоді діятиме
+вбудована конфігурація:
+
+```sh
+cd ~/.config/udspace && rm udspace.toml
+[ -e udspace.toml.before-preset ] && mv udspace.toml.before-preset udspace.toml
+```
