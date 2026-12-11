@@ -39,14 +39,14 @@ docker run --rm \
   "$image" \
   bash -euo pipefail -c '
     # The C compiler of the machine already links for its own architecture; the other one
-    # needs a cross compiler.
+    # needs a cross compiler and the C library of that architecture to link against.
     case "$(dpkg --print-architecture)" in
-      arm64) cross=gcc-x86-64-linux-gnu ;;
-      amd64) cross=gcc-aarch64-linux-gnu ;;
+      arm64) cross="gcc-x86-64-linux-gnu libc6-dev-amd64-cross" ;;
+      amd64) cross="gcc-aarch64-linux-gnu libc6-dev-arm64-cross" ;;
       *) echo "error: the container runs on $(dpkg --print-architecture); use amd64 or arm64" >&2; exit 1 ;;
     esac
     apt-get update -qq
-    DEBIAN_FRONTEND=noninteractive apt-get install -yqq --no-install-recommends "$cross" >/dev/null
+    DEBIAN_FRONTEND=noninteractive apt-get install -yqq --no-install-recommends $cross >/dev/null
     rustup target add x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu >/dev/null 2>&1
 
     for arch in amd64 arm64; do
