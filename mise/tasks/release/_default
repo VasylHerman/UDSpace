@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-#MISE description="Tag the merged version and publish a GitHub release"
-. "$(dirname "$0")/../lib/common.sh"
+#MISE description="Tag the merged version and publish a GitHub release with the macOS app and the .deb packages"
+. "$(dirname "$0")/../../lib/common.sh"
 
 require_main_checkout
 [[ "$(current_branch)" == "main" ]] || die "release runs on main"
@@ -17,8 +17,17 @@ fi
 
 "$ROOT/mise/tasks/dist"
 artifact="$ROOT/target/dist/udspace-$new-macos-universal.tar.gz"
+# The .deb packages for Ubuntu are built in a Linux container, before anything is tagged, so a
+# release without a running container runtime stops here and publishes nothing.
+"$ROOT/mise/tasks/release/deb"
+debs=()
+for arch in amd64 arm64; do
+  deb="$ROOT/target/deb/udspace_${new}_$arch.deb"
+  [[ -f "$deb" && -f "$deb.sha256" ]] || die "the package $(basename "$deb") was not built"
+  debs+=("$deb" "$deb.sha256")
+done
 
 git -C "$ROOT" tag --annotate "v$new" --message "UDSpace $new"
 git -C "$ROOT" push --quiet origin "v$new"
-gh release create "v$new" -R "$REPO_SLUG" --title "v$new" --generate-notes "$artifact" "$artifact.sha256" >/dev/null
+gh release create "v$new" -R "$REPO_SLUG" --title "v$new" --generate-notes "$artifact" "$artifact.sha256" "${debs[@]}" >/dev/null
 say "released v$new: https://github.com/$REPO_SLUG/releases/tag/v$new"

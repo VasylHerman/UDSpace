@@ -12,7 +12,7 @@ if [[ "$(current_branch)" != "main" ]]; then
 else
   say "already on main: nothing to ship, releasing what is merged"
 fi
-"$tasks/release"
+"$tasks/release/_default"
 "$tasks/docs/deploy"
 "$tasks/brew/update"
 say "iteration finished: v$(workspace_version) is released, documented and in Homebrew"

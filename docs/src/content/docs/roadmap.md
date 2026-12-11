@@ -81,7 +81,7 @@ approach.
 | User service and start at login; windows shown and the layout kept when UDSpace stops | ✅ |
 | Lock screen: tried in a real session | ⬜ |
 | Per-platform config sections | ✅ |
-| `.deb` package | ⬜ |
+| `.deb` package with the binary and the shell extension | 🚧 |
 
 ## Windows 11
 

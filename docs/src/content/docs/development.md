@@ -33,7 +33,8 @@ mise tasks          # list every task
 | `mise run start <issue>` | Start an iteration: create the branch for an issue. |
 | `mise run ship` | Run `ci`, open a pull request that closes the issue, squash-merge it. |
 | `mise run dist` | Build, sign and package the universal `UDSpace.app` into `target/dist`. |
-| `mise run release` | Tag the merged version and publish a GitHub release. |
+| `mise run release` | Tag the merged version and publish a GitHub release with the macOS app and the `.deb` packages. |
+| `mise run release:deb` | Build the `.deb` packages for Ubuntu, `amd64` and `arm64`, into `target/deb`, in a Linux container. |
 | `mise run brew:update` | Point the Homebrew cask at the release of the current version. |
 | `mise run brew:cask <version> <sha256>` | Print the cask for a version, for testing it before a release. |
 | `mise run pr:check <number>` | Check someone else's pull request locally in a separate checkout. |

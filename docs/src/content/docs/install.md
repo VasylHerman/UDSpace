@@ -68,6 +68,33 @@ updating through Homebrew does the same, and so does UDSpace itself when a part 
 Only a forced end leaves windows out of sight: `kill -9`, or the computer losing power. Start
 UDSpace again and it takes those windows back into the layout.
 
+## Ubuntu (.deb)
+
+Each release has a `.deb` package for Ubuntu 24.04 and 26.04, for x86_64 (`amd64`) and ARM
+(`arm64`), on the [releases page](https://github.com/VasylHerman/UDSpace/releases). Download the
+one for your machine (`dpkg --print-architecture` tells which) and install it:
+
+```sh
+sudo apt install ./udspace_<version>_amd64.deb
+```
+
+The package installs two parts for every user of the machine: the `udspace` command in
+`/usr/bin`, and the GNOME Shell extension in
+`/usr/share/gnome-shell/extensions/udspace@vasylherman.github.io`. It installs no service:
+UDSpace starts itself at login only when you ask for that in the config.
+
+1. Log out and log in again, so that GNOME Shell finds the new extension.
+2. Enable the extension:
+
+   ```sh
+   gnome-extensions enable udspace@vasylherman.github.io
+   ```
+
+3. Start UDSpace with `udspace &`, or set `start-at-login = true` in the config and log in again:
+   UDSpace then writes and enables a systemd user service of its own. See [Linux](../linux/).
+
+To update, install the package of the new version the same way.
+
 ## Download
 
 Every version is on the [releases page](https://github.com/VasylHerman/UDSpace/releases), with a
@@ -89,6 +116,19 @@ The binary is written to `target/release/udspace`. `mise run dist` builds the si
 
 ## Uninstall
 
+On macOS:
+
 ```sh
 brew uninstall --cask udspace
 ```
+
+On Ubuntu, if you set `start-at-login = true`, first set it to `false` while UDSpace runs:
+UDSpace then disables and removes the user service it wrote in `~/.config/systemd/user`. The
+package does not know about that service, and removing the package leaves it behind. Then:
+
+```sh
+sudo apt remove udspace
+```
+
+This removes the `udspace` command and the extension. Log out and in to unload the extension
+from GNOME Shell.
