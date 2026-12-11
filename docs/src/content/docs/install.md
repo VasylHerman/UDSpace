@@ -91,7 +91,10 @@ UDSpace starts itself at login only when you ask for that in the config.
    ```
 
 3. Start UDSpace with `udspace &`, or set `start-at-login = true` in the config and log in again:
-   UDSpace then writes and enables a systemd user service of its own. See [Linux](../linux/).
+   UDSpace then writes and enables a systemd user service of its own.
+
+[Linux](../linux/#set-it-up) goes on from here to a config of your own, and lists the
+[supported versions](../linux/#supported-versions).
 
 To update, install the package of the new version the same way.
 

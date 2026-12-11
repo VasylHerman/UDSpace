@@ -63,8 +63,8 @@ UDSpace has reached version 1 on macOS. This page is the source of truth for wha
 
 ## Linux (Ubuntu Desktop)
 
-Milestone M5, in progress. See [Linux](../linux/) for the
-approach.
+Milestone M5, in progress. [Linux](../linux/) is the guide from install to a config of your own,
+with the supported versions.
 
 | Area | State |
 | --- | --- |
@@ -82,6 +82,8 @@ approach.
 | Lock screen: tried in a real session | ⬜ |
 | Per-platform config sections | ✅ |
 | `.deb` package with the binary and the shell extension | ✅ |
+| User guide for Linux and the table of supported versions | ✅ |
+| Tried on a clean Ubuntu Desktop by following the guide | ⬜ |
 
 ## Windows 11
 

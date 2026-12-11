@@ -2,7 +2,8 @@
 title: "Getting started"
 ---
 
-From nothing to a setup of your own in five steps.
+From nothing to a setup of your own in five steps. These steps are for macOS; on Ubuntu, follow
+[Linux](../linux/#set-it-up), which has the same steps for GNOME.
 
 ## 1. Install and start
 
