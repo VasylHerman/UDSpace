@@ -5,7 +5,7 @@ title: "Швидкий набір налаштувань для macOS"
 import { Code } from '@astrojs/starlight/components';
 import preset from '../../../../public/preset.toml?raw';
 
-Один набір, два кроки, близько хвилини: macOS перестає показувати анімації, Dock не заважає, а
+Один набір, одна команда, близько хвилини: macOS перестає показувати анімації, Dock не заважає, а
 кожен застосунок — за одну клавішу. Саме з цими налаштуваннями розробляють UDSpace.
 
 | До | Після |
@@ -15,7 +15,41 @@ import preset from '../../../../public/preset.toml?raw';
 | Mission Control показує припарковані вікна крихітними мініатюрами в кутку. | Великі вікна, згруповані за застосунками. |
 | Ви шукаєте вікно. | `alt-s` — це Slack, `alt-m` — Mail, `alt-1` — браузер, `alt-2` — редактор. |
 
-## 1. Налаштуйте macOS
+## Застосувати
+
+```sh
+udspace preset
+```
+
+Команда налаштовує macOS, перезапускає Dock і встановлює конфігурацію набору. Кожен крок
+друкує один рядок. Перш ніж щось змінити, вона зберігає значення кожного налаштування й переносить
+конфігурацію, яка у вас уже є, у `udspace.toml.before-preset` поруч із новою. Якщо ця назва вже
+зайнята, команда зупиняється й нічого не змінює. Повторний запуск зберігає те, що було збережено
+першого разу.
+
+UDSpace читає конфігурацію одразу після запису. Потім замініть застосунки наприкінці файла на
+свої: `udspace focused-app-id` друкує ідентифікатор застосунку на передньому плані.
+
+Налаштування — це **Reduce motion**, **Group windows by application** і Dock, який ховається і
+стає найменшим, який дозволяє macOS. Усе це також перемикачі в System Settings: Accessibility →
+Display і Desktop & Dock. Терміналу без Full Disk Access macOS може не дозволити змінити перше з
+них: тоді команда називає його й пояснює, як змінити його вручну, робить решту й завершується з
+кодом `1`.
+
+## Скасувати
+
+```sh
+udspace preset --undo
+```
+
+Кожне налаштування отримує значення, яке мало раніше, а налаштування, якого не було, знову
+видаляється. Ваша конфігурація повертається з `udspace.toml.before-preset`. Якщо її немає,
+конфігурацію набору буде видалено, щоб UDSpace діяв із вбудованою, але лише тоді, коли ви її не
+змінювали.
+
+## Вручну
+
+Ті самі кроки без команди. Налаштуйте macOS:
 
 ```sh
 defaults write com.apple.universalaccess reduceMotion -bool true
@@ -26,13 +60,7 @@ defaults write com.apple.dock tilesize -int 16
 killall Dock
 ```
 
-Перші два рядки — це **Reduce motion**, третій — **Group windows by application**, останні два
-ховають Dock і роблять його найменшим, який дозволяє macOS. Усе це також перемикачі в System
-Settings: Accessibility → Display і Desktop & Dock.
-
-## 2. Візьміть конфігурацію
-
-Конфігурація, яка у вас уже є, залишається поруч із новою під назвою `udspace.toml.before-preset`.
+Візьміть конфігурацію:
 
 ```sh
 mkdir -p ~/.config/udspace && cd ~/.config/udspace
@@ -41,8 +69,18 @@ curl -fsSL https://vasylherman.github.io/UDSpace/preset.toml -o udspace.toml
 udspace --check-config
 ```
 
-UDSpace читає файл одразу після збереження. Потім замініть застосунки наприкінці файла на свої:
-`udspace focused-app-id` друкує ідентифікатор застосунку на передньому плані.
+Скасувати вручну: ці команди видаляють налаштування, а не повертають значення, які у вас були.
+
+```sh
+defaults delete com.apple.universalaccess reduceMotion
+defaults delete com.apple.Accessibility ReduceMotionEnabled
+defaults delete com.apple.dock expose-group-apps
+defaults delete com.apple.dock autohide
+defaults delete com.apple.dock tilesize
+killall Dock
+cd ~/.config/udspace && rm udspace.toml
+[ -e udspace.toml.before-preset ] && mv udspace.toml.before-preset udspace.toml
+```
 
 ## Що в конфігурації
 
@@ -53,21 +91,3 @@ UDSpace читає файл одразу після збереження. Пот
 
 <Code code={preset} lang="toml" title="~/.config/udspace/udspace.toml" />
 
-## Скасувати
-
-```sh
-defaults delete com.apple.universalaccess reduceMotion
-defaults delete com.apple.Accessibility ReduceMotionEnabled
-defaults delete com.apple.dock expose-group-apps
-defaults delete com.apple.dock autohide
-defaults delete com.apple.dock tilesize
-killall Dock
-```
-
-Щоб повернути конфігурацію, покладіть на місце свою або лише видаліть файл — тоді діятиме
-вбудована конфігурація:
-
-```sh
-cd ~/.config/udspace && rm udspace.toml
-[ -e udspace.toml.before-preset ] && mv udspace.toml.before-preset udspace.toml
-```

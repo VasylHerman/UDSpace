@@ -5,7 +5,7 @@ title: "The fast preset for macOS"
 import { Code } from '@astrojs/starlight/components';
 import preset from '../../../public/preset.toml?raw';
 
-One preset, two steps, about a minute: macOS stops animating, the Dock gets out of the way, and
+One preset, one command, about a minute: macOS stops animating, the Dock gets out of the way, and
 every application is one key away. It is the setup UDSpace is developed with.
 
 | Before | After |
@@ -15,7 +15,38 @@ every application is one key away. It is the setup UDSpace is developed with.
 | Mission Control shows parked windows as tiny thumbnails in a corner. | Large windows, grouped by application. |
 | You look for a window. | `alt-s` is Slack, `alt-m` is Mail, `alt-1` the browser, `alt-2` the editor. |
 
-## 1. Set up macOS
+## Apply it
+
+```sh
+udspace preset
+```
+
+The command sets up macOS, restarts the Dock and installs the config of the preset. Each step
+prints one line. Before anything changes, it saves what every setting held and moves a config you
+already have to `udspace.toml.before-preset`, next to the new one. When that name is taken, it
+stops and changes nothing. Running it again keeps what was saved the first time.
+
+UDSpace reads the config as soon as it is written. Then change the applications at the end of the
+file to yours: `udspace focused-app-id` prints the identifier of the application in front.
+
+The settings are **Reduce motion**, **Group windows by application**, and a Dock that hides and is
+as small as macOS allows. All of them are also switches in System Settings, under Accessibility →
+Display and Desktop & Dock. macOS can refuse the first one to a terminal without Full Disk Access:
+the command then names it with what to do by hand, does the rest, and exits with `1`.
+
+## Undo
+
+```sh
+udspace preset --undo
+```
+
+Every setting gets back the value it had, and a setting that was not set is deleted again. Your
+config comes back from `udspace.toml.before-preset`. Without one, the config of the preset is
+deleted, so that UDSpace uses its built-in config, but only when you have not changed it.
+
+## By hand
+
+The same steps without the command. Set up macOS:
 
 ```sh
 defaults write com.apple.universalaccess reduceMotion -bool true
@@ -26,13 +57,7 @@ defaults write com.apple.dock tilesize -int 16
 killall Dock
 ```
 
-The first two lines are **Reduce motion**, the third is **Group windows by application**, the last
-two hide the Dock and make it as small as macOS allows. All of them are also switches in System
-Settings, under Accessibility → Display and Desktop & Dock.
-
-## 2. Take the config
-
-A config you already have is kept next to the new one, as `udspace.toml.before-preset`.
+Take the config:
 
 ```sh
 mkdir -p ~/.config/udspace && cd ~/.config/udspace
@@ -41,8 +66,18 @@ curl -fsSL https://vasylherman.github.io/UDSpace/preset.toml -o udspace.toml
 udspace --check-config
 ```
 
-UDSpace reads the file as soon as it is saved. Then change the applications at the end of the file
-to yours: `udspace focused-app-id` prints the identifier of the application in front.
+Undo by hand: these commands delete the settings instead of putting back the values you had.
+
+```sh
+defaults delete com.apple.universalaccess reduceMotion
+defaults delete com.apple.Accessibility ReduceMotionEnabled
+defaults delete com.apple.dock expose-group-apps
+defaults delete com.apple.dock autohide
+defaults delete com.apple.dock tilesize
+killall Dock
+cd ~/.config/udspace && rm udspace.toml
+[ -e udspace.toml.before-preset ] && mv udspace.toml.before-preset udspace.toml
+```
 
 ## What is in the config
 
@@ -53,20 +88,3 @@ shows one window at a time until you ask for tiles with `alt-slash`.
 
 <Code code={preset} lang="toml" title="~/.config/udspace/udspace.toml" />
 
-## Undo
-
-```sh
-defaults delete com.apple.universalaccess reduceMotion
-defaults delete com.apple.Accessibility ReduceMotionEnabled
-defaults delete com.apple.dock expose-group-apps
-defaults delete com.apple.dock autohide
-defaults delete com.apple.dock tilesize
-killall Dock
-```
-
-For the config, put yours back, or only delete the file to get the built-in config:
-
-```sh
-cd ~/.config/udspace && rm udspace.toml
-[ -e udspace.toml.before-preset ] && mv udspace.toml.before-preset udspace.toml
-```

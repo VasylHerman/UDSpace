@@ -184,6 +184,12 @@ or changes its meaning comes with a new version.
 `udspace dump-windows` prints, as JSON, what the application in front says about each of its
 windows and how UDSpace treats it. See [Which windows are tiled](../window-rules/#which-windows-are-tiled).
 
+## The fast preset
+
+`udspace preset` applies [the fast preset for macOS](../preset/): it sets up macOS and installs
+the config of the preset, and saves what was there first. `udspace preset --undo` puts it back.
+Neither needs UDSpace running. On Linux the command says that the preset is for macOS.
+
 ## When UDSpace is not running
 
 ```
