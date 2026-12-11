@@ -1,5 +1,5 @@
-//! The life of a session: the layout written down and built again after UDSpace or the shell
-//! started again, and the start at login following the setting.
+//! The life of a session: the layout written down and built again after UDSpace started again,
+//! and the start at login following the setting.
 
 use std::collections::BTreeMap;
 use std::sync::mpsc;
@@ -181,33 +181,6 @@ fn when_udspace_starts_again_then_the_saved_layout_is_built_again() {
     let mut second = session().with_layout(saved);
     connect(&mut second, 1, vec![window("2", "b"), window("1", "a")]);
     assert_eq!(workspaces(&mut second), expected(&[("a", "2"), ("b", "1")]));
-}
-
-#[test]
-fn when_the_shell_starts_again_then_its_windows_with_new_numbers_keep_their_places() {
-    let mut session = session();
-    connect(&mut session, 1, vec![window("1", "a"), window("2", "b")]);
-    command(&mut session, "move-node-to-workspace 2");
-    assert_eq!(
-        workspaces(&mut session),
-        expected(&[("a", "2"), ("b", "1")])
-    );
-    session.closed(1);
-
-    let outputs = connect(&mut session, 2, vec![window("11", "b"), window("12", "a")]);
-    assert_eq!(
-        workspaces(&mut session),
-        expected(&[("a", "2"), ("b", "1")])
-    );
-    // The window of the workspace that is not shown is hidden again.
-    assert!(
-        outputs.iter().any(|output| matches!(
-            output,
-            Output::Send(2, ToShell::Orders { orders })
-                if orders.contains(&ToShell::Hide { window: "12".to_owned() })
-        )),
-        "{outputs:?}"
-    );
 }
 
 #[test]

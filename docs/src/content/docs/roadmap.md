@@ -78,7 +78,8 @@ approach.
 | Key bindings and conflicts with GNOME shortcuts | ✅ |
 | Pointer drag, resize, focus follows mouse | ✅ |
 | Top-bar indicator: workspace and mode, messages, menu of workspaces and windows, pause, resume and quit | ✅ |
-| Service, login, lock and recovery | ✅ |
+| User service and start at login; windows shown and the layout kept when UDSpace stops | ✅ |
+| Lock screen: tried in a real session | ⬜ |
 | Per-platform config sections | ✅ |
 | `.deb` package | ⬜ |
 

@@ -11,7 +11,7 @@ On GNOME UDSpace is two parts: the UDSpace process and a shell extension (see
 process must start with the session of the user and end with it, and no window may stay hidden
 when either part is gone.
 
-Four moments of a session can break that:
+These moments of a session can break that:
 
 - **Login.** Something must start UDSpace. On macOS the setting `start-at-login` puts the
   application on the list of login items. Ubuntu starts the programs of a session as systemd user
@@ -20,10 +20,13 @@ Four moments of a session can break that:
   the lock screen in its session modes, and enables it again after the unlock. Disabled, the
   extension shows every window it hid and gives back every key combination; enabled, UDSpace
   hides and binds them all again.
-- **A restart of the shell.** The shell numbers its windows anew when it starts, so the numbers
-  UDSpace knows mean nothing afterwards. On Wayland the shell cannot restart without ending the
-  session; it can on X11.
-- **A restart of UDSpace.** The numbers of the shell survive it. Without a saved layout every
+- **A restart of the shell.** On Wayland the shell is the display server. Tried in the test
+  session on Ubuntu 24.04 and 26.04: when the shell ends, every application ends with it, the
+  X11 ones too, because Xwayland belongs to the shell. A UDSpace that keeps running meets a shell
+  with no window. There is no layout left to keep.
+- **Logout.** It ends every application as well, and GNOME does not open them again at the next
+  login.
+- **A restart of UDSpace.** The windows and their numbers survive it. Without a saved layout every
   window lands on the focused workspace.
 
 ## Decision
@@ -47,9 +50,6 @@ Four moments of a session can break that:
   in the same file. It is written three seconds after it changes, at once when the extension goes
   away, and when UDSpace ends. Nothing is written before the first snapshot of the extension, so
   a UDSpace that never met the extension does not overwrite the layout of the last run.
-- When the extension connects again and none of the windows of its snapshot has a number UDSpace
-  knew, the shell has started again: UDSpace starts its core again with the layout it has and
-  finds the windows by application and title, as after its own restart.
 - When UDSpace stops, for any reason, its socket closes and the extension shows every window it
   hid and gives back every key combination. This needs nothing from the UDSpace process, so a
   crash or `systemctl --user stop udspace` leaves every window usable.
@@ -64,5 +64,9 @@ Four moments of a session can break that:
   icon is its only drawing.
 - A layout change in the three seconds before UDSpace is killed is lost: UDSpace does not catch
   the signal that ends it, and the extension still shows every window.
-- On Wayland a restart of the shell ends the session, and the layout comes back from the file at
-  the next login.
+- A restart of UDSpace within a session puts every window back on its workspace and monitor.
+  After a logout or a restart of the shell there are no windows to put back: the layout is built
+  only from windows that are open when UDSpace meets the extension, and new windows go where any
+  new window goes.
+- The lock screen has not been tried yet: the test session has none. What is decided for it here
+  follows the documentation of GNOME and must be checked in a real session.

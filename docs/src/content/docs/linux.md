@@ -69,15 +69,19 @@ journalctl --user -u udspace        # everything it wrote
 
 What survives:
 
-- **Logging out and in.** UDSpace writes the layout down when the session ends and builds it
-  again when it starts, from the windows that are open then; see
-  [The saved layout](../files/#the-saved-layout).
 - **Stopping UDSpace.** However it stops, the extension shows every window UDSpace hid and gives
   back every key combination, so every window stays usable. When UDSpace starts again, it puts
-  the windows back where they were.
-- **Locking the screen.** The extension stays on while the screen is locked, so every window stays
-  where it is and nothing flickers when you unlock. Its icon is hidden on the lock screen, and its
-  key bindings do not work there.
+  every window back on its workspace and monitor; see
+  [The saved layout](../files/#the-saved-layout). A change in the last three seconds before
+  UDSpace was killed is lost.
+- **Logging out and in.** UDSpace starts again with the session. Logging out ends every
+  application, and GNOME does not open them again, so there are no windows of the last session to
+  put back. The same is true of a restart of GNOME Shell on Wayland: it ends every application,
+  X11 ones too.
+- **Locking the screen.** The extension stays on while the screen is locked, so every window should
+  stay where it is and nothing should flicker when you unlock. Its icon is hidden on the lock
+  screen, and its key bindings do not work there. This has not been tried on a real lock screen
+  yet.
 - **Turning the extension off and on.** Every hidden window is shown while it is off; once it is
   back, UDSpace hides them again.
 

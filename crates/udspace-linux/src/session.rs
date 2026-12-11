@@ -8,10 +8,6 @@
 //! runs. Either way the extension connects again, and the session asks it for a snapshot of
 //! every monitor and window. The snapshot is a scan for the core, after which everything the
 //! core wants is said again, so both sides agree whatever was missed.
-//!
-//! A shell that started again gives every window a new number. When no window of a snapshot is
-//! one UDSpace knew, the session builds the layout again from what it kept, as a restart of
-//! UDSpace builds it from the saved file.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -546,14 +542,6 @@ impl Session {
             return Vec::new();
         };
         shell.ready = true;
-        let infos: Vec<_> = windows.iter().filter_map(translate::window_info).collect();
-        if self.scanned
-            && !self.managed.is_empty()
-            && !infos.is_empty()
-            && infos.iter().all(|info| !self.managed.contains(&info.id))
-        {
-            self.start_again();
-        }
         self.scanned = true;
         let mut effects = Vec::new();
         // A window held when the last extension went away is never reported as let go: it is let
@@ -564,6 +552,7 @@ impl Session {
                 pointer: (i32::MIN, i32::MIN),
             }));
         }
+        let infos: Vec<_> = windows.iter().filter_map(translate::window_info).collect();
         self.managed = infos.iter().map(|info| info.id.clone()).collect();
         // What the system did to each window comes before the scan; a window that is normal
         // again is said to be, in case it was not while the extension was away.
@@ -594,22 +583,6 @@ impl Session {
             }
         }
         self.carry_out(kept)
-    }
-
-    /// Starts the core again with the layout it has, to be built out of the windows of the
-    /// snapshot that comes. The shell started again, and no window has the number it had: the
-    /// windows are found again by application and title, as after a restart of UDSpace.
-    fn start_again(&mut self) {
-        log(
-            "the shell started again and every window has a new number; the layout is built \
-             again from the windows that are there",
-        );
-        let saved = self.engine.saved();
-        let mut engine = Engine::new(self.engine.config().clone(), Capabilities::default());
-        engine.restore(saved);
-        self.engine = engine;
-        // The window held before is gone with the old numbers.
-        self.held = None;
     }
 
     // Commands.

@@ -25,8 +25,9 @@ in the tiling tree, the size, and whether the window floats. Each monitor shows 
 it showed before.
 
 Windows get new identifiers when UDSpace starts, so a window is found again by its
-application and title. On Linux a window keeps its identifier while GNOME Shell runs; when the
-shell starts again, every window gets a new one, and UDSpace finds them again the same way. A window with a new title takes a free place of its application. A
+application and title. On Linux a window keeps its identifier while GNOME Shell runs, so a
+restart of UDSpace finds every window again. Logging out ends every application, and GNOME does
+not open them again, so after a login there are no windows of the last session to put back. A window with a new title takes a free place of its application. A
 window that was opened in the meantime joins the focused workspace, as any new window does.
 
 The layout is rebuilt once, from the windows that exist when UDSpace starts. A window that an
