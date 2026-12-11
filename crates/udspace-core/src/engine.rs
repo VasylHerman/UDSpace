@@ -1000,7 +1000,7 @@ impl Engine {
         match command {
             Command::Focus(direction) => {
                 let layout = self.focus_layout();
-                self.directional().focus_in(&layout, *direction)
+                self.directional().focus(&layout, *direction)
             }
             Command::Move(direction) => self.directional().move_window(*direction),
             Command::Swap(direction) => self.directional().swap(*direction),

@@ -14,8 +14,9 @@ A separate command to switch between tiled and floating windows was considered. 
 
 - For `focus <direction>` only, every floating window of the focused workspace is put into a copy of the tiled layout, and the move runs in that copy as it does for tiled windows. The layout itself does not change.
 - Its place is next to the tiled window under its centre, in the same container: after it when the centre is in the right (or lower) half of that window, before it otherwise. Where frames overlap, the tiled window on top counts.
+- When the centre is over no tiled window, in a gap between tiles, in the gap at the edge of the monitor or off the tiles altogether, the nearest tiled window counts. A centre beyond that window's right (or lower) edge counts as its right (or lower) half.
 - In an accordion it goes to the start or the end of the container, by the same halves.
-- A floating window over no tiled window goes first in the workspace.
+- On a workspace with no tiled window the floating windows make the layout alone.
 - Several floating windows at one place keep the order of their centres.
 - In the copy the floating windows are the least recently used in their containers, so entering a container across its orientation reaches the same tiled window as without them.
 

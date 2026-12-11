@@ -142,27 +142,16 @@ impl Directional<'_> {
         }
     }
 
-    /// `focus`: focuses the nearest window in a direction. At the edge of the workspace it goes
-    /// on to the monitor in that direction. Floating windows are not counted; see
-    /// [`Self::focus_in`].
-    ///
-    /// # Errors
-    ///
-    /// Refuses when the focused window floats or is in the system's own fullscreen, or nothing
-    /// is in that direction.
-    pub fn focus(&mut self, direction: Direction) -> Result<(), Refusal> {
-        let layout = self.tree.clone();
-        self.focus_in(&layout, direction)
-    }
-
-    /// `focus` that moves in `layout`: a copy of the tree in which floating windows may stand
-    /// in the tiled layout for this move. Focus is given in the tree itself.
+    /// `focus`: focuses the nearest window in a direction, moving in `layout`: a copy of the
+    /// tree in which floating windows may stand in the tiled layout for this move. Focus is
+    /// given in the tree itself. At the edge of the workspace it goes on to the monitor in
+    /// that direction.
     ///
     /// # Errors
     ///
     /// Refuses when the focused window is not tiled in `layout`, or nothing is in that
     /// direction.
-    pub fn focus_in(&mut self, layout: &Tree, direction: Direction) -> Result<(), Refusal> {
+    pub fn focus(&mut self, layout: &Tree, direction: Direction) -> Result<(), Refusal> {
         let found = match self.focus.window(self.tree) {
             Some(node) if layout.parent(node).is_some() => neighbour(layout, node, direction),
             Some(node) => {

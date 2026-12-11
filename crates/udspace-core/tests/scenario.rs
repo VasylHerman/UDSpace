@@ -570,14 +570,48 @@ fn when_a_floating_window_is_over_an_accordion_then_focus_counts_it_at_the_start
 }
 
 #[test]
-fn when_a_floating_window_is_over_no_tiled_one_then_focus_counts_it_first_in_the_workspace() {
+fn when_a_floating_window_is_off_the_tiles_then_focus_counts_it_beside_the_nearest_tile() {
     let mut sim = three_windows();
-    // Its centre, 1300,450, is right of the monitor, over no tiled window.
+    // Its centre, 1300,450, is right of the monitor, nearest to c and beyond it.
     sim.open_dialog_at("calculator", Rect::new(1100, 300, 400, 300));
     assert_eq!(sim.focused(), "calculator");
 
-    assert_eq!(sim.command_line("focus left"), Err(Refusal::NothingThere));
-    assert_eq!(walk(&mut sim, &["alt-l", "alt-h"]), ["a", "calculator"]);
+    assert_eq!(sim.command_line("focus right"), Err(Refusal::NothingThere));
+    assert_eq!(walk(&mut sim, &["alt-h", "alt-l"]), ["c", "calculator"]);
+}
+
+/// Two windows with a gap of 10 between them and of 20 at the left edge.
+fn two_windows_with_gaps() -> Sim {
+    let mut sim = Sim::single(&format!(
+        "[gaps]\ninner.horizontal = 10\nouter.left = 20\n{CONFIG}"
+    ));
+    sim.open("a");
+    sim.open("b");
+    assert_eq!(sim.frames(), "a 20,0 585x900\nb 615,0 585x900\n");
+    sim
+}
+
+#[test]
+fn when_the_centre_of_a_floating_window_is_in_the_gap_between_tiles_then_the_nearest_tile_counts() {
+    let mut sim = two_windows_with_gaps();
+    // Its centre, 610,450, is in the gap, nearer to b: before b.
+    sim.open_dialog_at("calculator", Rect::new(460, 300, 300, 300));
+
+    assert_eq!(
+        walk(&mut sim, &["alt-h", "alt-l", "alt-l"]),
+        ["a", "calculator", "b"]
+    );
+    assert_eq!(walk(&mut sim, &["alt-h", "alt-h"]), ["calculator", "a"]);
+}
+
+#[test]
+fn when_the_centre_of_a_floating_window_is_in_the_outer_gap_then_the_nearest_tile_counts() {
+    let mut sim = two_windows_with_gaps();
+    // Its centre, 10,450, is in the gap at the left edge, before a.
+    sim.open_dialog_at("calculator", Rect::new(-140, 300, 300, 300));
+
+    assert_eq!(walk(&mut sim, &["alt-l", "alt-l"]), ["a", "b"]);
+    assert_eq!(walk(&mut sim, &["alt-h", "alt-h"]), ["a", "calculator"]);
 }
 
 #[test]

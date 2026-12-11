@@ -1,5 +1,5 @@
 //! `focus <direction>` with floating windows: for the move only, every floating window of the
-//! workspace counts as a neighbour of the tiled window under its centre.
+//! workspace counts as a neighbour of the tiled window under its centre, or the nearest one.
 
 use super::Engine;
 use crate::config::Layout;
@@ -10,7 +10,7 @@ use crate::tree::{NodeId, Orientation, Slot, Target, Tree};
 struct Place {
     /// The floating window.
     node: NodeId,
-    /// The tiled node it goes next to; `None` for the end of an empty root.
+    /// The tiled node it goes next to; `None` when the workspace has no tiled window.
     anchor: Option<NodeId>,
     /// Whether it goes after the anchor rather than before it.
     after: bool,
@@ -19,11 +19,17 @@ struct Place {
     key: i64,
 }
 
-fn contains(rect: Rect, (x, y): (i64, i64)) -> bool {
-    x >= i64::from(rect.x)
-        && x < i64::from(rect.right())
-        && y >= i64::from(rect.y)
-        && y < i64::from(rect.bottom())
+/// How far a point lies from a rectangle, squared: zero inside it.
+fn distance(rect: Rect, (x, y): (i64, i64)) -> i64 {
+    // How far a point lies outside a span: zero inside it.
+    let off = |point: i64, start: i32, end: i32| {
+        (i64::from(start) - point)
+            .max(point - i64::from(end) + 1)
+            .max(0)
+    };
+    let dx = off(x, rect.x, rect.right());
+    let dy = off(y, rect.y, rect.bottom());
+    dx * dx + dy * dy
 }
 
 fn along((x, y): (i64, i64), orientation: Orientation) -> i64 {
@@ -36,9 +42,10 @@ fn along((x, y): (i64, i64), orientation: Orientation) -> i64 {
 impl Engine {
     /// The tree that `focus <direction>` moves in: the window tree with every floating window
     /// of the focused workspace put in the tiled layout, next to the tiled window under its
-    /// centre, in the same container: after it when the centre is in its right (or lower)
-    /// half, before it otherwise. In an accordion it goes to the start or the end of the
-    /// container. A floating window over no tiled window goes first in the workspace. The
+    /// centre, or the nearest one when the centre is in a gap or off the tiles, in the same
+    /// container: after it when the centre is in its right (or lower) half or beyond it,
+    /// before it otherwise. In an accordion it goes to the start or the end of the container.
+    /// On a workspace with no tiled window the floating windows make the layout alone. The
     /// floating windows are the least recently used in their containers, so entering a
     /// container across its orientation reaches the same window as without them.
     pub(super) fn focus_layout(&self) -> Tree {
@@ -68,11 +75,12 @@ impl Engine {
                 i64::from(frame.x) + i64::from(frame.width) / 2,
                 i64::from(frame.y) + i64::from(frame.height) / 2,
             );
-            // Where frames overlap, as in an accordion, the one on top: the most recently used.
+            // The nearest tile; where frames overlap, as in an accordion, the one on top: the
+            // most recently used.
             let under = placements
                 .iter()
-                .filter(|p| self.tree.parent(p.node).is_some() && contains(p.rect, centre))
-                .min_by_key(|p| rank(p.node));
+                .filter(|p| self.tree.parent(p.node).is_some())
+                .min_by_key(|p| (distance(p.rect, centre), rank(p.node)));
             let place = under.and_then(|tile| {
                 let parent = self.tree.parent(tile.node)?;
                 let (kind, orientation) = self.tree.layout(parent)?;
@@ -99,7 +107,7 @@ impl Engine {
                     .map_or(Orientation::Horizontal, |(_, o)| o);
                 Place {
                     node,
-                    anchor: self.tree.children(root).first().copied(),
+                    anchor: None,
                     after: false,
                     key: along(centre, orientation),
                 }

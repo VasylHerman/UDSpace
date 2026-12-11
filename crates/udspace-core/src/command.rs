@@ -72,9 +72,9 @@ pub const COMMANDS: &[CommandSpec] = &[
         "focus",
         "focus (left|down|up|right)",
         "Focus the nearest window in that direction. Floating windows count too: for the move, \
-         each stands next to the tiled window under its centre, after it when the centre is in \
-         its right or lower half and before it otherwise, at the start or the end of an \
-         accordion, and first in the workspace when it is over no tiled window.",
+         each stands next to the tiled window under its centre, or the nearest one when the \
+         centre is in a gap or off the tiles: after it when the centre is in its right or lower \
+         half or beyond it, before it otherwise, and at the start or the end of an accordion.",
         "The focused window is in the fullscreen of the system, or no window or monitor is in \
          that direction.",
     ),
