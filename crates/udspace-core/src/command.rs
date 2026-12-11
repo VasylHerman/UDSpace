@@ -71,8 +71,11 @@ pub const COMMANDS: &[CommandSpec] = &[
         Group::FocusAndMovement,
         "focus",
         "focus (left|down|up|right)",
-        "Focus the nearest window in that direction.",
-        "The focused window floats, or no window or monitor is in that direction.",
+        "Focus the nearest window in that direction. From a floating window, start at the tiled \
+         window under its centre, or the nearest one: focus its neighbour in that direction, or \
+         that window itself when it has none. Focus from a tiled window never goes to a floating \
+         one.",
+        "No window or monitor is in that direction.",
     ),
     spec(
         Group::FocusAndMovement,
