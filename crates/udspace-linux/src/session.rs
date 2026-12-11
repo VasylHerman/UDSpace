@@ -615,17 +615,17 @@ impl Session {
 
     /// `outputs`, followed by what the top-bar icon shows when that changed.
     fn with_status(&mut self, mut outputs: Vec<Output>) -> Vec<Output> {
+        let problems = self.problems.values().cloned().collect();
+        let status = Status::of(&self.engine, self.enabled, problems);
+        // Also while no extension is there: a message that is over and comes back is unread.
+        status.forget_seen_that_are_over(&mut self.seen);
         let Some(shell) = self.shell.filter(|shell| shell.ready) else {
             return outputs;
         };
         if outputs.contains(&Output::Stop) {
             return outputs;
         }
-        let problems = self.problems.values().cloned().collect();
-        let status = translate::status(
-            &Status::of(&self.engine, self.enabled, problems),
-            &self.seen,
-        );
+        let status = translate::status(&status, &self.seen);
         if self.shown.as_ref() != Some(&status) {
             self.shown = Some(status.clone());
             outputs.push(Output::Send(shell.connection, status));
@@ -1394,6 +1394,39 @@ mod tests {
                 protocol::MenuEntry::Text { text } if text.contains("broken"))),
             "{menu:?}"
         );
+    }
+
+    #[test]
+    fn when_the_same_config_problem_comes_back_after_it_was_read_then_it_is_marked_again() {
+        let broken = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let reading = std::sync::Arc::clone(&broken);
+        let mut session = Session::new(
+            Config::built_in(),
+            Box::new(move || {
+                if reading.load(std::sync::atomic::Ordering::SeqCst) {
+                    Err("line 1: broken".to_owned())
+                } else {
+                    Ok(Config::built_in())
+                }
+            }),
+        );
+        session.line(1, &hello(PROTOCOL));
+        let snapshot = FromShell::Snapshot {
+            monitors: Vec::new(),
+            windows: Vec::new(),
+            focused: None,
+        };
+        session.line(1, &snapshot.encode());
+        let text = |outputs: &[Output]| status(outputs).map(|(text, _, _)| text);
+        assert_eq!(text(&session.config_file_changed()).as_deref(), Some("1 !"));
+        assert_eq!(
+            text(&session.line(1, r#"{"menu_opened":{}}"#)).as_deref(),
+            Some("1")
+        );
+        broken.store(false, std::sync::atomic::Ordering::SeqCst);
+        session.config_file_changed();
+        broken.store(true, std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(text(&session.config_file_changed()).as_deref(), Some("1 !"));
     }
 
     #[test]

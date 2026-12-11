@@ -244,6 +244,13 @@ impl Status {
         }
     }
 
+    /// Forgets the messages the user has `seen` that are no longer in this status, so that one
+    /// that comes back is unread again. Call it before [`Status::title`] each time the status
+    /// changes.
+    pub fn forget_seen_that_are_over(&self, seen: &mut Vec<String>) {
+        seen.retain(|problem| self.problems.contains(problem));
+    }
+
     /// Whether a problem is there that is not among those the user has `seen`.
     #[must_use]
     pub fn has_unread(&self, seen: &[String]) -> bool {
@@ -686,6 +693,27 @@ alt-shift-2 = ['workspace 2', 'mode main']
             "1 !",
             "a new message is unread again"
         );
+    }
+
+    #[test]
+    fn when_a_message_that_was_seen_goes_and_comes_back_then_it_is_unread_again() {
+        let sim = Sim::single("");
+        let error = "config.toml, line 3: unknown command `wrkspace`".to_owned();
+        let broken = Status::of(&sim.engine, true, vec![error.clone()]);
+        let mut seen = vec![error.clone()];
+        broken.forget_seen_that_are_over(&mut seen);
+        assert_eq!(
+            seen,
+            std::slice::from_ref(&error),
+            "a message still there stays read"
+        );
+
+        Status::of(&sim.engine, true, Vec::new()).forget_seen_that_are_over(&mut seen);
+        assert_eq!(seen, Vec::<String>::new());
+
+        let again = Status::of(&sim.engine, true, vec![error]);
+        again.forget_seen_that_are_over(&mut seen);
+        assert_eq!(again.title(&seen).plain(), "1 !");
     }
 
     #[test]

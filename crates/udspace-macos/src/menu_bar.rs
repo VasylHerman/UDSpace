@@ -123,7 +123,7 @@ fn draw(status: &Status, handle: &Handle, mtm: MainThreadMarker) {
         }
         bar.shown = Some(status.clone());
         // Messages that are over are forgotten, so that one coming back is new again.
-        bar.seen.retain(|seen| status.problems.contains(seen));
+        status.forget_seen_that_are_over(&mut bar.seen);
         if let Some(button) = bar.item.button(mtm) {
             set_title(&button, &status.title(&bar.seen));
         }
