@@ -17,7 +17,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use udspace_core::ipc::Answer;
 
@@ -66,28 +66,47 @@ pub enum Input {
 
 /// Runs the session until [`Input::Stop`] arrives, the session asks to stop or every sender is
 /// gone, and returns it. Connections still open are ended.
+///
+/// The layout is written down a moment after it changes, at once when the extension goes
+/// away, as when the session of the user ends, and when this returns.
 #[must_use]
 pub fn run(mut session: Session, inputs: &Receiver<Input>) -> Session {
     let mut writers: BTreeMap<Connection, Sender<Option<String>>> = BTreeMap::new();
     let mut stop = false;
-    for input in inputs {
+    let mut save_at: Option<Instant> = None;
+    loop {
+        let input = match save_at {
+            Some(at) => match inputs.recv_timeout(at.saturating_duration_since(Instant::now())) {
+                Ok(input) => Some(input),
+                Err(RecvTimeoutError::Timeout) => None,
+                Err(RecvTimeoutError::Disconnected) => break,
+            },
+            None => match inputs.recv() {
+                Ok(input) => Some(input),
+                Err(_) => break,
+            },
+        };
+        let was_ready = session.is_ready();
         let outputs = match input {
-            Input::Opened { connection, writer } => {
-                writers.insert(connection, writer);
-                Vec::new()
-            }
-            Input::Line(connection, line) => session.line(connection, &line),
-            Input::Closed(connection) => {
-                writers.remove(&connection);
-                session.closed(connection)
-            }
-            Input::Command { words, reply } => {
-                let (answer, outputs) = session.command(&words);
-                let _ = reply.send(answer);
-                outputs
-            }
-            Input::ConfigFileChanged => session.config_file_changed(),
-            Input::Stop => break,
+            None => Vec::new(),
+            Some(input) => match input {
+                Input::Opened { connection, writer } => {
+                    writers.insert(connection, writer);
+                    Vec::new()
+                }
+                Input::Line(connection, line) => session.line(connection, &line),
+                Input::Closed(connection) => {
+                    writers.remove(&connection);
+                    session.closed(connection)
+                }
+                Input::Command { words, reply } => {
+                    let (answer, outputs) = session.command(&words);
+                    let _ = reply.send(answer);
+                    outputs
+                }
+                Input::ConfigFileChanged => session.config_file_changed(),
+                Input::Stop => break,
+            },
         };
         for output in outputs {
             match output {
@@ -107,7 +126,10 @@ pub fn run(mut session: Session, inputs: &Receiver<Input>) -> Session {
         if stop {
             break;
         }
+        let gone = was_ready && !session.is_ready();
+        save_at = session.keep_layout(Instant::now(), gone);
     }
+    session.keep_layout(Instant::now(), true);
     for writer in writers.into_values() {
         let _ = writer.send(None);
     }

@@ -8,9 +8,14 @@
 //! runs. Either way the extension connects again, and the session asks it for a snapshot of
 //! every monitor and window. The snapshot is a scan for the core, after which everything the
 //! core wants is said again, so both sides agree whatever was missed.
+//!
+//! A shell that started again gives every window a new number. When no window of a snapshot is
+//! one UDSpace knew, the session builds the layout again from what it kept, as a restart of
+//! UDSpace builds it from the saved file.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use udspace_core::command::{Chain, Command};
 use udspace_core::config::Config;
@@ -19,6 +24,7 @@ use udspace_core::ipc::{Answer, EXIT_FAILED, EXIT_OK};
 use udspace_core::keys::KeyCombo;
 use udspace_core::menu::{self, DOCS, Status};
 use udspace_core::query;
+use udspace_core::saved::Saved;
 use udspace_core::tree::WindowId;
 
 use crate::protocol::{self, FromShell, Greeting, MenuAction, PROTOCOL, ShellWindow, ToShell};
@@ -45,8 +51,21 @@ pub type ReadConfig = Box<dyn FnMut() -> Result<Config, String> + Send>;
 /// one, and returns its path. Returns a sentence for the user when it cannot.
 pub type ConfigFile = Box<dyn FnMut() -> Result<PathBuf, String> + Send>;
 
+/// Writes the layout down, to keep it across a restart.
+pub type SaveLayout = Box<dyn FnMut(&Saved) + Send>;
+
+/// Makes the start at login agree with the setting `start-at-login`. Returns a sentence for the
+/// user when it cannot.
+pub type StartAtLogin = Box<dyn FnMut(bool) -> Option<String> + Send>;
+
 /// What the user is told while a config file cannot be used.
 const CONFIG_PROBLEM: &str = "config";
+/// What the user is told while UDSpace cannot be set to start at login as the config says.
+const LOGIN_PROBLEM: &str = "login";
+
+/// How long after a change the layout is written down. Changes in that time are written
+/// together.
+pub const SAVE_AFTER: Duration = Duration::from_secs(3);
 
 /// The connection that said hello.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,6 +98,19 @@ pub struct Session {
     shown: Option<ToShell>,
     /// Gives the config file to open from the menu.
     config_file: ConfigFile,
+    /// Whether a snapshot was taken in: before it the core knows no window, and the layout is
+    /// not written down, so that the saved one is not lost.
+    scanned: bool,
+    /// Writes the layout down.
+    save: SaveLayout,
+    /// The layout as last looked at.
+    kept: Option<Saved>,
+    /// When to write the layout down, if it changed since it was written.
+    save_at: Option<Instant>,
+    /// Makes the start at login agree with the setting.
+    start_at_login: StartAtLogin,
+    /// The setting `start-at-login` as last applied.
+    login_applied: Option<bool>,
 }
 
 impl Session {
@@ -104,6 +136,79 @@ impl Session {
                         .to_owned(),
                 )
             }),
+            scanned: false,
+            save: Box::new(|_| {}),
+            kept: None,
+            save_at: None,
+            start_at_login: Box::new(|_| None),
+            login_applied: None,
+        }
+    }
+
+    /// Builds `saved`, the layout of the last run, out of the windows of the first snapshot.
+    #[must_use]
+    pub fn with_layout(mut self, saved: Saved) -> Self {
+        self.engine.restore(saved);
+        self
+    }
+
+    /// Writes the layout down with `save`, a moment after it changed: see
+    /// [`Session::keep_layout`].
+    #[must_use]
+    pub fn with_save(mut self, save: SaveLayout) -> Self {
+        self.save = save;
+        self
+    }
+
+    /// Makes the start at login agree with the setting `start-at-login` with `start_at_login`:
+    /// now, and whenever a reloaded config changes the setting. What it cannot do is shown in
+    /// the menu.
+    #[must_use]
+    pub fn with_start_at_login(mut self, start_at_login: StartAtLogin) -> Self {
+        self.start_at_login = start_at_login;
+        self.login_applied = None;
+        self.apply_start_at_login();
+        self
+    }
+
+    /// Writes the layout down [`SAVE_AFTER`] after it changed, or `at_once`; `now` is the time.
+    /// Nothing is written before the first snapshot, so that the layout of the last run stays.
+    /// Returns when to call again, while a change waits to be written.
+    pub fn keep_layout(&mut self, now: Instant, at_once: bool) -> Option<Instant> {
+        if !self.scanned {
+            return None;
+        }
+        let layout = self.engine.saved();
+        if self.kept.as_ref() != Some(&layout) {
+            self.kept = Some(layout);
+            self.save_at.get_or_insert(now + SAVE_AFTER);
+        }
+        if self.save_at.is_some_and(|at| at_once || now >= at) {
+            self.save_at = None;
+            if let Some(layout) = &self.kept {
+                (self.save)(layout);
+            }
+        }
+        self.save_at
+    }
+
+    /// Makes the start at login agree with the setting, when it changed since it was applied.
+    /// Not while the config file could not be used: the setting of the built-in config is not
+    /// the user's.
+    fn apply_start_at_login(&mut self) {
+        let start = self.engine.config().start_at_login;
+        if self.login_applied == Some(start) || self.problems.contains_key(CONFIG_PROBLEM) {
+            return;
+        }
+        self.login_applied = Some(start);
+        match (self.start_at_login)(start) {
+            Some(problem) => {
+                log(&problem);
+                self.problems.insert(LOGIN_PROBLEM, problem);
+            }
+            None => {
+                self.problems.remove(LOGIN_PROBLEM);
+            }
         }
     }
 
@@ -441,6 +546,15 @@ impl Session {
             return Vec::new();
         };
         shell.ready = true;
+        let infos: Vec<_> = windows.iter().filter_map(translate::window_info).collect();
+        if self.scanned
+            && !self.managed.is_empty()
+            && !infos.is_empty()
+            && infos.iter().all(|info| !self.managed.contains(&info.id))
+        {
+            self.start_again();
+        }
+        self.scanned = true;
         let mut effects = Vec::new();
         // A window held when the last extension went away is never reported as let go: it is let
         // go now, with the pointer nowhere, so it changes nothing unless an edge was pulled.
@@ -450,7 +564,6 @@ impl Session {
                 pointer: (i32::MIN, i32::MIN),
             }));
         }
-        let infos: Vec<_> = windows.iter().filter_map(translate::window_info).collect();
         self.managed = infos.iter().map(|info| info.id.clone()).collect();
         // What the system did to each window comes before the scan; a window that is normal
         // again is said to be, in case it was not while the extension was away.
@@ -481,6 +594,22 @@ impl Session {
             }
         }
         self.carry_out(kept)
+    }
+
+    /// Starts the core again with the layout it has, to be built out of the windows of the
+    /// snapshot that comes. The shell started again, and no window has the number it had: the
+    /// windows are found again by application and title, as after a restart of UDSpace.
+    fn start_again(&mut self) {
+        log(
+            "the shell started again and every window has a new number; the layout is built \
+             again from the windows that are there",
+        );
+        let saved = self.engine.saved();
+        let mut engine = Engine::new(self.engine.config().clone(), Capabilities::default());
+        engine.restore(saved);
+        self.engine = engine;
+        // The window held before is gone with the old numbers.
+        self.held = None;
     }
 
     // Commands.
@@ -615,6 +744,8 @@ impl Session {
 
     /// `outputs`, followed by what the top-bar icon shows when that changed.
     fn with_status(&mut self, mut outputs: Vec<Output>) -> Vec<Output> {
+        // A reloaded config can change the setting.
+        self.apply_start_at_login();
         let problems = self.problems.values().cloned().collect();
         let status = Status::of(&self.engine, self.enabled, problems);
         // Also while no extension is there: a message that is over and comes back is unread.

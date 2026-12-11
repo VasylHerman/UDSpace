@@ -10,7 +10,7 @@ use udspace_core::command::{self, Chain};
 use udspace_core::config::Config;
 use udspace_core::config_path;
 use udspace_core::query;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use udspace_core::saved::{self, Saved};
 
 // Streams such as `udspace subscribe` are served only on macOS so far.
@@ -332,7 +332,13 @@ fn start() -> ExitCode {
             session
         }
     };
-    session = session.with_config_file(Box::new(config_file_to_edit));
+    session = session
+        .with_config_file(Box::new(config_file_to_edit))
+        .with_save(Box::new(write_layout))
+        .with_start_at_login(Box::new(start_at_login));
+    if let Some(layout) = read_layout() {
+        session = session.with_layout(layout);
+    }
     let (inputs, received) = mpsc::channel();
     let listening = match server::listen(&shell_path, inputs.clone()) {
         Ok(listening) => listening,
@@ -381,6 +387,40 @@ fn start() -> ExitCode {
     let _ = server::run(session, &received);
     listening.stop();
     ExitCode::SUCCESS
+}
+
+/// Makes the systemd user service of UDSpace agree with the setting `start-at-login`, and asks
+/// systemd to read it again when it changed. Returns a sentence for the user when it cannot.
+#[cfg(target_os = "linux")]
+fn start_at_login(start: bool) -> Option<String> {
+    use udspace_linux::login::{self, Places};
+
+    let xdg = env::var("XDG_CONFIG_HOME").ok();
+    let home = env::var("HOME").ok();
+    let Some(places) = Places::resolve(xdg.as_deref(), home.as_deref()) else {
+        return start.then(|| {
+            "UDSpace cannot be set to start at login: set HOME or XDG_CONFIG_HOME to an \
+             absolute path"
+                .to_owned()
+        });
+    };
+    let program = match env::current_exe() {
+        Ok(program) => login::program(&program),
+        Err(error) if start => {
+            return Some(format!(
+                "UDSpace cannot be set to start at login: it cannot find its own program: {error}"
+            ));
+        }
+        Err(_) => PathBuf::new(),
+    };
+    match login::apply(start, &places, &program) {
+        Ok(true) => {
+            login::reload_systemd();
+            None
+        }
+        Ok(false) => None,
+        Err(problem) => Some(problem),
+    }
 }
 
 /// The config file to open from the menu of the top-bar icon. A file that does not exist yet is
@@ -433,7 +473,7 @@ fn check_permission() -> ExitCode {
 
 /// The config file UDSpace reads, when the environment says where the config directory is.
 /// Where the layout is kept across a restart.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 fn layout_path() -> Option<PathBuf> {
     let xdg = env::var("XDG_STATE_HOME").ok();
     let home = env::var("HOME").ok();
@@ -442,7 +482,7 @@ fn layout_path() -> Option<PathBuf> {
 
 /// Reads the layout of the last run. A file that cannot be used is left out, with a line
 /// that says why.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 fn read_layout() -> Option<Saved> {
     let path = layout_path()?;
     let text = fs::read_to_string(&path).ok()?;
@@ -460,7 +500,7 @@ fn read_layout() -> Option<Saved> {
 
 /// Writes the layout down for the next run. The file is replaced in one step, so that it is
 /// never half written.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 fn write_layout(layout: &Saved) {
     let Some(path) = layout_path() else {
         return;

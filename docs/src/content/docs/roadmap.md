@@ -78,7 +78,7 @@ approach.
 | Key bindings and conflicts with GNOME shortcuts | ✅ |
 | Pointer drag, resize, focus follows mouse | ✅ |
 | Top-bar indicator: workspace and mode, messages, menu of workspaces and windows, pause, resume and quit | ✅ |
-| Service, login, lock and recovery | ⬜ |
+| Service, login, lock and recovery | ✅ |
 | Per-platform config sections | ✅ |
 | `.deb` package | ⬜ |
 
