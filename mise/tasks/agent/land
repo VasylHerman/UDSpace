@@ -32,9 +32,10 @@ if [[ -n "$path" && "$path" != "$ROOT" ]]; then
     git -C "$ROOT" worktree prune
   fi
   [[ ! -e "$path" ]] || die "could not remove the worktree $path"
-  # The Linux build of the worktree goes with it.
+  # The Linux builds of the worktree go with it: that of the tests and that of the packages,
+  # which `mise run release:deb` keeps in a volume of the same name with -deb.
   if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
-    docker volume rm --force "$volume" >/dev/null 2>&1 || true
+    docker volume rm --force "$volume" "$volume-deb" >/dev/null 2>&1 || true
   fi
 fi
 

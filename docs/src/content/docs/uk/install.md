@@ -70,6 +70,34 @@ UDSpace спершу повертає кожне вікно, яке він пр�
 Вікна лишаються поза полем зору лише після примусового завершення: `kill -9` або вимкнення
 живлення комп'ютера. Запустіть UDSpace знову, і він поверне ці вікна в розкладку.
 
+## Ubuntu (.deb)
+
+Кожен реліз має пакет `.deb` для Ubuntu 24.04 і 26.04, для x86_64 (`amd64`) і ARM (`arm64`), на
+[сторінці релізів](https://github.com/VasylHerman/UDSpace/releases). Завантажте пакет для своєї
+машини (`dpkg --print-architecture` підкаже, який) і встановіть його:
+
+```sh
+sudo apt install ./udspace_<version>_amd64.deb
+```
+
+Пакет встановлює дві частини для всіх користувачів машини: команду `udspace` у `/usr/bin` і
+розширення GNOME Shell у `/usr/share/gnome-shell/extensions/udspace@vasylherman.github.io`.
+Служби він не встановлює: UDSpace запускається сам під час входу, лише якщо ви попросите про це
+в конфігурації.
+
+1. Вийдіть із сеансу й увійдіть знову, щоб GNOME Shell знайшов нове розширення.
+2. Увімкніть розширення:
+
+   ```sh
+   gnome-extensions enable udspace@vasylherman.github.io
+   ```
+
+3. Запустіть UDSpace командою `udspace &` або задайте `start-at-login = true` у конфігурації й
+   увійдіть знову: тоді UDSpace сам запише й увімкне власну службу користувача systemd. Дивіться
+   [Linux](../linux/).
+
+Щоб оновити, встановіть так само пакет нової версії.
+
 ## Завантаження
 
 Усі версії є на [сторінці релізів](https://github.com/VasylHerman/UDSpace/releases), поруч із
@@ -91,6 +119,19 @@ mise run build
 
 ## Видалення
 
+На macOS:
+
 ```sh
 brew uninstall --cask udspace
 ```
+
+На Ubuntu, якщо ви задали `start-at-login = true`, спершу змініть це на `false`, поки UDSpace
+працює: тоді UDSpace вимкне й видалить службу користувача, яку записав у
+`~/.config/systemd/user`. Пакет про цю службу не знає, і видалення пакета її не прибирає. Потім:
+
+```sh
+sudo apt remove udspace
+```
+
+Це видаляє команду `udspace` і розширення. Вийдіть із сеансу й увійдіть знову, щоб GNOME Shell
+вивантажив розширення.

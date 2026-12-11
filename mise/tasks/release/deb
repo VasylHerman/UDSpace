@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+#MISE description="Build the .deb packages for Ubuntu, x86_64 and arm64, into target/deb"
+. "$(dirname "$0")/../../lib/common.sh"
+. "$ROOT/mise/lib/extension.sh"
+
+# The packages are built in a Linux container, so this runs on macOS as well as on Linux.
+command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1 \
+  || die "the packages are built in a Linux container; start Docker, Colima or similar first"
+
+version="$(workspace_version)"
+uuid="$(ext_uuid)"
+# The oldest GNOME Shell the extension names; the package recommends it.
+min_shell="$(node -p 'Math.min(...JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))["shell-version"].map(Number))' "$EXT_DIR/metadata.json")"
+rust_version="$(sed -n 's/^rust = { version = "\([^"]*\)".*/\1/p' "$ROOT/mise.toml")"
+[[ -n "$rust_version" ]] || die "could not read the Rust version from mise.toml"
+# Debian 12 has glibc 2.36, older than that of every supported Ubuntu release (24.04 has 2.39):
+# a binary linked against it runs on all of them.
+image="rust:${rust_version}-slim-bookworm"
+out="$ROOT/target/deb"
+rm -rf "$out" && mkdir -p "$out"
+
+say "building udspace $version for amd64 and arm64 ($image)"
+# The source is mounted read-only. The build output, the crate cache and the toolchain with its
+# added targets live in named volumes, so the next run is fast. The build volume belongs to this
+# checkout alone, like that of `mise run test:linux`.
+docker run --rm \
+  -v "$ROOT":/src:ro \
+  -v "$out":/out \
+  -v "$(linux_target_volume "$ROOT")-deb":/target \
+  -v udspace-linux-cargo:/usr/local/cargo/registry \
+  -v "udspace-rustup-$rust_version-bookworm":/usr/local/rustup \
+  -e CARGO_TARGET_DIR=/target \
+  -e CARGO_TERM_COLOR=never \
+  -e CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=x86_64-linux-gnu-gcc \
+  -e CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc \
+  -e VERSION="$version" -e UUID="$uuid" -e MIN_SHELL="$min_shell" \
+  -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
+  -w /src \
+  "$image" \
+  bash -euo pipefail -c '
+    # The C compiler of the machine already links for its own architecture; the other one
+    # needs a cross compiler and the C library of that architecture to link against.
+    case "$(dpkg --print-architecture)" in
+      arm64) cross="gcc-x86-64-linux-gnu libc6-dev-amd64-cross" ;;
+      amd64) cross="gcc-aarch64-linux-gnu libc6-dev-arm64-cross" ;;
+      *) echo "error: the container runs on $(dpkg --print-architecture); use amd64 or arm64" >&2; exit 1 ;;
+    esac
+    apt-get update -qq
+    DEBIAN_FRONTEND=noninteractive apt-get install -yqq --no-install-recommends $cross >/dev/null
+    rustup target add x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu >/dev/null 2>&1
+
+    for arch in amd64 arm64; do
+      case "$arch" in
+        amd64) triple=x86_64-unknown-linux-gnu ;;
+        arm64) triple=aarch64-unknown-linux-gnu ;;
+      esac
+      cargo build --release --locked --target "$triple" -p udspace
+      binary="/target/$triple/release/udspace"
+      if [[ "$arch" == "$(dpkg --print-architecture)" ]]; then
+        [[ "$("$binary" --version)" == "udspace $VERSION" ]] \
+          || { echo "error: the built binary does not report version $VERSION" >&2; exit 1; }
+      fi
+
+      root="/tmp/udspace_${VERSION}_$arch"
+      rm -rf "$root"
+      # No systemd unit: UDSpace writes its own user service when start-at-login is on, so
+      # the package installs only the binary and the extension.
+      install -Dm755 "$binary" "$root/usr/bin/udspace"
+      # The extension, as `mise run ext:pack` packs it: metadata.json and the modules.
+      extension="$root/usr/share/gnome-shell/extensions/$UUID"
+      install -Dm644 -t "$extension" extension/metadata.json extension/*.js
+      install -Dm644 LICENSE "$root/usr/share/doc/udspace/copyright"
+
+      # The newest glibc symbol the binary uses is the oldest glibc it runs on.
+      glibc="$(readelf -W --version-info "$binary" | grep -o "GLIBC_[0-9.]*" | sed "s/GLIBC_//" | sort -V | tail -1)"
+      [[ -n "$glibc" ]] || { echo "error: no glibc version found in the binary" >&2; exit 1; }
+      mkdir -p "$root/DEBIAN"
+      cat > "$root/DEBIAN/control" <<CONTROL
+Package: udspace
+Version: $VERSION
+Architecture: $arch
+Maintainer: Vasyl Herman <VasylHerman@users.noreply.github.com>
+Installed-Size: $(du -sk "$root/usr" | cut -f1)
+Depends: libc6 (>= $glibc)
+Recommends: gnome-shell (>= $MIN_SHELL)
+Section: x11
+Priority: optional
+Homepage: https://vasylherman.github.io/UDSpace/
+Description: keyboard-driven tiling window manager
+ UDSpace arranges windows in tiles and workspaces and is driven from the keyboard.
+ On GNOME it works through a shell extension, which this package installs for every
+ user; enable it with: gnome-extensions enable $UUID
+ With start-at-login = true UDSpace starts itself with the graphical session.
+CONTROL
+      deb="/out/udspace_${VERSION}_$arch.deb"
+      dpkg-deb --root-owner-group -Zxz --build "$root" "$deb" >/dev/null
+      (cd /out && sha256sum "$(basename "$deb")" > "$(basename "$deb").sha256")
+      chown "$HOST_UID:$HOST_GID" "$deb" "$deb.sha256"
+      echo "==> wrote target/deb/$(basename "$deb")"
+    done
+  '
