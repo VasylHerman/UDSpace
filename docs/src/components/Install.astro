@@ -1,0 +1,57 @@
+---
+// The install commands in one box: a click copies both. The comments are not copied.
+interface Props {
+  /** The language of the page. */
+  lang?: 'en' | 'uk';
+}
+const { lang = 'en' } = Astro.props;
+const T = {
+  en: { label: 'Copy the install commands', copy: 'Copy', copied: 'Copied ✓', preset: 'optional: the one-minute fast setup' },
+  uk: { label: 'Скопіювати команди встановлення', copy: 'Копіювати', copied: 'Скопійовано ✓', preset: 'за бажанням: швидке налаштування за хвилину' },
+}[lang];
+const install = 'brew install --cask vasylherman/tap/udspace';
+const preset = 'udspace preset';
+---
+<button type="button" class="install not-content" data-copy={`${install}\n${preset}`} data-copied={T.copied} data-idle={T.copy} aria-label={T.label}>
+  <span class="cmds">
+    <span class="l"><span class="p">$</span> {install}<span class="c">  # macOS 26+</span></span>
+    <span class="l"><span class="p">$</span> {preset}<span class="c">  # {T.preset}</span></span>
+  </span>
+  <span class="copy" data-copy-label>{T.copy}</span>
+</button>
+
+<style>
+  .install { display: flex; align-items: center; gap: 18px; width: 100%; max-width: 680px; margin: 0 auto 2.5rem; text-align: left; cursor: pointer;
+    padding: 16px 16px 16px 20px; border-radius: 12px; border: 1px solid var(--sl-color-hairline-light); background: var(--sl-color-gray-6);
+    color: var(--sl-color-white); font: 15px/1.75 var(--sl-font-mono); transition: border-color .15s; }
+  .install:hover, .install:focus-visible { border-color: var(--sl-color-accent); }
+  .cmds { flex: 1; min-width: 0; overflow-x: auto; }
+  .l { display: block; white-space: pre; }
+  .p { color: var(--sl-color-text-accent); user-select: none; }
+  .c { color: var(--sl-color-gray-3); }
+  .copy { flex: none; font: 600 13px/1 var(--sl-font); padding: 9px 14px; border-radius: 8px; background: var(--sl-color-accent); color: var(--sl-color-black); }
+  .install.done .copy { background: var(--sl-color-green); color: var(--sl-color-black); }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLButtonElement>('button[data-copy]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      const text = b.dataset.copy || '';
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        // Older browsers or a blocked clipboard: copy through a hidden text field.
+        const t = Object.assign(document.createElement('textarea'), { value: text });
+        t.style.cssText = 'position:fixed;opacity:0';
+        document.body.append(t);
+        t.select();
+        document.execCommand('copy');
+        t.remove();
+      }
+      const label = b.querySelector<HTMLElement>('[data-copy-label]')!;
+      b.classList.add('done');
+      label.textContent = b.dataset.copied || '✓';
+      setTimeout(() => { b.classList.remove('done'); label.textContent = b.dataset.idle || ''; }, 1800);
+    }),
+  );
+</script>
