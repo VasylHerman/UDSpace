@@ -21,7 +21,6 @@ pub mod keycodes;
 pub mod known;
 pub mod login_item;
 pub mod manager;
-pub mod menu;
 pub mod menu_bar;
 pub mod on_top;
 pub mod orders;

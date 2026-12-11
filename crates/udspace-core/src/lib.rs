@@ -14,6 +14,7 @@ pub mod focus;
 pub mod ipc;
 pub mod keys;
 pub mod layout;
+pub mod menu;
 pub mod monitors;
 pub mod pattern;
 pub mod query;

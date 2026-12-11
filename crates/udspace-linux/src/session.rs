@@ -9,17 +9,19 @@
 //! every monitor and window. The snapshot is a scan for the core, after which everything the
 //! core wants is said again, so both sides agree whatever was missed.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 
 use udspace_core::command::{Chain, Command};
 use udspace_core::config::Config;
 use udspace_core::engine::{Capabilities, Effect, Engine, Event, WindowState};
 use udspace_core::ipc::{Answer, EXIT_FAILED, EXIT_OK};
 use udspace_core::keys::KeyCombo;
+use udspace_core::menu::{self, DOCS, Status};
 use udspace_core::query;
 use udspace_core::tree::WindowId;
 
-use crate::protocol::{self, FromShell, Greeting, PROTOCOL, ShellWindow, ToShell};
+use crate::protocol::{self, FromShell, Greeting, MenuAction, PROTOCOL, ShellWindow, ToShell};
 use crate::translate;
 
 /// Identifies one connection to the socket of the extension.
@@ -32,10 +34,19 @@ pub enum Output {
     Send(Connection, ToShell),
     /// End a connection, after what was sent on it before.
     Close(Connection),
+    /// End UDSpace: the user chose to quit.
+    Stop,
 }
 
 /// Reads the config file again. Returns a sentence for the user when the file cannot be used.
 pub type ReadConfig = Box<dyn FnMut() -> Result<Config, String> + Send>;
+
+/// Makes sure the config file is there to be edited, writing the built-in config into a new
+/// one, and returns its path. Returns a sentence for the user when it cannot.
+pub type ConfigFile = Box<dyn FnMut() -> Result<PathBuf, String> + Send>;
+
+/// What the user is told while a config file cannot be used.
+const CONFIG_PROBLEM: &str = "config";
 
 /// The connection that said hello.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,6 +69,16 @@ pub struct Session {
     following: Option<bool>,
     /// The window the user holds with the pointer, by the reports of the extension.
     held: Option<WindowId>,
+    /// Whether UDSpace arranges windows; the user can pause it from the menu.
+    enabled: bool,
+    /// What the user should know about, by kind, shown in the menu.
+    problems: BTreeMap<&'static str, String>,
+    /// The problems that were in the menu when the user last opened it.
+    seen: Vec<String>,
+    /// The status last sent on this connection of the extension.
+    shown: Option<ToShell>,
+    /// Gives the config file to open from the menu.
+    config_file: ConfigFile,
 }
 
 impl Session {
@@ -72,7 +93,43 @@ impl Session {
             managed: BTreeSet::new(),
             following: None,
             held: None,
+            enabled: true,
+            problems: BTreeMap::new(),
+            seen: Vec::new(),
+            shown: None,
+            config_file: Box::new(|| {
+                Err(
+                    "UDSpace cannot find the config directory: set HOME or XDG_CONFIG_HOME to \
+                     an absolute path"
+                        .to_owned(),
+                )
+            }),
         }
+    }
+
+    /// Opens `config_file` when the user chooses to open the config from the menu.
+    #[must_use]
+    pub fn with_config_file(mut self, config_file: ConfigFile) -> Self {
+        self.config_file = config_file;
+        self
+    }
+
+    /// The config file could not be used when UDSpace started: the menu says so until a
+    /// config is loaded.
+    pub fn config_not_loaded(&mut self, problem: &str) {
+        self.problems.insert(
+            CONFIG_PROBLEM,
+            format!(
+                "The config was not loaded: {problem}. UDSpace uses its built-in config; run \
+                 `udspace --check-config` in a terminal to see why."
+            ),
+        );
+    }
+
+    /// Whether UDSpace arranges windows, or the user paused it.
+    #[must_use]
+    pub fn is_enabled(&self) -> bool {
+        self.enabled
     }
 
     /// The window manager.
@@ -89,10 +146,11 @@ impl Session {
 
     /// Takes in one line that arrived on a connection, without its line break.
     pub fn line(&mut self, connection: Connection, line: &str) -> Vec<Output> {
-        match self.shell {
+        let outputs = match self.shell {
             Some(shell) if shell.connection == connection => self.report(line),
             _ => self.greet(connection, line),
-        }
+        };
+        self.with_status(outputs)
     }
 
     /// A connection ended.
@@ -110,6 +168,11 @@ impl Session {
     /// Runs the words of a command line, such as `workspace 2` or `list-windows --json`, and
     /// returns the answer for the command line.
     pub fn command(&mut self, words: &[String]) -> (Answer, Vec<Output>) {
+        let (answer, outputs) = self.run_command(words);
+        (answer, self.with_status(outputs))
+    }
+
+    fn run_command(&mut self, words: &[String]) -> (Answer, Vec<Output>) {
         match query::parse(words) {
             Some(Err(problem)) => (Answer::usage(problem), Vec::new()),
             Some(Ok((query, as_json))) => (
@@ -125,6 +188,12 @@ impl Session {
 
     /// The config file changed: it is read again as with the `reload-config` command.
     pub fn config_file_changed(&mut self) -> Vec<Output> {
+        let outputs = self.reload();
+        self.with_status(outputs)
+    }
+
+    /// Runs the `reload-config` command.
+    fn reload(&mut self) -> Vec<Output> {
         match Command::parse("reload-config") {
             Ok(reload) => {
                 let effects = self.engine.handle(Event::Command(reload));
@@ -171,6 +240,7 @@ impl Session {
                     ready: false,
                 });
                 self.following = None;
+                self.shown = None;
                 outputs.extend([
                     Output::Send(
                         connection,
@@ -209,6 +279,11 @@ impl Session {
                 log("the shell extension said hello twice; the second one is not used");
                 return Vec::new();
             }
+            FromShell::MenuOpened {} => {
+                self.seen = self.problems.values().cloned().collect();
+                return Vec::new();
+            }
+            FromShell::MenuChosen { action } => return self.chosen(action),
             FromShell::WindowOpened { window } => self.opened(&window),
             FromShell::WindowChanged { window } => self.changed(&window),
             FromShell::WindowClosed { window } => {
@@ -435,10 +510,12 @@ impl Session {
         if reload {
             match (self.read_config)() {
                 Ok(config) => {
+                    self.problems.remove(CONFIG_PROBLEM);
                     let effects = self.engine.handle(Event::ConfigChanged(Box::new(config)));
                     outputs.extend(self.carry_out(effects));
                 }
                 Err(problem) => {
+                    self.not_reloaded(&problem);
                     failed = true;
                     said.push(format!(
                         "the config was not reloaded: {problem}; run `udspace --check-config` \
@@ -471,11 +548,15 @@ impl Session {
                 Effect::ReloadConfig => {
                     let text = match (self.read_config)() {
                         Ok(config) => {
+                            self.problems.remove(CONFIG_PROBLEM);
                             queue
                                 .extend(self.engine.handle(Event::ConfigChanged(Box::new(config))));
                             "Config reloaded".to_owned()
                         }
-                        Err(problem) => format!("Config has problems: {problem}"),
+                        Err(problem) => {
+                            self.not_reloaded(&problem);
+                            format!("Config has problems: {problem}")
+                        }
                     };
                     ToShell::Message { text }
                 }
@@ -496,9 +577,20 @@ impl Session {
                 messages.push(message);
             }
         }
+        // While paused, UDSpace keeps track of everything and touches nothing.
+        if !self.enabled {
+            orders.clear();
+            messages.retain(|message| matches!(message, ToShell::Message { .. }));
+        }
         if !orders.is_empty() {
             messages.push(ToShell::Orders { orders });
         }
+        self.send(messages)
+    }
+
+    /// Sends messages to the extension, after whether to follow the pointer when that changed.
+    /// Without an extension that is ready nothing is sent.
+    fn send(&mut self, messages: Vec<ToShell>) -> Vec<Output> {
         match self.shell.filter(|shell| shell.ready) {
             Some(shell) => self
                 .follow_pointer()
@@ -510,10 +602,113 @@ impl Session {
         }
     }
 
+    /// The config was read again and cannot be used: the menu says so until a config loads.
+    fn not_reloaded(&mut self, problem: &str) {
+        self.problems.insert(
+            CONFIG_PROBLEM,
+            format!(
+                "The config was not reloaded: {problem}. Run `udspace --check-config` in a \
+                 terminal to see why."
+            ),
+        );
+    }
+
+    /// `outputs`, followed by what the top-bar icon shows when that changed.
+    fn with_status(&mut self, mut outputs: Vec<Output>) -> Vec<Output> {
+        let Some(shell) = self.shell.filter(|shell| shell.ready) else {
+            return outputs;
+        };
+        if outputs.contains(&Output::Stop) {
+            return outputs;
+        }
+        let problems = self.problems.values().cloned().collect();
+        let status = translate::status(
+            &Status::of(&self.engine, self.enabled, problems),
+            &self.seen,
+        );
+        if self.shown.as_ref() != Some(&status) {
+            self.shown = Some(status.clone());
+            outputs.push(Output::Send(shell.connection, status));
+        }
+        outputs
+    }
+
+    // The menu of the top-bar icon.
+
+    /// Does what the line of the menu the user chose stands for.
+    fn chosen(&mut self, action: MenuAction) -> Vec<Output> {
+        match action {
+            MenuAction::Workspace { name } => {
+                let effects = self.engine.handle(Event::Command(Command::Workspace(name)));
+                self.carry_out(effects)
+            }
+            MenuAction::FocusWindow { window } => {
+                let window = WindowId::new(window);
+                let effects = menu::focus_window(&mut self.engine, &window);
+                self.carry_out(effects)
+            }
+            MenuAction::SetEnabled { enabled } => self.set_enabled(enabled),
+            MenuAction::ReloadConfig {} => self.reload(),
+            MenuAction::OpenConfig {} => {
+                let message = match (self.config_file)() {
+                    Ok(path) => ToShell::OpenFile {
+                        path: path.display().to_string(),
+                    },
+                    Err(problem) => {
+                        log(&problem);
+                        ToShell::Message { text: problem }
+                    }
+                };
+                self.send(vec![message])
+            }
+            MenuAction::OpenDocs {} => self.send(vec![ToShell::OpenUrl {
+                url: DOCS.to_owned(),
+            }]),
+            MenuAction::Quit {} => {
+                log("the user chose to quit");
+                vec![Output::Stop]
+            }
+        }
+    }
+
+    /// Pauses or resumes arranging windows. Paused, the extension shows every window it hid,
+    /// gives back every key combination and stops reading the pointer, and UDSpace keeps track
+    /// of the windows without touching them. Resumed, everything is said again.
+    fn set_enabled(&mut self, enabled: bool) -> Vec<Output> {
+        if enabled == self.enabled {
+            return Vec::new();
+        }
+        self.enabled = enabled;
+        log(if enabled { "resumed" } else { "paused" });
+        if enabled {
+            let mut effects = vec![Effect::ShowMessage("Resumed".to_owned())];
+            effects.extend(self.engine.resync());
+            return self.carry_out(effects);
+        }
+        let shows = self
+            .managed
+            .iter()
+            .map(|window| ToShell::Show {
+                window: window.as_str().to_owned(),
+            })
+            .collect::<Vec<_>>();
+        let mut messages = vec![
+            ToShell::Message {
+                text: "Paused".to_owned(),
+            },
+            ToShell::BindKeys { keys: Vec::new() },
+        ];
+        if !shows.is_empty() {
+            messages.push(ToShell::Orders { orders: shows });
+        }
+        self.send(messages)
+    }
+
     /// The message that tells the extension whether to report where the pointer comes to rest,
-    /// when `focus-follows-mouse` is not what it was told last.
+    /// when that is not what it was told last: with `focus-follows-mouse` on and UDSpace not
+    /// paused.
     fn follow_pointer(&mut self) -> Option<ToShell> {
-        let enabled = self.engine.config().focus_follows_mouse;
+        let enabled = self.engine.config().focus_follows_mouse && self.enabled;
         if self.following == Some(enabled) {
             return None;
         }
@@ -1116,6 +1311,177 @@ mod tests {
         session.line(1, &hello(PROTOCOL));
         session.line(1, &snapshot.encode());
         assert_eq!(follow(&session.config_file_changed()), vec![true]);
+    }
+
+    /// The last status the outputs send.
+    fn status(outputs: &[Output]) -> Option<(String, bool, Vec<protocol::MenuEntry>)> {
+        outputs.iter().rev().find_map(|output| match output {
+            Output::Send(_, ToShell::Status { text, paused, menu }) => {
+                Some((text.clone(), *paused, menu.clone()))
+            }
+            _ => None,
+        })
+    }
+
+    fn choose(session: &mut Session, action: MenuAction) -> Vec<Output> {
+        session.line(1, &FromShell::MenuChosen { action }.encode())
+    }
+
+    #[test]
+    fn when_the_snapshot_arrives_then_the_top_bar_gets_the_status_once() {
+        let mut session = session();
+        session.line(1, &hello(PROTOCOL));
+        let snapshot = FromShell::Snapshot {
+            monitors: Vec::new(),
+            windows: Vec::new(),
+            focused: None,
+        };
+        let outputs = session.line(1, &snapshot.encode());
+        let (text, paused, menu) = status(&outputs).expect("a status");
+        assert_eq!(text, "1");
+        assert!(!paused);
+        assert_eq!(
+            menu.first(),
+            Some(&protocol::MenuEntry::Text {
+                text: format!("UDSpace {} · arranging", env!("CARGO_PKG_VERSION"))
+            })
+        );
+        // The status did not change: it is not sent again.
+        assert_eq!(status(&session.config_file_changed()), None);
+    }
+
+    #[test]
+    fn when_the_config_cannot_be_reloaded_then_the_menu_says_so_until_it_is_read() {
+        let broken = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let reading = std::sync::Arc::clone(&broken);
+        let mut session = Session::new(
+            Config::built_in(),
+            Box::new(move || {
+                if reading.load(std::sync::atomic::Ordering::SeqCst) {
+                    Err("line 1: broken".to_owned())
+                } else {
+                    Ok(Config::built_in())
+                }
+            }),
+        );
+        session.line(1, &hello(PROTOCOL));
+        let snapshot = FromShell::Snapshot {
+            monitors: Vec::new(),
+            windows: Vec::new(),
+            focused: None,
+        };
+        session.line(1, &snapshot.encode());
+        let (text, _, menu) = status(&session.config_file_changed()).expect("a status");
+        assert_eq!(text, "1 !");
+        assert!(
+            menu.iter().any(|entry| matches!(entry,
+                protocol::MenuEntry::Text { text } if text.contains("line 1: broken"))),
+            "{menu:?}"
+        );
+        // Opening the menu reads the message; it stays in the menu.
+        let (text, _, menu) = status(&session.line(1, r#"{"menu_opened":{}}"#)).expect("a status");
+        assert_eq!(text, "1");
+        assert!(
+            menu.iter()
+                .any(|entry| matches!(entry, protocol::MenuEntry::Text { text } if text.contains("broken"))),
+            "{menu:?}"
+        );
+        broken.store(false, std::sync::atomic::Ordering::SeqCst);
+        let (_, _, menu) =
+            status(&choose(&mut session, MenuAction::ReloadConfig {})).expect("a status");
+        assert!(
+            !menu.iter().any(|entry| matches!(entry,
+                protocol::MenuEntry::Text { text } if text.contains("broken"))),
+            "{menu:?}"
+        );
+    }
+
+    #[test]
+    fn when_the_config_was_not_loaded_at_the_start_then_the_menu_says_so() {
+        let mut session = session();
+        session.config_not_loaded("line 2: unknown key");
+        session.line(1, &hello(PROTOCOL));
+        let snapshot = FromShell::Snapshot {
+            monitors: Vec::new(),
+            windows: Vec::new(),
+            focused: None,
+        };
+        let (text, _, menu) = status(&session.line(1, &snapshot.encode())).expect("a status");
+        assert_eq!(text, "1 !");
+        assert!(
+            menu.iter().any(|entry| matches!(entry,
+                protocol::MenuEntry::Text { text } if text.contains("line 2: unknown key")
+                    && text.contains("built-in config"))),
+            "{menu:?}"
+        );
+    }
+
+    #[test]
+    fn when_the_config_or_the_docs_are_chosen_then_the_extension_opens_them() {
+        let mut session = ready_session().with_config_file(Box::new(|| {
+            Ok(std::path::PathBuf::from(
+                "/home/u/.config/udspace/udspace.toml",
+            ))
+        }));
+        assert_eq!(
+            choose(&mut session, MenuAction::OpenConfig {}),
+            vec![Output::Send(
+                1,
+                ToShell::OpenFile {
+                    path: "/home/u/.config/udspace/udspace.toml".to_owned()
+                }
+            )]
+        );
+        assert_eq!(
+            choose(&mut session, MenuAction::OpenDocs {}),
+            vec![Output::Send(
+                1,
+                ToShell::OpenUrl {
+                    url: DOCS.to_owned()
+                }
+            )]
+        );
+        let mut session =
+            ready_session().with_config_file(Box::new(|| Err("cannot create the file".to_owned())));
+        assert_eq!(
+            choose(&mut session, MenuAction::OpenConfig {}),
+            vec![Output::Send(
+                1,
+                ToShell::Message {
+                    text: "cannot create the file".to_owned()
+                }
+            )]
+        );
+    }
+
+    #[test]
+    fn when_quit_is_chosen_then_udspace_stops() {
+        let mut session = ready_session();
+        assert_eq!(
+            choose(&mut session, MenuAction::Quit {}),
+            vec![Output::Stop]
+        );
+    }
+
+    #[test]
+    fn when_udspace_is_paused_then_the_pointer_is_not_followed_and_resumed_it_is_again() {
+        let mut session = two_windows(FOLLOW);
+        let follow = |outputs: &[Output]| {
+            outputs.iter().find_map(|output| match output {
+                Output::Send(_, ToShell::FollowPointer { enabled }) => Some(*enabled),
+                _ => None,
+            })
+        };
+        let paused = choose(&mut session, MenuAction::SetEnabled { enabled: false });
+        assert_eq!(follow(&paused), Some(false), "{paused:?}");
+        assert_eq!(status(&paused).map(|(_, paused, _)| paused), Some(true));
+        assert_eq!(
+            choose(&mut session, MenuAction::SetEnabled { enabled: false }),
+            Vec::new(),
+            "paused twice is paused once"
+        );
+        let resumed = choose(&mut session, MenuAction::SetEnabled { enabled: true });
+        assert_eq!(follow(&resumed), Some(true), "{resumed:?}");
     }
 
     #[test]

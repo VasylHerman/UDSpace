@@ -222,8 +222,8 @@ and the connection stays.
 The connection starts like this:
 
 ```text
-extension → {"hello":{"protocol":2,"shell":"50.1","extension":"1"}}
-UDSpace   → {"hello":{"protocol":2,"udspace":"1.0.1"}}
+extension → {"hello":{"protocol":4,"shell":"50.1","extension":"1"}}
+UDSpace   → {"hello":{"protocol":4,"udspace":"1.0.1"}}
 UDSpace   → {"send_snapshot":{}}
 extension → {"snapshot":{"monitors":[...],"windows":[...],"focused":"101"}}
 ```
@@ -251,6 +251,8 @@ From the extension:
 | `window_grabbed` | `window` | The user took a window with the pointer, to move it or to pull one of its edges. UDSpace leaves it where the user puts it until it is let go. |
 | `window_released` | `window`, `frame`, `x`, `y` | The user let go of the window: the frame it was left at and where the pointer was. |
 | `pointer_rested` | `x`, `y`, `window` | The pointer moved and came to rest, with no button held and the shell in its normal mode. `window` is the topmost window shown there, of any kind, and is left out when there is none. Sent only while `follow_pointer` asks for it. |
+| `menu_opened` | | The user opened the menu of the top-bar icon: the messages in it are read. |
+| `menu_chosen` | `action` | The user chose a line of the menu of the top-bar icon; `action` is the action of the line as `status` gave it. |
 
 A monitor is `{"id","name","frame","usable","scale","primary","built_in"}`: `id` is the name of
 the connector, such as `DP-1`, `usable` is the frame without the top bar, and `scale` is how many
@@ -308,6 +310,9 @@ To the extension:
 | `move_fullscreen` | `window`, `to` | Have a window in full screen on the monitor whose usable frame is `to`. |
 | `follow_pointer` | `enabled` | Report where the pointer comes to rest, or stop: the setting `focus-follows-mouse`. Sent after the snapshot and whenever the setting changes. |
 | `message` | `text` | Tell the user something. |
+| `status` | `text`, `paused`, `menu` | What the top-bar icon shows, sent after the snapshot and whenever it changes. |
+| `open_file` | `path` | Open a file in the application the desktop opens it with: the config file chosen in the menu. |
+| `open_url` | `url` | Open a web address in the browser: the documentation chosen in the menu. |
 
 How the extension carries out the orders that place windows:
 
@@ -366,6 +371,36 @@ How the extension carries out the orders that place windows:
   another window in front keeps the focus where it is. The timer stops when the connection ends.
   See [decision 34](../decisions/0034-focus-follows-a-pointer-that-came-to-rest/).
 - An order that is not as the protocol says is logged by the extension and left out.
+
+The top-bar icon is drawn by the extension from `status`, which UDSpace works out from the core
+with the same code as the menu-bar icon of macOS (`udspace_core::menu`), so both show the same
+state and offer the same actions:
+
+- **`status`** has the text next to the icon, such as `*1 | 2 · resize !`, whether the pause
+  symbol shows before it, and the lines of the menu. A line is `{"separator":{}}`,
+  `{"text":{"text"}}`, `{"item":{"title","action","checked"}}` or
+  `{"submenu":{"title","action","checked","entries"}}`. An `action` is one of
+  `{"workspace":{"name"}}`, `{"focus_window":{"window"}}`, `{"set_enabled":{"enabled"}}`,
+  `{"reload_config":{}}`, `{"open_config":{}}`, `{"open_docs":{}}` and `{"quit":{}}`. The
+  extension does not read it: a line that is chosen sends it back in `menu_chosen`. UDSpace sends
+  `status` in the same step as the orders that changed it, after them, and only when it differs
+  from the last one sent on the connection, so the icon follows a switch of workspace at once.
+- **A status that comes while the menu is open** changes the text at once; the menu is built
+  again when it closes, so that it does not change under the pointer. The shell opens a submenu
+  inside the menu, and its line cannot be chosen itself: the first line of the submenu, **Show
+  workspace**, does what it would do.
+- **Without UDSpace** the icon shows `UD`, dimmed, and the menu says whether the extension waits
+  for UDSpace, connects, or was refused and why.
+- **`menu_opened`** marks the messages of the menu as read, which takes the `!` off the text.
+  The messages are a config that could not be loaded or reloaded, until a config loads.
+- **Pause** sends the extension a `message`, an empty `bind_keys`, `follow_pointer` off and a
+  `show` for every window UDSpace manages; the extension shows only the ones it hid. While paused
+  UDSpace keeps track of the windows and sends no orders and no key combinations. **Resume** says
+  everything again, as after a snapshot. **Quit** ends UDSpace; the extension shows every window
+  it hid, as whenever the connection ends.
+- **`open_file`** and **`open_url`** are opened without waiting, with the application the desktop
+  opens the file or the address with. The extension opens only an absolute path and an address of
+  the web. When there is no config file yet, UDSpace first writes one with the built-in config.
 
 The types of every message are in `crates/udspace-linux/src/protocol.rs`, which the tests use to
 stand in for the extension. A session recorded from the extension on GNOME Shell 46,

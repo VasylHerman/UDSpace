@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use udspace_core::layout::Rect;
 
 /// The version of the protocol this build speaks.
-pub const PROTOCOL: u32 = 3;
+pub const PROTOCOL: u32 = 4;
 
 /// The longest line either side sends. A snapshot of hundreds of windows is far below it.
 pub const LONGEST_LINE: usize = 4 << 20;
@@ -231,6 +231,76 @@ pub enum FromShell {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         window: Option<String>,
     },
+    /// The user opened the menu of the top-bar icon: the messages in it are read.
+    MenuOpened {},
+    /// The user chose a line of the menu of the top-bar icon.
+    MenuChosen {
+        /// The action of the line, as [`ToShell::Status`] gave it.
+        action: MenuAction,
+    },
+}
+
+/// Something the user can choose in the menu of the top-bar icon. The extension sends it back
+/// as it was given, without reading it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MenuAction {
+    /// Show this workspace.
+    Workspace {
+        /// Its name.
+        name: String,
+    },
+    /// Focus a window, showing its workspace.
+    FocusWindow {
+        /// Its number.
+        window: String,
+    },
+    /// Resume (`true`) or pause (`false`) arranging windows.
+    SetEnabled {
+        /// Whether UDSpace arranges windows afterwards.
+        enabled: bool,
+    },
+    /// Read the config file again.
+    ReloadConfig {},
+    /// Open the config file in a text editor.
+    OpenConfig {},
+    /// Open the documentation in a browser.
+    OpenDocs {},
+    /// End UDSpace.
+    Quit {},
+}
+
+/// A line of the menu of the top-bar icon.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MenuEntry {
+    /// A line between groups.
+    Separator {},
+    /// A line of text that cannot be chosen.
+    Text {
+        /// What it says.
+        text: String,
+    },
+    /// A line that can be chosen.
+    Item {
+        /// What it says.
+        title: String,
+        /// What choosing it does.
+        action: MenuAction,
+        /// Whether it has a check mark.
+        checked: bool,
+    },
+    /// A line that opens a menu of its own.
+    Submenu {
+        /// What it says.
+        title: String,
+        /// What choosing the line itself does, where the shell lets it be chosen.
+        action: MenuAction,
+        /// Whether it has a check mark.
+        checked: bool,
+        /// The lines of the menu it opens.
+        entries: Vec<MenuEntry>,
+    },
 }
 
 /// A message to the extension.
@@ -320,6 +390,26 @@ pub enum ToShell {
         /// One line for the user.
         text: String,
     },
+    /// What the top-bar icon shows, sent whenever it changes. The extension draws it as it is.
+    Status {
+        /// The text next to the icon: the active workspace, or the workspace of each monitor,
+        /// the mode and a mark for an unread message.
+        text: String,
+        /// Whether UDSpace is paused: the icon shows the pause symbol before the text.
+        paused: bool,
+        /// The lines of the menu, top to bottom.
+        menu: Vec<MenuEntry>,
+    },
+    /// Open a file in the application the desktop opens it with.
+    OpenFile {
+        /// The absolute path of the file.
+        path: String,
+    },
+    /// Open an address in the browser.
+    OpenUrl {
+        /// The address.
+        url: String,
+    },
 }
 
 /// What the first line of a connection says.
@@ -399,22 +489,22 @@ mod tests {
 
     #[test]
     fn when_the_hello_lines_agreed_with_the_extension_are_read_then_they_decode() {
-        let hello = r#"{"hello":{"protocol":3,"shell":"50.1","extension":"1"}}"#;
+        let hello = r#"{"hello":{"protocol":4,"shell":"50.1","extension":"1"}}"#;
         assert_eq!(
             FromShell::decode(hello),
             Ok(FromShell::Hello {
-                protocol: 3,
+                protocol: 4,
                 shell: "50.1".to_owned(),
                 extension: "1".to_owned()
             })
         );
         let answer = ToShell::Hello {
-            protocol: 3,
+            protocol: 4,
             udspace: "1.0.1".to_owned(),
         };
         assert_eq!(
             answer.encode(),
-            r#"{"hello":{"protocol":3,"udspace":"1.0.1"}}"#
+            r#"{"hello":{"protocol":4,"udspace":"1.0.1"}}"#
         );
         let refuse = ToShell::Refuse {
             reason: "no".to_owned(),
@@ -500,6 +590,62 @@ mod tests {
         let follow = ToShell::FollowPointer { enabled: true };
         assert_eq!(follow.encode(), r#"{"follow_pointer":{"enabled":true}}"#);
         assert!(!follow.is_order());
+    }
+
+    #[test]
+    fn when_the_menu_messages_agreed_with_the_extension_are_read_then_they_decode() {
+        let status = ToShell::Status {
+            text: "1 !".to_owned(),
+            paused: false,
+            menu: vec![
+                MenuEntry::Text {
+                    text: "UDSpace 1 · arranging".to_owned(),
+                },
+                MenuEntry::Separator {},
+                MenuEntry::Submenu {
+                    title: "1   Files".to_owned(),
+                    action: MenuAction::Workspace {
+                        name: "1".to_owned(),
+                    },
+                    checked: true,
+                    entries: vec![MenuEntry::Item {
+                        title: "Files — Home".to_owned(),
+                        action: MenuAction::FocusWindow {
+                            window: "7".to_owned(),
+                        },
+                        checked: false,
+                    }],
+                },
+                MenuEntry::Item {
+                    title: "Pause".to_owned(),
+                    action: MenuAction::SetEnabled { enabled: false },
+                    checked: false,
+                },
+            ],
+        };
+        assert_eq!(
+            status.encode(),
+            concat!(
+                r#"{"status":{"text":"1 !","paused":false,"menu":["#,
+                r#"{"text":{"text":"UDSpace 1 · arranging"}},{"separator":{}},"#,
+                r#"{"submenu":{"title":"1   Files","action":{"workspace":{"name":"1"}},"#,
+                r#""checked":true,"entries":[{"item":{"title":"Files — Home","#,
+                r#""action":{"focus_window":{"window":"7"}},"checked":false}}]}},"#,
+                r#"{"item":{"title":"Pause","action":{"set_enabled":{"enabled":false}},"#,
+                r#""checked":false}}]}}"#
+            )
+        );
+        assert!(!status.is_order());
+        assert_eq!(
+            FromShell::decode(r#"{"menu_chosen":{"action":{"open_config":{}}}}"#),
+            Ok(FromShell::MenuChosen {
+                action: MenuAction::OpenConfig {}
+            })
+        );
+        assert_eq!(
+            FromShell::decode(r#"{"menu_opened":{}}"#),
+            Ok(FromShell::MenuOpened {})
+        );
     }
 
     #[test]

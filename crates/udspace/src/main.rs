@@ -234,7 +234,7 @@ fn run_from_command_line(
 
 /// The config UDSpace runs with: the file it reads, or the built-in one when there is no file
 /// or the file has problems. Problems are printed.
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(target_os = "macos")]
 fn load_config() -> Config {
     read_config().unwrap_or_else(|problem| {
         eprintln!("udspace: {problem}; using the built-in config");
@@ -323,7 +323,16 @@ fn start() -> ExitCode {
         );
         return ExitCode::FAILURE;
     };
-    let session = Session::new(load_config(), Box::new(read_config));
+    let mut session = match read_config() {
+        Ok(config) => Session::new(config, Box::new(read_config)),
+        Err(problem) => {
+            eprintln!("udspace: {problem}; using the built-in config");
+            let mut session = Session::new(Config::built_in(), Box::new(read_config));
+            session.config_not_loaded(&problem);
+            session
+        }
+    };
+    session = session.with_config_file(Box::new(config_file_to_edit));
     let (inputs, received) = mpsc::channel();
     let listening = match server::listen(&shell_path, inputs.clone()) {
         Ok(listening) => listening,
@@ -372,6 +381,26 @@ fn start() -> ExitCode {
     let _ = server::run(session, &received);
     listening.stop();
     ExitCode::SUCCESS
+}
+
+/// The config file to open from the menu of the top-bar icon. A file that does not exist yet is
+/// first written with the built-in config, so that there is something to edit.
+#[cfg(target_os = "linux")]
+fn config_file_to_edit() -> Result<PathBuf, String> {
+    let Some(path) = default_config_path() else {
+        return Err(
+            "UDSpace cannot find the config directory: set HOME or XDG_CONFIG_HOME to an \
+             absolute path"
+                .to_owned(),
+        );
+    };
+    if !path.exists() {
+        path.parent()
+            .map_or(Ok(()), fs::create_dir_all)
+            .and_then(|()| fs::write(&path, Config::built_in_text()))
+            .map_err(|error| format!("UDSpace cannot create {}: {error}", path.display()))?;
+    }
+    Ok(path)
 }
 
 /// Starts the window manager.
