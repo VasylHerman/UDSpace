@@ -77,7 +77,7 @@ UDSpace спершу повертає кожне вікно, яке він пр�
 машини (`dpkg --print-architecture` підкаже, який) і встановіть його:
 
 ```sh
-sudo apt install ./udspace_<version>_amd64.deb
+sudo apt install ./udspace_<version>_"$(dpkg --print-architecture)".deb
 ```
 
 Пакет встановлює дві частини для всіх користувачів машини: команду `udspace` у `/usr/bin` і
@@ -92,9 +92,12 @@ sudo apt install ./udspace_<version>_amd64.deb
    gnome-extensions enable udspace@vasylherman.github.io
    ```
 
-3. Запустіть UDSpace командою `udspace &` або задайте `start-at-login = true` у конфігурації й
-   увійдіть знову: тоді UDSpace сам запише й увімкне власну службу користувача systemd. Дивіться
-   [Linux](../linux/).
+3. Один раз запустіть UDSpace командою `udspace &`. Якщо в конфігурації вказано
+   `start-at-login = true`, запущений UDSpace сам запише й увімкне власну службу користувача
+   systemd, і відтоді запускатиметься з кожним входом.
+
+Сторінка [Linux](../linux/#налаштування) веде далі, до власної конфігурації, і перелічує
+[підтримувані версії](../linux/#підтримувані-версії).
 
 Щоб оновити, встановіть так само пакет нової версії.
 

@@ -75,7 +75,7 @@ Each release has a `.deb` package for Ubuntu 24.04 and 26.04, for x86_64 (`amd64
 one for your machine (`dpkg --print-architecture` tells which) and install it:
 
 ```sh
-sudo apt install ./udspace_<version>_amd64.deb
+sudo apt install ./udspace_<version>_"$(dpkg --print-architecture)".deb
 ```
 
 The package installs two parts for every user of the machine: the `udspace` command in
@@ -90,8 +90,12 @@ UDSpace starts itself at login only when you ask for that in the config.
    gnome-extensions enable udspace@vasylherman.github.io
    ```
 
-3. Start UDSpace with `udspace &`, or set `start-at-login = true` in the config and log in again:
-   UDSpace then writes and enables a systemd user service of its own. See [Linux](../linux/).
+3. Start UDSpace once with `udspace &`. With `start-at-login = true` in the config, the running
+   UDSpace writes and enables a systemd user service of its own, and from then on it starts
+   with each login.
+
+[Linux](../linux/#set-it-up) goes on from here to a config of your own, and lists the
+[supported versions](../linux/#supported-versions).
 
 To update, install the package of the new version the same way.
 
