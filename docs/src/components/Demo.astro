@@ -33,9 +33,12 @@ interface Props {
 }
 const { lang = 'en' } = Astro.props;
 const T = {
-  en: { screen: 'A desktop you can control with the keyboard, like UDSpace', focusLeft: 'focus ←', focusRight: 'focus →', tiles: 'tiles', accordion: 'accordion', back: 'back', twice: 'IDEA ×2', option: 'option' },
-  uk: { screen: 'Робочий стіл, яким можна керувати з клавіатури, як в UDSpace', focusLeft: 'фокус ←', focusRight: 'фокус →', tiles: 'tiles', accordion: 'accordion', back: 'назад', twice: 'IDEA ×2', option: 'option' },
+  en: { screen: 'A desktop you can control with the keyboard, like UDSpace', focusLeft: 'focus ←', focusRight: 'focus →', tiles: 'tiles', accordion: 'accordion', back: 'back', twice: 'IDEA ×2', option: 'option', play: 'Play the UDSpace film' },
+  uk: { screen: 'Робочий стіл, яким можна керувати з клавіатури, як в UDSpace', focusLeft: 'фокус ←', focusRight: 'фокус →', tiles: 'tiles', accordion: 'accordion', back: 'назад', twice: 'IDEA ×2', option: 'option', play: 'Відтворити фільм про UDSpace' },
 }[lang];
+// The film on workspace 3: the same YouTube film as on the page. Nothing from YouTube loads but its
+// thumbnail until the visitor presses play.
+const FILM = '6nrQJtmU0jM';
 // The docs pages the menu opens, in the language of the page.
 const docs = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/${lang === 'uk' ? 'uk/' : ''}`;
 const VERSION = version;
@@ -129,7 +132,7 @@ and reminds you to take a break.
 // Activity Monitor, from a real screenshot; private processes and the account name left out.
 const AM_ROWS: string[][] = [['kernel_task', '23.0', '44:39:28.69', '867', '1,470', '0', 'root', ''], ['WindowServer', '17.8', '63:07:28.02', '32', '151', '449', '_windowserver', ''], ['Google Chrome', '9.5', '11:42:05.11', '53', '42', '707', 'user', '#1a73e8'], ['coreaudiod', '8.4', '10:23:49.38', '8', '50', '636', '_coreaudiod', ''], ['Virtual Machine Service for Docker', '8.3', '28:01:42.29', '33', '377', '82375', 'user', '#ccc'], ['trustd', '5.1', '12:10:00.93', '5', '0', '1387', '_trustd', ''], ['Activity Monitor', '3.8', '7:19:18.93', '16', '8', '754', 'user', '#1d1d1f'], ['iTerm2', '3.6', '8:53:43.90', '8', '10', '68680', 'user', '#000'], ['launchd', '3.3', '3:31:42.23', '4', '0', '1', 'root', ''], ['Google Chrome Helper (Renderer)', '3.1', '10:18:25.43', '34', '131', '1075', 'user', ''], ['WhatsApp', '3.0', '1:02:34.77', '50', '331', '18695', 'user', '#25d366'], ['Slack', '2.4', '2:26:20.29', '20', '41', '23754', 'user', '#4a154b'], ['mds_stores', '2.1', '7:14:14.15', '7', '0', '518', '_mds_stores', ''], ['IntelliJ IDEA', '2.0', '1:40:15.48', '122', '54', '76933', 'user', '#e8456b'], ['mds', '1.4', '7:16:16.18', '8', '13', '407', 'root', ''], ['photoanalysisd', '1.2', '30:48.03', '6', '0', '662', 'user', ''], ['Finder', '0.9', '2:10:44.51', '12', '5', '701', 'user', '#3f8ef3'], ['Mail', '0.6', '1:05:12.33', '18', '9', '2210', 'user', '#3d9cf0'], ['udspace', '0.3', '0:42:10.07', '9', '2', '61234', 'user', '#ff7a45'], ['Telegram', '0.2', '0:31:02.40', '24', '6', '5120', 'user', '#2aabee']];
 ---
-<figure class="demo not-content" data-demo data-spaces={JSON.stringify(SPACES)} data-start={START}>
+<figure class="demo not-content" tabindex="-1" data-demo data-spaces={JSON.stringify(SPACES)} data-start={START}>
   <div class="screen" aria-label={T.screen}>
     <div class="menubar">
       <span class="strip">
@@ -602,8 +605,12 @@ const AM_ROWS: string[][] = [['kernel_task', '23.0', '44:39:28.69', '867', '1,47
 
       <div class="win qt" data-win="player">
         <p class="qt-bar"><span class="tl"><i></i><i></i><i></i></span><span class="qt-title">udspace-one-key-16x9.mp4</span></p>
-        <div class="qt-still" aria-hidden="true"><p class="qt-logo"><em>UD</em>Space</p><p class="qt-line">Every window one key away.</p><span class="qt-play">▶</span></div>
-        <p class="qt-ctl"><span>⏮</span><span>▶</span><span>⏭</span><span class="qt-track"><i></i></span><span>0:00 / 0:30</span></p>
+        <div class="qt-screen" data-film={FILM}>
+          <button type="button" class="qt-poster" data-film-play aria-label={T.play}>
+            <img src={`https://i.ytimg.com/vi/${FILM}/hqdefault.jpg`} alt="" loading="lazy" decoding="async" />
+            <span class="qt-play">▶</span>
+          </button>
+        </div>
       </div>
 
       <div class="win pw" data-win="passwords">
@@ -709,6 +716,7 @@ const AM_ROWS: string[][] = [['kernel_task', '23.0', '44:39:28.69', '867', '1,47
 <style>
   /* The demo is a dark Mac screen in both themes, in the bright orange of the dark theme. */
   .demo { --acc: var(--udspace-orange); --dim: var(--sl-color-gray-3); margin: 0; text-align: left; }
+  .demo:focus { outline: none; }
   .screen { position: relative; aspect-ratio: 16 / 9; border-radius: 16px; overflow: hidden; border: 1px solid #2a2a2a;
     background: radial-gradient(120% 90% at 50% 110%, #3a1d10 0%, #160c08 45%, #0b0b0b 100%); box-shadow: 0 30px 80px rgba(0, 0, 0, .55); }
   .menubar { height: 26px; display: flex; align-items: center; gap: 10px; padding: 0 10px; font: 12px/1 -apple-system, sans-serif; color: #ddd;
@@ -1389,16 +1397,15 @@ const AM_ROWS: string[][] = [['kernel_task', '23.0', '44:39:28.69', '867', '1,47
   .qt { background: #000; border-color: #000; }
   .qt-bar { flex: none; display: flex; align-items: center; margin: 0; padding: 5px 10px; background: #1e1e1e; color: #ccc; position: relative; }
   .qt-title { position: absolute; left: 0; right: 0; text-align: center; pointer-events: none; font-size: 10px; }
-  .qt-still { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
-    background: radial-gradient(90% 80% at 50% 100%, #3a1d10 0%, #0b0b0b 70%); color: #f2f2f2; font-family: -apple-system, sans-serif; }
-  .qt-still p { margin: 0; }
-  .qt-logo { font: 700 30px/1 -apple-system, sans-serif; }
-  .qt-logo em { font-style: normal; color: var(--acc); }
-  .qt-line { color: #bbb; font-size: 13px; }
-  .qt-play { margin-top: 10px; width: 38px; height: 38px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: rgba(255, 255, 255, .15); font-size: 15px; }
-  .qt-ctl { flex: none; display: flex; align-items: center; gap: 10px; margin: 0; padding: 6px 12px; background: #1e1e1e; color: #ccc; font-size: 10px; }
-  .qt-track { flex: 1; height: 4px; border-radius: 2px; background: #444; }
-  .qt-track i { display: block; width: 0; height: 100%; border-radius: 2px; background: #ddd; }
+  /* The film keeps 16:9 inside the window, whatever the window's shape. */
+  .qt-screen { flex: 1; min-height: 0; container-type: size; display: flex; align-items: center; justify-content: center; background: #000; }
+  /* The player is made by the script, so it does not carry the scoped style attribute. */
+  .qt-screen :global(iframe) { width: min(100cqw, 100cqh * 16 / 9); height: min(100cqh, 100cqw * 9 / 16); border: 0; display: block; }
+  .qt-poster { all: unset; position: relative; width: min(100cqw, 100cqh * 16 / 9); height: min(100cqh, 100cqw * 9 / 16); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  .qt-poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .qt-play { position: relative; width: 64px; height: 44px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center;
+    background: rgba(20, 20, 20, .8); color: #fff; font-size: 20px; transition: background .15s; }
+  .qt-poster:hover .qt-play, .qt-poster:focus-visible .qt-play { background: var(--acc); }
 
   figcaption { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-top: 18px; color: var(--dim); font-size: 14px; }
   /* The keyboard */
@@ -1517,6 +1524,32 @@ const AM_ROWS: string[][] = [['kernel_task', '23.0', '44:39:28.69', '867', '1,47
       else ws.floatFocus = to;
     };
 
+    // The film: a click on the thumbnail swaps in the YouTube player. While the player has the keyboard the
+    // demo hears no keys, so the focus comes back to the demo when the pointer leaves the film or the
+    // visitor clicks elsewhere in it. The thumbnail comes back when the film's window leaves the screen, so
+    // a hidden film does not play on.
+    const film = root.querySelector<HTMLElement>('[data-film]')!;
+    const poster = film.querySelector<HTMLElement>('[data-film-play]')!;
+    const takeFocusBack = () => {
+      if (document.activeElement?.tagName === 'IFRAME') root.focus({ preventScroll: true });
+    };
+    poster.addEventListener('click', () => {
+      const frame = Object.assign(document.createElement('iframe'), {
+        src: `https://www.youtube-nocookie.com/embed/${film.dataset.film}?autoplay=1`,
+        title: poster.getAttribute('aria-label') || 'UDSpace',
+        allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen',
+        referrerPolicy: 'strict-origin-when-cross-origin',
+      });
+      frame.allowFullscreen = true;
+      poster.replaceWith(frame);
+    });
+    film.addEventListener('pointerleave', takeFocusBack);
+    root.addEventListener('pointerdown', (e) => { if (!film.contains(e.target as Node)) takeFocusBack(); });
+    const resetFilm = () => {
+      const frame = film.querySelector('iframe');
+      if (frame && !film.closest('.win')!.classList.contains('on')) frame.replaceWith(poster);
+    };
+
     const render = () => {
       const ws = spaces[current];
       wins.forEach((w) => w.classList.remove('on', 'focused', 'full'));
@@ -1536,6 +1569,7 @@ const AM_ROWS: string[][] = [['kernel_task', '23.0', '44:39:28.69', '867', '1,47
         if (ws.layout === 'full') w.classList.add('full');
         if (id === focused) w.classList.add('focused');
       });
+      resetFilm();
       indicator.textContent = paused ? '⏸' : current;
       indicator.classList.toggle('paused', paused);
       menu.querySelectorAll<HTMLElement>('[data-menu-ws]').forEach((l) => l.classList.toggle('cur', l.dataset.menuWs === current));
