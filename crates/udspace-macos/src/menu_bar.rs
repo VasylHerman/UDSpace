@@ -21,7 +21,7 @@ use objc2_foundation::{NSObject, NSObjectProtocol, NSOperationQueue, NSString};
 use udspace_core::command::Command;
 use udspace_core::config::Config;
 use udspace_core::engine::Event;
-use udspace_core::menu::{self, Action, DOCS, Entry, Status, Title};
+use udspace_core::menu::{self, Action, DOCS, Entry, RELEASE_NOTES, Status, Title};
 use udspace_core::report::{self, System};
 use udspace_core::tree::WindowId;
 
@@ -307,6 +307,9 @@ fn chosen(tag: isize, mtm: MainThreadMarker) {
         }
         Action::OpenDocs => {
             let _ = Process::new("open").arg(DOCS).spawn();
+        }
+        Action::OpenReleaseNotes => {
+            let _ = Process::new("open").arg(RELEASE_NOTES).spawn();
         }
         Action::ReportProblem => {
             if let Some(handle) = &handle {

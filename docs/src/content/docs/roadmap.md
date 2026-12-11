@@ -51,6 +51,7 @@ UDSpace has reached version 1 on macOS. This page is the source of truth for wha
 | Message panel: confirms that the window rules were run again, with the number of windows changed | ✅ |
 | Menu-bar menu: applications on each workspace, grouping by monitor, a submenu of windows, key hints, status line | ✅ |
 | Report a problem from the menu: a new issue filled in with the version, monitors, messages and windows, without window titles | ✅ |
+| Release notes of the running version from the version line of the menu | ✅ |
 | Windows come back into sight on quit, on a termination signal, when switched off and after a fault | ✅ |
 | Layout kept across display sleep, computer sleep and screen lock | ✅ |
 | Layout kept across restart | ✅ |

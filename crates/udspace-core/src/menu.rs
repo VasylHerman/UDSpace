@@ -15,6 +15,14 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Where the documentation is, for [`Action::OpenDocs`].
 pub const DOCS: &str = "https://vasylherman.github.io/UDSpace/";
 
+/// Where the changes of the running version are listed, for [`Action::OpenReleaseNotes`]: its
+/// release on GitHub.
+pub const RELEASE_NOTES: &str = concat!(
+    env!("CARGO_PKG_REPOSITORY"),
+    "/releases/tag/v",
+    env!("CARGO_PKG_VERSION")
+);
+
 /// The most characters the applications of a workspace row take; a longer list is cut.
 const MAX_APPS: usize = 40;
 
@@ -124,6 +132,8 @@ pub enum Action {
     OpenConfig,
     /// Open the documentation in a browser.
     OpenDocs,
+    /// Open the release notes of the running version in a browser: see [`RELEASE_NOTES`].
+    OpenReleaseNotes,
     /// Open a new issue in a browser, filled in with what is needed to reproduce a problem:
     /// see [`crate::report`].
     ReportProblem,
@@ -300,7 +310,8 @@ impl Status {
         }
     }
 
-    /// The line at the top of the menu: the version and what UDSpace is doing.
+    /// The line at the top of the menu: the version and what UDSpace is doing. Choosing it opens
+    /// the release notes of the version.
     #[must_use]
     pub fn status_line(&self) -> String {
         let state = if !self.enabled {
@@ -316,7 +327,14 @@ impl Status {
     /// The lines of the menu, top to bottom.
     #[must_use]
     pub fn entries(&self) -> Vec<Entry> {
-        let mut entries = vec![Entry::Text(self.status_line()), Entry::Separator];
+        let mut entries = vec![
+            Entry::Item {
+                title: self.status_line(),
+                action: Action::OpenReleaseNotes,
+                checked: false,
+            },
+            Entry::Separator,
+        ];
         if !self.problems.is_empty() {
             entries.extend(self.problems.iter().cloned().map(Entry::Text));
             entries.push(Entry::Separator);
@@ -721,23 +739,33 @@ alt-shift-2 = ['workspace 2', 'mode main']
     }
 
     #[test]
+    fn when_the_version_line_is_chosen_then_the_release_of_that_version_opens() {
+        assert_eq!(
+            RELEASE_NOTES,
+            format!("https://github.com/VasylHerman/UDSpace/releases/tag/v{VERSION}")
+        );
+    }
+
+    #[test]
     fn when_the_menu_is_built_then_it_starts_with_the_version_and_the_state() {
         let mut sim = Sim::single(CONFIG);
         let line = |status: &Status| status.entries()[0].clone();
+        let item = |title: String| Entry::Item {
+            title,
+            action: Action::OpenReleaseNotes,
+            checked: false,
+        };
         assert_eq!(
             line(&status(&sim)),
-            Entry::Text(format!("UDSpace {VERSION} · arranging"))
+            item(format!("UDSpace {VERSION} · arranging"))
         );
         sim.command("mode resize");
         assert_eq!(
             line(&status(&sim)),
-            Entry::Text(format!("UDSpace {VERSION} · mode resize"))
+            item(format!("UDSpace {VERSION} · mode resize"))
         );
         let stopped = Status::of(&sim.engine, false, Vec::new());
-        assert_eq!(
-            line(&stopped),
-            Entry::Text(format!("UDSpace {VERSION} · paused"))
-        );
+        assert_eq!(line(&stopped), item(format!("UDSpace {VERSION} · paused")));
         assert_eq!(stopped.entries()[1], Entry::Separator);
     }
 
@@ -1029,6 +1057,7 @@ alt-shift-2 = ['workspace 2', 'mode main']
         assert_eq!(
             actions,
             [
+                Action::OpenReleaseNotes,
                 Action::SetEnabled(false),
                 Action::ReloadConfig,
                 Action::OpenConfig,

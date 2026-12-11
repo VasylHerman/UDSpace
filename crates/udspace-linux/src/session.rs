@@ -18,7 +18,7 @@ use udspace_core::config::Config;
 use udspace_core::engine::{Capabilities, Effect, Engine, Event, WindowState};
 use udspace_core::ipc::{Answer, EXIT_FAILED, EXIT_OK};
 use udspace_core::keys::KeyCombo;
-use udspace_core::menu::{self, DOCS, Status};
+use udspace_core::menu::{self, DOCS, RELEASE_NOTES, Status};
 use udspace_core::query;
 use udspace_core::report::{self, System};
 use udspace_core::saved::{self, Saved};
@@ -811,6 +811,9 @@ impl Session {
             MenuAction::OpenDocs {} => self.send(vec![ToShell::OpenUrl {
                 url: DOCS.to_owned(),
             }]),
+            MenuAction::OpenReleaseNotes {} => self.send(vec![ToShell::OpenUrl {
+                url: RELEASE_NOTES.to_owned(),
+            }]),
             MenuAction::ReportProblem {} => {
                 let messages: Vec<String> = self.problems.values().cloned().collect();
                 let url = report::issue_url(&self.engine, &messages, &linux_system());
@@ -1511,8 +1514,10 @@ mod tests {
         assert!(!paused);
         assert_eq!(
             menu.first(),
-            Some(&protocol::MenuEntry::Text {
-                text: format!("UDSpace {} · arranging", env!("CARGO_PKG_VERSION"))
+            Some(&protocol::MenuEntry::Item {
+                title: format!("UDSpace {} · arranging", env!("CARGO_PKG_VERSION")),
+                action: protocol::MenuAction::OpenReleaseNotes {},
+                checked: false,
             })
         );
         // The status did not change: it is not sent again.
@@ -1619,7 +1624,7 @@ mod tests {
     }
 
     #[test]
-    fn when_the_config_or_the_docs_are_chosen_then_the_extension_opens_them() {
+    fn when_the_config_the_docs_or_the_release_notes_are_chosen_then_the_extension_opens_them() {
         let mut session = ready_session().with_config_file(Box::new(|| {
             Ok(std::path::PathBuf::from(
                 "/home/u/.config/udspace/udspace.toml",
@@ -1640,6 +1645,15 @@ mod tests {
                 1,
                 ToShell::OpenUrl {
                     url: DOCS.to_owned()
+                }
+            )]
+        );
+        assert_eq!(
+            choose(&mut session, MenuAction::OpenReleaseNotes {}),
+            vec![Output::Send(
+                1,
+                ToShell::OpenUrl {
+                    url: RELEASE_NOTES.to_owned()
                 }
             )]
         );
