@@ -33,13 +33,13 @@ interface Props {
 }
 const { lang = 'en' } = Astro.props;
 const T = {
-  en: { screen: 'A desktop you can control with the keyboard, like UDSpace', focusLeft: 'focus ←', focusRight: 'focus →', tiles: 'tiles', accordion: 'accordion', back: 'back', twice: 'IDEA ×2', option: 'option', film: 'The UDSpace film' },
-  uk: { screen: 'Робочий стіл, яким можна керувати з клавіатури, як в UDSpace', focusLeft: 'фокус ←', focusRight: 'фокус →', tiles: 'tiles', accordion: 'accordion', back: 'назад', twice: 'IDEA ×2', option: 'option', film: 'Фільм про UDSpace' },
+  en: { screen: 'A desktop you can control with the keyboard, like UDSpace', focusLeft: 'focus ←', focusRight: 'focus →', tiles: 'tiles', accordion: 'accordion', back: 'back', twice: 'IDEA ×2', option: 'option', film: 'The UDSpace film', sound: 'Sound' },
+  uk: { screen: 'Робочий стіл, яким можна керувати з клавіатури, як в UDSpace', focusLeft: 'фокус ←', focusRight: 'фокус →', tiles: 'tiles', accordion: 'accordion', back: 'назад', twice: 'IDEA ×2', option: 'option', film: 'Фільм про UDSpace', sound: 'Звук' },
 }[lang];
 // The film on workspace 3: the same YouTube film as on the page, muted and looping, with no controls.
 // Nothing loads from YouTube until workspace 3 is shown.
 const FILM = '6nrQJtmU0jM';
-const FILM_URL = `https://www.youtube-nocookie.com/embed/${FILM}?autoplay=1&mute=1&controls=0&loop=1&playlist=${FILM}&playsinline=1&rel=0`;
+const FILM_URL = `https://www.youtube-nocookie.com/embed/${FILM}?autoplay=1&mute=1&controls=0&loop=1&playlist=${FILM}&playsinline=1&rel=0&enablejsapi=1`;
 // The docs pages the menu opens, in the language of the page.
 const docs = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/${lang === 'uk' ? 'uk/' : ''}`;
 const VERSION = version;
@@ -605,7 +605,7 @@ const AM_ROWS: string[][] = [['kernel_task', '23.0', '44:39:28.69', '867', '1,47
       </div>
 
       <div class="win qt" data-win="player">
-        <p class="qt-bar"><span class="tl"><i></i><i></i><i></i></span><span class="qt-title">udspace-one-key-16x9.mp4</span></p>
+        <p class="qt-bar"><span class="tl"><i></i><i></i><i></i></span><span class="qt-title">udspace-one-key-16x9.mp4</span><span class="grow"></span><button type="button" class="qt-sound" data-film-sound aria-pressed="false" aria-label={T.sound} title={T.sound}><svg viewBox="0 0 16 16" aria-hidden="true"><path class="spk" d="M2 6h2.5L8 3v10L4.5 10H2z" /><path class="off" d="M10.5 6l4 4m0-4l-4 4" /><path class="on" d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12 3.5a6 6 0 0 1 0 9" /></svg></button></p>
         <div class="qt-screen" data-film={FILM_URL} data-film-title={T.film}></div>
       </div>
 
@@ -1391,6 +1391,15 @@ const AM_ROWS: string[][] = [['kernel_task', '23.0', '44:39:28.69', '867', '1,47
   /* QuickTime Player: a still of the film; the film itself is on the page below the demo */
   .qt { background: #000; border-color: #000; }
   .qt-bar { flex: none; display: flex; align-items: center; margin: 0; padding: 5px 10px; background: #1e1e1e; color: #ccc; position: relative; }
+  /* The speaker of the player: the film starts muted. */
+  .qt-sound { all: unset; position: relative; z-index: 1; cursor: pointer; width: 20px; height: 16px; display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; color: #aaa; }
+  .qt-sound:hover { background: #333; color: #fff; }
+  .qt-sound:focus-visible { outline: 1px solid var(--acc); }
+  .qt-sound svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+  .qt-sound .spk { fill: currentColor; }
+  .qt-sound[aria-pressed='true'] { color: var(--acc); }
+  .qt-sound .on, .qt-sound[aria-pressed='true'] .off { display: none; }
+  .qt-sound[aria-pressed='true'] .on { display: inline; }
   .qt-title { position: absolute; left: 0; right: 0; text-align: center; pointer-events: none; font-size: 10px; }
   /* The film keeps 16:9 inside the window, whatever the window's shape. */
   .qt-screen { flex: 1; min-height: 0; container-type: size; display: flex; align-items: center; justify-content: center; background: #000; }
@@ -1518,6 +1527,18 @@ const AM_ROWS: string[][] = [['kernel_task', '23.0', '44:39:28.69', '867', '1,47
     // The film plays while its window is on screen: the player is put in when workspace 3 shows and taken
     // out when it leaves, so nothing loads before and a hidden film does not play on.
     const film = root.querySelector<HTMLElement>('[data-film]')!;
+    const sound = root.querySelector<HTMLButtonElement>('[data-film-sound]')!;
+    // The speaker sends commands to the player through postMessage, without the YouTube script.
+    const command = (func: string, args: unknown[] = []) =>
+      film.querySelector('iframe')?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), 'https://www.youtube-nocookie.com');
+    // A press on the speaker does not take the focus, so the keys stay with the demo.
+    sound.addEventListener('mousedown', (e) => e.preventDefault());
+    sound.addEventListener('click', () => {
+      const on = sound.getAttribute('aria-pressed') !== 'true';
+      if (on) { command('unMute'); command('setVolume', [100]); }
+      else command('mute');
+      sound.setAttribute('aria-pressed', String(on));
+    });
     const syncFilm = () => {
       const shown = film.closest('.win')!.classList.contains('on');
       const frame = film.querySelector('iframe');
@@ -1529,6 +1550,8 @@ const AM_ROWS: string[][] = [['kernel_task', '23.0', '44:39:28.69', '867', '1,47
           referrerPolicy: 'strict-origin-when-cross-origin',
           tabIndex: -1,
         }));
+        // A new player starts muted.
+        sound.setAttribute('aria-pressed', 'false');
       } else if (!shown && frame) frame.remove();
     };
 
