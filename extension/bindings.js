@@ -19,7 +19,15 @@ import Shell from 'gi://Shell';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 
-import { accelerator, collisions, describe, readCombo, writeCombo } from './keys.js';
+import {
+    accelerator,
+    afterTaking,
+    collisions,
+    describe,
+    readCombo,
+    readyToTake,
+    writeCombo,
+} from './keys.js';
 import { TurnedOff, readShortcuts } from './shortcuts.js';
 
 /**
@@ -117,21 +125,24 @@ export class Bindings {
 
     /**
      * Turns off the shortcuts the user chose, takes the combinations not taken yet, and tells the
-     * user about collisions. When a shortcut was turned off just now, the shell gives its
+     * user about collisions. Until the choices of the user are read it waits, so that a shortcut
+     * turned off before is not told again and the offer is never shown before it can be kept. When a shortcut was turned off just now, the shell gives its
      * combination free only on a later turn of its main loop, so the combinations are asked for
      * again a moment later, and only then the user is told.
      *
      * @param {boolean} mayRetry
      */
     #take(mayRetry) {
-        if (this.#wanted.length === 0)
+        // Before the choices of the user are read nothing is taken: the read calls this again.
+        if (!readyToTake(this.#turnedOff.loaded, this.#wanted))
             return;
         const changed = this.#turnedOff.apply(this.#wanted);
         for (const combo of this.#wanted) {
             if (!this.#taken.has(combo))
                 this.#takeCombo(combo);
         }
-        if (changed && mayRetry && this.#wanted.some(combo => !this.#taken.has(combo))) {
+        const refused = this.#wanted.filter(combo => !this.#taken.has(combo)).length;
+        if (afterTaking({ changed, mayRetry, refused }) === 'retry') {
             this.#stopRetry();
             this.#retryTimer = GLib.timeout_add(GLib.PRIORITY_LOW, RETRY_MS, () => {
                 this.#retryTimer = 0;

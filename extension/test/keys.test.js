@@ -6,12 +6,16 @@ import { test } from 'node:test';
 import {
     KEYSYMS,
     accelerator,
+    afterTaking,
     collisions,
     comboOfAccelerator,
     describe,
+    fitsSchema,
     givenBack,
+    isSettingsPath,
     readCombo,
     readKept,
+    readyToTake,
     without,
     writeKept,
 } from '../keys.js';
@@ -128,4 +132,67 @@ test('the kept file is read back as it was written, and a broken one as nothing'
     assert.deepEqual(readKept('not json'), { choices: [], turnedOff: [] });
     assert.deepEqual(readKept('{"choices":[{"schema":1}],"turned_off":[{"schema":"s","key":"k","combo":"x","before":"no"}]}'),
         { choices: [], turnedOff: [] });
+});
+
+const CUSTOM = 'org.gnome.settings-daemon.plugins.media-keys.custom-keybinding';
+const CUSTOM0 = '/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/';
+
+test('a path of the settings starts and ends with a slash and has no empty part', () => {
+    assert.equal(isSettingsPath(CUSTOM0), true);
+    assert.equal(isSettingsPath('/'), true);
+    assert.equal(isSettingsPath(CUSTOM0.slice(0, -1)), false, 'a path in the list of custom shortcuts without its last slash');
+    assert.equal(isSettingsPath(CUSTOM0.slice(1)), false);
+    assert.equal(isSettingsPath('/org//gnome/'), false);
+    assert.equal(isSettingsPath('no-slashes'), false);
+    assert.equal(isSettingsPath(''), false);
+    assert.equal(isSettingsPath(null), false);
+    assert.equal(isSettingsPath(7), false);
+});
+
+test('a schema without a path of its own needs one, and a schema with its own path takes none', () => {
+    assert.equal(fitsSchema(null, CUSTOM0), true);
+    assert.equal(fitsSchema(null, null), false, 'a custom shortcut without a path');
+    assert.equal(fitsSchema(null, CUSTOM0.slice(0, -1)), false);
+    assert.equal(fitsSchema('/org/gnome/desktop/wm/keybindings/', null), true);
+    assert.equal(fitsSchema('/org/gnome/desktop/wm/keybindings/', '/elsewhere/'), false);
+    assert.equal(fitsSchema('/org/gnome/desktop/wm/keybindings/', '/org/gnome/desktop/wm/keybindings/'), false,
+        'even its own path is not asked for: the settings are made without one');
+});
+
+test('an entry of the kept file whose place is not well formed is left out', () => {
+    const good = { schema: CUSTOM, path: CUSTOM0, key: 'binding', combo: 'alt-tab' };
+    const file = JSON.stringify({
+        choices: [
+            good,
+            { schema: CUSTOM, key: 'binding', combo: 'alt-tab' },
+            { schema: CUSTOM, path: CUSTOM0.slice(0, -1), key: 'binding', combo: 'alt-tab' },
+            { schema: CUSTOM, path: 'no-slashes', key: 'binding', combo: 'alt-tab' },
+            { schema: CUSTOM, path: 7, key: 'binding', combo: 'alt-tab' },
+            { schema: '', path: null, key: 'binding', combo: 'alt-tab' },
+            { schema: CUSTOM, path: CUSTOM0, key: '', combo: 'alt-tab' },
+        ],
+        turned_off: [
+            { ...good, before: ['<Alt>Tab'], removed: ['<Alt>Tab'] },
+            { schema: CUSTOM, path: '/a//b/', key: 'binding', combo: 'alt-tab', before: [], removed: [] },
+        ],
+    });
+    const kept = readKept(file);
+    // An entry without a path reads as one for a schema with its own path; whether that fits
+    // the schema is checked where the settings are made, against the schema installed.
+    assert.deepEqual(kept.choices, [good, { schema: CUSTOM, path: null, key: 'binding', combo: 'alt-tab' }]);
+    assert.deepEqual(kept.turnedOff, [{ ...good, before: ['<Alt>Tab'], removed: ['<Alt>Tab'] }]);
+    assert.equal(fitsSchema(null, kept.choices[1].path), false, 'and there it is left out');
+});
+
+test('nothing is taken before the choices of the user are read', () => {
+    assert.equal(readyToTake(false, ['alt-tab']), false);
+    assert.equal(readyToTake(true, ['alt-tab']), true);
+    assert.equal(readyToTake(true, []), false);
+});
+
+test('a combination refused right after its shortcut was turned off is asked for again once', () => {
+    assert.equal(afterTaking({ changed: true, mayRetry: true, refused: 1 }), 'retry');
+    assert.equal(afterTaking({ changed: true, mayRetry: false, refused: 1 }), 'tell', 'asked again already');
+    assert.equal(afterTaking({ changed: false, mayRetry: true, refused: 1 }), 'tell');
+    assert.equal(afterTaking({ changed: true, mayRetry: true, refused: 0 }), 'tell');
 });

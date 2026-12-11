@@ -12,7 +12,7 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
-import { givenBack, readKept, samePlace, without, writeKept } from './keys.js';
+import { fitsSchema, givenBack, readKept, samePlace, without, writeKept } from './keys.js';
 
 /** @typedef {import('./keys.js').Shortcut} Shortcut */
 /** @typedef {import('./keys.js').Collision} Collision */
@@ -128,23 +128,42 @@ function makeDirectory(directory) {
 }
 
 /**
- * The settings of a place, or null when its schema or its key is not installed. Making settings
- * of a schema that is not installed would end the shell, so the schema is looked up first.
+ * The settings of a place, or null when they cannot be made safely: its schema or its key is not
+ * installed, the key holds no accelerators, or the path does not fit the schema (see
+ * `fitsSchema`). A place comes from the file of the extension or from the settings, and both
+ * can hold anything: settings made from a bad place throw, report a critical error or read and
+ * write a key at the wrong place, so every part is checked first.
  *
  * @param {Place} place
  * @returns {{ settings: Gio.Settings, single: boolean } | null}
  */
 function settingsOf(place) {
     const schema = Gio.SettingsSchemaSource.get_default()?.lookup(place.schema, true) ?? null;
-    if (schema === null || !schema.has_key(place.key))
+    if (schema === null || !fitsSchema(schema.get_path(), place.path) || !schema.has_key(place.key))
         return null;
-    const type = schema.get_key(place.key).get_value_type().dup_string();
+    const type = keyType(schema, place.key);
     if (type !== 'as' && type !== 's')
         return null;
-    const settings = place.path === null
-        ? new Gio.Settings({ settings_schema: schema })
-        : new Gio.Settings({ settings_schema: schema, path: place.path });
-    return { settings, single: type === 's' };
+    try {
+        const settings = place.path === null
+            ? new Gio.Settings({ settings_schema: schema })
+            : new Gio.Settings({ settings_schema: schema, path: place.path });
+        return { settings, single: type === 's' };
+    } catch (error) {
+        console.log(`UDSpace: the settings ${place.schema} at ${String(place.path)} are left out: ${String(error)}`);
+        return null;
+    }
+}
+
+/**
+ * The type of a key, such as `as` for a list of texts, or null when the schema has no such key.
+ *
+ * @param {Gio.SettingsSchema} schema
+ * @param {string} key
+ * @returns {string | null}
+ */
+function keyType(schema, key) {
+    return schema.has_key(key) ? schema.get_key(key).get_value_type().dup_string() : null;
 }
 
 /**
@@ -190,7 +209,7 @@ export function readShortcuts() {
     const shortcuts = [];
     for (const { id, service } of SCHEMAS) {
         const schema = source.lookup(id, true);
-        if (schema === null)
+        if (schema === null || !fitsSchema(schema.get_path(), null))
             continue;
         const settings = new Gio.Settings({ settings_schema: schema });
         for (const key of schema.list_keys()) {
@@ -208,16 +227,23 @@ export function readShortcuts() {
         }
     }
     const media = source.lookup(MEDIA_KEYS, true);
-    if (media !== null && media.has_key(CUSTOM_LIST) && source.lookup(CUSTOM_SCHEMA, true) !== null) {
+    const custom = source.lookup(CUSTOM_SCHEMA, true);
+    if (media !== null && fitsSchema(media.get_path(), null) && keyType(media, CUSTOM_LIST) === 'as' &&
+        custom !== null) {
         const paths = new Gio.Settings({ settings_schema: media }).get_strv(CUSTOM_LIST);
         for (const path of paths) {
+            // A path the user or another program wrote: settingsOf leaves out one that is not
+            // a path of the settings.
             const place = { schema: CUSTOM_SCHEMA, path, key: 'binding' };
             const found = settingsOf(place);
-            if (found === null)
+            if (found === null) {
+                console.log(`UDSpace: the custom shortcut at "${path}" is left out: not a path of the settings`);
                 continue;
+            }
+            const named = keyType(custom, 'name') === 's' ? found.settings.get_string('name') : '';
             shortcuts.push({
                 ...place,
-                name: found.settings.get_string('name') || 'a custom shortcut',
+                name: named || 'a custom shortcut',
                 service: true,
                 value: valueOf(found, 'binding'),
             });
@@ -248,7 +274,12 @@ export class TurnedOff {
             if (this.#kept.turnedOff.length > 0)
                 this.giveBack();
             onLoaded();
-        });
+        }).catch(error => console.log(`UDSpace: the turned-off GNOME shortcuts were not read: ${String(error)}`));
+    }
+
+    /** Whether the choices of the user were read. */
+    get loaded() {
+        return this.#loaded;
     }
 
     /**

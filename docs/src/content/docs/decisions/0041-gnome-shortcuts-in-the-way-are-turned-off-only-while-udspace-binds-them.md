@@ -40,6 +40,16 @@ when UDSpace is gone. The shortcuts are settings of the user, kept by GNOME acro
 - The shell takes a change of the settings on a later turn of its main loop, so a combination
   refused because of a shortcut just turned off is asked for again 0.25 s later, and only then
   told to the user.
+- The file and the settings can hold anything, so a place read from either is checked before
+  settings are made for it: a schema with a path of its own is used without a path, and a
+  schema without one only with a path that starts and ends with `/` and has no empty part.
+  Made from another place, the settings throw, report a critical error or read and write a key
+  at the wrong place. A file entry that is not well formed is left out when the file is read,
+  and a custom shortcut at a path that is not well formed is left out when the shortcuts are
+  read.
+- Nothing is taken before the choices are read: a `bind_keys` that comes first waits for them,
+  so a shortcut the user turned off before is turned off first and its collision is not told
+  again.
 - The extension takes a combination for the normal mode of the shell only: not in the overview,
   not while a menu or a dialog of the shell is open.
 

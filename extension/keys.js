@@ -301,6 +301,61 @@ function sameList(a, b) {
     return a.length === b.length && a.every((item, index) => item === b[index]);
 }
 
+// Where settings are.
+
+/**
+ * Whether a text is a path of the settings: it starts and ends with `/` and has no empty part.
+ * The settings of a schema without a path of its own are at such a path, such as a custom
+ * shortcut at `/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/`.
+ *
+ * @param {unknown} path
+ * @returns {path is string}
+ */
+export function isSettingsPath(path) {
+    return typeof path === 'string' && path.startsWith('/') && path.endsWith('/') &&
+        !path.includes('//');
+}
+
+/**
+ * Whether settings of a schema may be made with a path. A schema with a path of its own takes
+ * none; a schema without one, which can be at many places, needs a path of the settings. Any
+ * other pair makes the settings refuse, or reach a key at the wrong place, so it is left out.
+ *
+ * @param {string | null} schemaPath - the path of the schema, null when it has none
+ * @param {string | null} path - the path asked for
+ * @returns {boolean}
+ */
+export function fitsSchema(schemaPath, path) {
+    return schemaPath === null ? isSettingsPath(path) : path === null;
+}
+
+// Taking combinations.
+
+/**
+ * Whether the extension takes the combinations UDSpace wants now. It waits until the choices of
+ * the user are read, so that a shortcut the user turned off before is turned off first, and a
+ * collision the user settled is not told again.
+ *
+ * @param {boolean} loaded - whether the choices of the user were read
+ * @param {string[]} wanted - the combinations UDSpace wants
+ * @returns {boolean}
+ */
+export function readyToTake(loaded, wanted) {
+    return loaded && wanted.length > 0;
+}
+
+/**
+ * What follows taking the combinations: ask again a moment later for those the shell refused when
+ * a shortcut of GNOME was turned off just now, as the shell takes that change on a later turn of
+ * its main loop; else tell the user about the collisions.
+ *
+ * @param {{ changed: boolean, mayRetry: boolean, refused: number }} taken
+ * @returns {'retry' | 'tell'}
+ */
+export function afterTaking({ changed, mayRetry, refused }) {
+    return changed && mayRetry && refused > 0 ? 'retry' : 'tell';
+}
+
 // What is kept between sessions.
 
 /**
@@ -396,11 +451,11 @@ function readPlace(item) {
     if (typeof item !== 'object' || item === null)
         return null;
     const { schema, path, key } = /** @type {Record<string, unknown>} */ (item);
-    if (typeof schema !== 'string' || typeof key !== 'string')
+    if (typeof schema !== 'string' || schema === '' || typeof key !== 'string' || key === '')
         return null;
-    if (path !== null && path !== undefined && typeof path !== 'string')
-        return null;
-    return { schema, path: typeof path === 'string' ? path : null, key };
+    if (path === null || path === undefined)
+        return { schema, path: null, key };
+    return isSettingsPath(path) ? { schema, path, key } : null;
 }
 
 /**
