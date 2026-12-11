@@ -75,7 +75,7 @@ approach.
 | Shell extension: report windows, applications and monitors | ✅ |
 | Shell extension: apply frames, focus, close and pointer moves | ✅ |
 | Workspaces per monitor on GNOME | ✅ |
-| Key bindings and conflicts with GNOME shortcuts | ⬜ |
+| Key bindings and conflicts with GNOME shortcuts | ✅ |
 | Pointer drag, resize, focus follows mouse | ⬜ |
 | Top-bar indicator | ⬜ |
 | Service, login, lock and recovery | ⬜ |

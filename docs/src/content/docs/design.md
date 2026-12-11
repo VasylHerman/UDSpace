@@ -334,6 +334,16 @@ How the extension carries out the orders that place windows:
   ask the user first. A message for a window that is gone is left out.
 - **`move_pointer`** reads where the pointer is and leaves it there when it is inside
   `unless_within`.
+- **`bind_keys`** comes after the snapshot and at every change of mode and reload of the config.
+  The extension gives back the combinations not in the list and takes the new ones from the
+  shell as accelerators, such as `<Alt><Shift>h`, allowed in the normal mode of the shell only.
+  A key name is the key symbol of the QWERTY layout, such as `grave` for `backtick`, which the
+  shell finds on any level of the keyboard layout. A combination the shell refuses, and one a
+  shortcut of the settings service holds, is told to the user with the name of the GNOME
+  shortcut, with an offer to turn it off while UDSpace binds it; see
+  [decision 41](../decisions/0041-gnome-shortcuts-in-the-way-are-turned-off-only-while-udspace-binds-them/).
+  When the connection ends the extension gives back every combination and every shortcut it
+  turned off.
 - An order that is not as the protocol says is logged by the extension and left out.
 
 The types of every message are in `crates/udspace-linux/src/protocol.rs`, which the tests use to

@@ -65,8 +65,31 @@ A window rule whose `if.app-id` does not exist on the current platform never mat
 both systems can live in one file. Settings and bindings that must differ go in `[platform.macos]`
 and `[platform.linux]` tables, which override the top level on that platform only.
 
+## Key bindings on GNOME
+
+The bindings of the active mode work everywhere in the session, as on macOS: the extension takes
+each key combination from GNOME Shell and gives it back when the mode changes, the config is
+reloaded, UDSpace quits or the extension is turned off. `alt` is Alt and `cmd` is Super. The
+bindings work on the desktop, not in the overview and not while a menu of the top bar is open.
+
 ## Shortcut conflicts
 
-GNOME has its own shortcuts, and some will collide with bindings in your config (for example
-`alt-tab`). UDSpace will report each collision and offer to turn the GNOME shortcut off, restoring
-it if UDSpace is removed.
+GNOME has its own shortcuts, and some collide with bindings in your config: `alt-tab` switches
+applications and `alt-shift-tab` switches back. GNOME Shell keeps a combination it uses itself,
+and a shortcut of the settings service, such as the one that locks the screen, would act
+together with UDSpace.
+
+UDSpace shows a notification for each collision with the name of the GNOME shortcut, as the
+keyboard settings show it, and offers to turn the shortcuts off:
+
+- **Turn the GNOME shortcuts off** removes only the colliding combination from the shortcut:
+  `alt-tab` goes to UDSpace and `Super+Tab` still switches applications.
+- The shortcut is off only while UDSpace runs. When UDSpace quits or the extension is turned off,
+  including when it is removed, every shortcut it turned off is given back. If you changed the
+  shortcut meanwhile, your change stays and the combination is added back to it.
+- The choice is kept in `~/.local/state/udspace/gnome-shortcuts.json`, so you are asked once.
+  To be asked again, turn the extension off, delete the file, and turn the extension on: the
+  extension reads the file when it is turned on.
+
+A combination GNOME Shell keeps that no setting names, such as one bound by another extension,
+is reported as taken; choose another combination for it in a `[platform.linux]` table.

@@ -736,6 +736,45 @@ mod tests {
     }
 
     #[test]
+    fn when_a_bound_key_is_pressed_then_its_command_runs_and_a_new_mode_binds_its_own_keys() {
+        let mut session = ready_session();
+        let press = |session: &mut Session, keys: &str| {
+            session.line(
+                1,
+                &FromShell::KeyPressed {
+                    keys: keys.to_owned(),
+                }
+                .encode(),
+            )
+        };
+        let outputs = press(&mut session, "alt-shift-semicolon");
+        let bound: Vec<_> = outputs
+            .iter()
+            .filter_map(|output| match output {
+                Output::Send(1, ToShell::BindKeys { keys }) => Some(keys),
+                _ => None,
+            })
+            .collect();
+        let [keys] = bound.as_slice() else {
+            panic!("the keys of the service mode are bound: {outputs:?}");
+        };
+        assert!(keys.contains(&"esc".to_owned()), "{keys:?}");
+        assert!(!keys.contains(&"alt-h".to_owned()), "{keys:?}");
+
+        press(&mut session, "esc");
+        let outputs = press(&mut session, "alt-2");
+        assert!(
+            outputs.iter().any(|output| matches!(
+                output,
+                Output::Send(1, ToShell::Orders { orders })
+                    if orders.contains(&ToShell::Hide { window: "1".to_owned() })
+            )),
+            "workspace 2 hides the window of workspace 1: {outputs:?}"
+        );
+        assert_eq!(press(&mut session, "alt-nothing"), Vec::new());
+    }
+
+    #[test]
     fn when_a_command_runs_without_an_extension_then_it_answers_and_sends_nothing() {
         let mut session = session();
         let (answer, outputs) = session.command(&["workspace".to_owned(), "2".to_owned()]);

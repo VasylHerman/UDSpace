@@ -176,6 +176,9 @@ active.
 - **Another application holds the combination.** macOS gives a combination to one application.
   UDSpace prints the bindings macOS refused when it starts and when the mode changes. Choose
   another combination, or free it in the other application.
+- **GNOME holds the combination.** On Linux, UDSpace shows a notification with the GNOME
+  shortcut that holds it and offers to turn that shortcut off while UDSpace runs; see
+  [Shortcut conflicts](../linux/#shortcut-conflicts).
 - **An application has locked keyboard input.** Password fields do this, and some terminals have
   a setting for it. While it lasts, no key binding of any application works. Leave the password
   field, or switch that setting off. This command shows whether input is locked now:
