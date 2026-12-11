@@ -82,6 +82,7 @@ with the supported versions.
 | Lock screen: tried in a real session | ⬜ |
 | Per-platform config sections | ✅ |
 | `.deb` package with the binary and the shell extension | ✅ |
+| End-to-end run from the `.deb` on both supported Ubuntu releases: `mise run test:e2e` | ✅ |
 | User guide for Linux and the table of supported versions | ✅ |
 | Tried on a clean Ubuntu Desktop by following the guide | ⬜ |
 
