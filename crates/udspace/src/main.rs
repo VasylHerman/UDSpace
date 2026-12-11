@@ -13,6 +13,9 @@ use udspace_core::query;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use udspace_core::saved::{self, Saved};
 
+// The preset changes settings of macOS; elsewhere only its plan is built and tested.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+mod preset;
 // Streams such as `udspace subscribe` are served only on macOS so far.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod socket;
@@ -27,6 +30,7 @@ USAGE: udspace                    Start UDSpace
        udspace <COMMAND> --help
        udspace list-windows | list-workspaces | list-monitors | focused-app-id [--json]
        udspace subscribe [focus] [workspace] [mode]
+       udspace preset [--undo]    Apply or undo the fast preset (macOS)
 
 OPTIONS:
   --check-permission
@@ -83,6 +87,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         [SUBSCRIBE, rest @ ..] => subscribe(rest),
+        [PRESET, rest @ ..] => run_preset(rest),
         [name, rest @ ..] if command::spec_of(name).is_some() || is_query(name) => {
             run_command(&args, rest)
         }
@@ -657,6 +662,78 @@ fn subscribe(kinds: &[&str]) -> ExitCode {
 #[cfg(not(target_os = "macos"))]
 fn subscribe(_kinds: &[&str]) -> ExitCode {
     eprintln!("udspace: this system is not supported yet; see `udspace --help`");
+    ExitCode::from(2)
+}
+
+/// The command that applies and undoes the fast preset.
+const PRESET: &str = "preset";
+
+/// What `udspace preset --help` prints.
+const PRESET_HELP: &str = "\
+udspace preset [--undo]
+
+Apply the fast preset for macOS: Reduce motion, windows grouped by application in Mission
+Control, and a hidden, small Dock, then the config of the preset. A config you have is moved to
+udspace.toml.before-preset first, and what every setting held is saved, so that
+`udspace preset --undo` puts it all back. Each step prints one line; the exit code is 1 when
+a step failed.
+Docs: https://vasylherman.github.io/UDSpace/preset/";
+
+/// Handles `udspace preset [--undo]`.
+fn run_preset(rest: &[&str]) -> ExitCode {
+    let undo = match rest {
+        [] => false,
+        ["--undo"] => true,
+        ["-h" | "--help"] => {
+            println!("{PRESET_HELP}");
+            return ExitCode::SUCCESS;
+        }
+        other => {
+            eprintln!(
+                "udspace: unrecognized arguments: {}\n\n{PRESET_HELP}",
+                other.join(" ")
+            );
+            return ExitCode::from(2);
+        }
+    };
+    apply_preset(undo)
+}
+
+/// Applies or undoes the preset on this Mac.
+#[cfg(target_os = "macos")]
+fn apply_preset(undo: bool) -> ExitCode {
+    use preset::system::{self, MacOs, Paths};
+
+    let (Some(config), Some(layout)) = (default_config_path(), layout_path()) else {
+        return no_config_directory();
+    };
+    let paths = Paths {
+        config,
+        state: layout.with_file_name(preset::STATE_FILE),
+    };
+    let report = if undo {
+        system::undo(&mut MacOs, &paths)
+    } else {
+        system::apply(&mut MacOs, &paths)
+    };
+    for line in &report.lines {
+        if line.problem {
+            eprintln!("udspace: {}", line.text);
+        } else {
+            println!("{}", line.text);
+        }
+    }
+    if report.failed() {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
+/// Says that the preset is for macOS.
+#[cfg(not(target_os = "macos"))]
+fn apply_preset(_undo: bool) -> ExitCode {
+    eprintln!("udspace: the preset is for macOS; on this system it changes nothing");
     ExitCode::from(2)
 }
 

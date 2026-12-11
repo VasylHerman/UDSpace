@@ -57,6 +57,7 @@ UDSpace has reached version 1 on macOS. This page is the source of truth for wha
 | Start at login | ✅ |
 | Command-line client: every command, and queries with JSON output | ✅ |
 | `udspace subscribe`: a stream of focus, workspace and mode events for status bars | ✅ |
+| `udspace preset`: the fast preset for macOS applied and undone with one command | ✅ |
 | Homebrew cask for the command-line binary | ✅ |
 | Homebrew install of the signed app; Accessibility permission flow | ✅ |
 | User guide: getting started, an example of every setting, command and rule condition, troubleshooting | ✅ |
