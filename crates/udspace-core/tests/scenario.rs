@@ -435,6 +435,51 @@ fn when_a_dialog_opens_then_it_floats_and_keeps_its_frame() {
     assert!(sim.frames().contains("save 5,5 200x200"));
 }
 
+/// Where a hidden window of 230 by 408 points is kept on a monitor of 1496 by 967 points, as
+/// reported in issue 174: one point of it is left on the monitor.
+const HIDING_SPOT: Rect = Rect {
+    x: 1495,
+    y: 914,
+    width: 230,
+    height: 408,
+};
+
+#[test]
+fn when_a_floating_window_appears_out_of_sight_then_it_is_centred_on_its_monitor() {
+    let mut sim = Sim::new(CONFIG, vec![monitor("built-in", 0, 1496, 967)]);
+    sim.open("code");
+
+    sim.open_dialog_at("calculator", HIDING_SPOT);
+
+    assert_eq!(
+        sim.frames(),
+        "calculator 633,279 230x408\ncode 0,0 1496x967\n"
+    );
+    assert_eq!(sim.focused(), "calculator");
+}
+
+#[test]
+fn when_a_floating_window_appears_partly_in_sight_then_it_keeps_its_frame() {
+    let mut sim = Sim::new(CONFIG, vec![monitor("built-in", 0, 1496, 967)]);
+
+    sim.open_dialog_at("calculator", Rect::new(1400, 900, 230, 408));
+
+    assert_eq!(sim.frames(), "calculator 1400,900 230x408\n");
+}
+
+#[test]
+fn when_a_floating_window_out_of_sight_is_shown_again_then_it_is_centred_on_its_monitor() {
+    let mut sim = Sim::new(CONFIG, vec![monitor("built-in", 0, 1496, 967)]);
+    sim.open("code");
+    // A window rule sends it to workspace M, which is not shown.
+    sim.open_dialog_at("mail", HIDING_SPOT);
+    assert_eq!(sim.hidden(), "mail");
+
+    sim.command("workspace M");
+
+    assert_eq!(sim.frames(), "mail 633,279 230x408\n");
+}
+
 #[test]
 fn when_a_floating_window_leaves_fullscreen_then_it_returns_to_its_frame() {
     let mut sim = three_windows();

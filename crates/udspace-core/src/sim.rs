@@ -306,6 +306,12 @@ impl Sim {
         self.open_any(id, app_id, title, kind, None);
     }
 
+    /// Opens a window that floats where its application puts it, such as a window an
+    /// application opens again where it was when the application quit.
+    pub fn open_dialog_at(&mut self, name: &str, frame: Rect) {
+        self.open_at(name, name, name, WindowKind::Dialog, None, frame);
+    }
+
     fn open_any(
         &mut self,
         id: &str,
@@ -314,12 +320,25 @@ impl Sim {
         kind: WindowKind,
         min_size: Option<(i32, i32)>,
     ) {
+        let frame = Rect::new(100, 100, 400, 300);
+        self.open_at(id, app_id, title, kind, min_size, frame);
+    }
+
+    fn open_at(
+        &mut self,
+        id: &str,
+        app_id: &str,
+        title: &str,
+        kind: WindowKind,
+        min_size: Option<(i32, i32)>,
+        frame: Rect,
+    ) {
         let info = WindowInfo {
             id: WindowId::new(id),
             app_id: app_id.to_owned(),
             app_name: app_id.to_owned(),
             title: title.to_owned(),
-            frame: Rect::new(100, 100, 400, 300),
+            frame,
             kind,
         };
         let id = info.id.clone();
