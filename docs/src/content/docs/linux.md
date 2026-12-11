@@ -48,6 +48,45 @@ GNOME's own workspaces are left alone: UDSpace never moves a window to another G
 never switches between them. UDSpace workspaces take their place, so one GNOME workspace is
 enough: in Settings, under Multitasking, choose a fixed number of workspaces and set it to 1.
 
+## Starting with the session
+
+With `start-at-login = true` in the config, UDSpace starts each time you log in. It sets this up
+itself when it starts and whenever the config is reloaded: it writes a systemd user service,
+`~/.config/systemd/user/udspace.service`, that runs the `udspace` program it was started from,
+and enables it for your graphical session. With `false` it disables the service and removes it
+again. A `udspace.service` there that UDSpace did not write, or cannot read, is left alone, and
+the menu of the top-bar icon says so.
+
+The service starts when your GNOME session has started and stops when you log out. If UDSpace
+stops by a fault, the service starts it again after two seconds; if you choose **Quit** in the
+menu, it stays stopped until the next login. Control it with `systemctl --user`:
+
+```sh
+systemctl --user status udspace     # is it running, and its last lines of output
+systemctl --user stop udspace       # stop it until the next login
+systemctl --user start udspace      # start it again
+journalctl --user -u udspace        # everything it wrote
+```
+
+What survives:
+
+- **Stopping UDSpace.** However it stops, the extension shows every window UDSpace hid and gives
+  back every key combination, so every window stays usable. When UDSpace starts again, it puts
+  every window back on its workspace and monitor; see
+  [The saved layout](../files/#the-saved-layout). UDSpace writes the layout right after each
+  change, so only a change made in the last moment before it was killed can be lost.
+- **Logging out and in.** UDSpace starts again with the session. Each monitor shows the workspace
+  it showed before, and each workspace stays on its monitor. Logging out ends every application,
+  and GNOME does not open them again, so there are no windows of the last session to put back:
+  the windows you open go where your [window rules](../window-rules/) put them. The same is true
+  of a restart of GNOME Shell on Wayland: it ends every application, X11 ones too.
+- **Locking the screen.** The extension stays on while the screen is locked, so every window should
+  stay where it is and nothing should flicker when you unlock. Its icon is hidden on the lock
+  screen, and its key bindings do not work there. This has not been tried on a real lock screen
+  yet.
+- **Turning the extension off and on.** Every hidden window is shown while it is off; once it is
+  back, UDSpace hides them again.
+
 ## What will differ from macOS
 
 | Topic | macOS | Linux |

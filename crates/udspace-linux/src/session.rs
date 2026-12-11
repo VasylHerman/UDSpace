@@ -11,6 +11,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use udspace_core::command::{Chain, Command};
 use udspace_core::config::Config;
@@ -19,6 +20,7 @@ use udspace_core::ipc::{Answer, EXIT_FAILED, EXIT_OK};
 use udspace_core::keys::KeyCombo;
 use udspace_core::menu::{self, DOCS, Status};
 use udspace_core::query;
+use udspace_core::saved::{self, Saved};
 use udspace_core::tree::WindowId;
 
 use crate::protocol::{self, FromShell, Greeting, MenuAction, PROTOCOL, ShellWindow, ToShell};
@@ -45,8 +47,22 @@ pub type ReadConfig = Box<dyn FnMut() -> Result<Config, String> + Send>;
 /// one, and returns its path. Returns a sentence for the user when it cannot.
 pub type ConfigFile = Box<dyn FnMut() -> Result<PathBuf, String> + Send>;
 
+/// Writes the layout down, to keep it across a restart.
+pub type SaveLayout = Box<dyn FnMut(&Saved) + Send>;
+
+/// Makes the start at login agree with the setting `start-at-login`. Returns a sentence for the
+/// user when it cannot.
+pub type StartAtLogin = Box<dyn FnMut(bool) -> Option<String> + Send>;
+
 /// What the user is told while a config file cannot be used.
 const CONFIG_PROBLEM: &str = "config";
+/// What the user is told while UDSpace cannot be set to start at login as the config says.
+const LOGIN_PROBLEM: &str = "login";
+
+/// How long after a change the layout is written down. Changes in that time, as the steps of
+/// one command or a burst of reports, are written together. UDSpace does not catch the signal
+/// that stops it, so this is also about the most it can lose when it is stopped: short.
+pub const SAVE_AFTER: Duration = Duration::from_millis(300);
 
 /// The connection that said hello.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,6 +95,23 @@ pub struct Session {
     shown: Option<ToShell>,
     /// Gives the config file to open from the menu.
     config_file: ConfigFile,
+    /// Whether a snapshot was taken in: before it the core knows no window, and the layout is
+    /// not written down, so that the saved one is not lost.
+    scanned: bool,
+    /// The names of the workspaces of the layout UDSpace started with. The core leaves an empty
+    /// workspace that is not shown out of the layout it saves; one of these is kept in the file
+    /// with its monitor, so that a login, which starts without windows, does not lose it.
+    restored: Vec<String>,
+    /// Writes the layout down.
+    save: SaveLayout,
+    /// The layout as last looked at.
+    kept: Option<Saved>,
+    /// When to write the layout down, if it changed since it was written.
+    save_at: Option<Instant>,
+    /// Makes the start at login agree with the setting.
+    start_at_login: StartAtLogin,
+    /// The setting `start-at-login` as last applied.
+    login_applied: Option<bool>,
 }
 
 impl Session {
@@ -104,6 +137,116 @@ impl Session {
                         .to_owned(),
                 )
             }),
+            scanned: false,
+            restored: Vec::new(),
+            save: Box::new(|_| {}),
+            kept: None,
+            save_at: None,
+            start_at_login: Box::new(|_| None),
+            login_applied: None,
+        }
+    }
+
+    /// Builds `saved`, the layout of the last run, out of the windows of the first snapshot.
+    #[must_use]
+    pub fn with_layout(mut self, saved: Saved) -> Self {
+        self.restored = saved
+            .workspaces
+            .iter()
+            .map(|workspace| workspace.name.clone())
+            .collect();
+        self.engine.restore(saved);
+        self
+    }
+
+    /// Writes the layout down with `save`, a moment after it changed: see
+    /// [`Session::keep_layout`].
+    #[must_use]
+    pub fn with_save(mut self, save: SaveLayout) -> Self {
+        self.save = save;
+        self
+    }
+
+    /// Makes the start at login agree with the setting `start-at-login` with `start_at_login`:
+    /// now, and whenever a reloaded config changes the setting. What it cannot do is shown in
+    /// the menu.
+    #[must_use]
+    pub fn with_start_at_login(mut self, start_at_login: StartAtLogin) -> Self {
+        self.start_at_login = start_at_login;
+        self.login_applied = None;
+        self.apply_start_at_login();
+        self
+    }
+
+    /// Writes the layout down [`SAVE_AFTER`] after it changed, or `at_once`; `now` is the time.
+    /// Nothing is written before the first snapshot, so that the layout of the last run stays.
+    /// Returns when to call again, while a change waits to be written.
+    pub fn keep_layout(&mut self, now: Instant, at_once: bool) -> Option<Instant> {
+        if !self.scanned {
+            return None;
+        }
+        let layout = self.layout();
+        if self.kept.as_ref() != Some(&layout) {
+            self.kept = Some(layout);
+            self.save_at.get_or_insert(now + SAVE_AFTER);
+        }
+        if self.save_at.is_some_and(|at| at_once || now >= at) {
+            self.save_at = None;
+            if let Some(layout) = &self.kept {
+                (self.save)(layout);
+            }
+        }
+        self.save_at
+    }
+
+    /// The layout to write down: the one of the core, and each workspace UDSpace started with
+    /// that the core left out because it is empty and not shown, with the monitor it belongs to
+    /// now.
+    fn layout(&self) -> Saved {
+        let mut layout = self.engine.saved();
+        for name in &self.restored {
+            if layout.workspaces.iter().any(|kept| &kept.name == name) {
+                continue;
+            }
+            let Some(workspace) = self.engine.tree().workspace(name) else {
+                continue;
+            };
+            let Some(monitor) = self.engine.monitors().home_of(workspace) else {
+                continue;
+            };
+            layout.workspaces.push(saved::Workspace {
+                name: name.clone(),
+                monitor: Some(monitor.as_str().to_owned()),
+                shown: false,
+                root: saved::Node::Container {
+                    layout: "tiles".to_owned(),
+                    orientation: "horizontal".to_owned(),
+                    weight: 1.0,
+                    children: Vec::new(),
+                },
+                floating: Vec::new(),
+            });
+        }
+        layout
+    }
+
+    /// Makes the start at login agree with the setting, when it changed since it was applied.
+    /// Not while the config file could not be used: the setting of the built-in config is not
+    /// the user's.
+    fn apply_start_at_login(&mut self) {
+        let start = self.engine.config().start_at_login;
+        if self.login_applied == Some(start) || self.problems.contains_key(CONFIG_PROBLEM) {
+            return;
+        }
+        self.login_applied = Some(start);
+        match (self.start_at_login)(start) {
+            Some(problem) => {
+                log(&problem);
+                self.problems.insert(LOGIN_PROBLEM, problem);
+            }
+            None => {
+                self.problems.remove(LOGIN_PROBLEM);
+            }
         }
     }
 
@@ -441,6 +584,7 @@ impl Session {
             return Vec::new();
         };
         shell.ready = true;
+        self.scanned = true;
         let mut effects = Vec::new();
         // A window held when the last extension went away is never reported as let go: it is let
         // go now, with the pointer nowhere, so it changes nothing unless an edge was pulled.
@@ -615,6 +759,8 @@ impl Session {
 
     /// `outputs`, followed by what the top-bar icon shows when that changed.
     fn with_status(&mut self, mut outputs: Vec<Output>) -> Vec<Output> {
+        // A reloaded config can change the setting.
+        self.apply_start_at_login();
         let problems = self.problems.values().cloned().collect();
         let status = Status::of(&self.engine, self.enabled, problems);
         // Also while no extension is there: a message that is over and comes back is unread.

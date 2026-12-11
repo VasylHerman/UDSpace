@@ -48,7 +48,7 @@ A setting you leave out keeps its default.
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `config-version` | integer | Config format version. Must be `2` when present. |
-| `start-at-login` | boolean | Start UDSpace when you log in. UDSpace adds itself to, or removes itself from, the login items of macOS when it starts and whenever the config is reloaded. |
+| `start-at-login` | boolean | Start UDSpace when you log in. UDSpace adds itself to, or removes itself from, the login items of macOS, or enables or disables its systemd user service on Linux (see [Starting with the session](../linux/#starting-with-the-session)), when it starts and whenever the config is reloaded. |
 | `show-message-panel` | boolean | Confirm a reload of the config, a pause or resume, and a new run of the window rules, in a small panel at the top of the screen. See [the message panel](../menu-bar/#the-message-panel). `false` switches it off. |
 | `after-startup-command` | list of commands | Commands to run once UDSpace has started. |
 | `default-root-container-layout` | `'tiles'` or `'accordion'` | Layout of a new workspace. |

@@ -7,6 +7,12 @@
 //   and write is asynchronous.
 // - Everything `enable` changes, `disable` undoes: every signal is disconnected, every key
 //   combination given back, every actor destroyed, every timer removed, every hidden window shown.
+//
+// The extension stays enabled while the screen is locked (`unlock-dialog` in the session modes of
+// its metadata), so that locking and unlocking leaves every window where it is and hidden windows
+// do not show behind the lock screen and hide again after it. While locked it shows no icon in the
+// top bar, and its key bindings and the pointer are not read: they work in the normal mode of the
+// shell only.
 
 import Gio from 'gi://Gio';
 
@@ -40,6 +46,8 @@ export default class UDSpaceExtension extends Extension {
     _follow = null;
     /** The last refusal the user was told about, so that a retry does not tell it again. */
     _toldRefusal = '';
+    /** The handler of changes of the session mode, or 0. */
+    _sessionModeChanged = 0;
 
     enable() {
         const indicator = new Indicator({
@@ -48,6 +56,15 @@ export default class UDSpaceExtension extends Extension {
         });
         this._indicator = indicator;
         Main.panel.addToStatusArea(this.uuid, indicator.button);
+        // The top-bar icon and its menu are not for the lock screen.
+        const showIcon = () => {
+            const locked = Main.sessionMode.isLocked;
+            if (locked)
+                indicator.button.menu?.close?.();
+            indicator.button.visible = !locked;
+        };
+        this._sessionModeChanged = Main.sessionMode.connect('updated', showIcon);
+        showIcon();
 
         const hidden = new Hidden();
         const reporter = new Reporter(line => this._connection?.send(line), hidden);
@@ -104,6 +121,10 @@ export default class UDSpaceExtension extends Extension {
     }
 
     disable() {
+        if (this._sessionModeChanged !== 0) {
+            Main.sessionMode.disconnect(this._sessionModeChanged);
+            this._sessionModeChanged = 0;
+        }
         this._connection?.stop();
         this._connection = null;
         this._actions?.showAll();

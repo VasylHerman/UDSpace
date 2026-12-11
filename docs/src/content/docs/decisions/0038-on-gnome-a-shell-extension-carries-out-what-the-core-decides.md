@@ -56,4 +56,4 @@ A proof of concept tried the first way on Ubuntu 26.04 with GNOME Shell 50, in a
 - The backend cannot ask the system a question and wait for the answer. It works from what the extension reported, and asks for a full list of monitors and windows when it connects.
 - The extension must be looked at again for every release of GNOME.
 - Other desktops need a backend of their own. The protocol does not depend on GNOME, so such a backend can reuse the UDSpace side.
-- Still to be tried on a session with a lock screen: what the extension sees when the screen locks and unlocks. That is part of the work on the session lifecycle.
+- What happens when the screen locks, the shell restarts or the session ends is decided in [decision 42](../0042-on-linux-udspace-is-a-user-service-and-the-extension-stays-through-the-lock-screen/).

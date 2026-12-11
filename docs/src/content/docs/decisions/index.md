@@ -53,3 +53,4 @@ When one is settled it becomes a page here and the issue is closed with a link t
 | [39](0039-platform-tables-are-laid-over-the-shared-config/) | Platform tables are laid over the shared config | Accepted |
 | [40](0040-a-window-that-needs-more-room-takes-it-from-its-neighbour/) | A window that needs more room takes it from its neighbour | Accepted |
 | [41](0041-gnome-shortcuts-in-the-way-are-turned-off-only-while-udspace-binds-them/) | GNOME shortcuts in the way are turned off only while UDSpace binds them | Accepted |
+| [42](0042-on-linux-udspace-is-a-user-service-and-the-extension-stays-through-the-lock-screen/) | On Linux UDSpace is a user service and the extension stays through the lock screen | Accepted |

@@ -4,5 +4,6 @@
   "description": "Carries out what the UDSpace tiling window manager decides: places, shows and hides windows. Needs the UDSpace program to be running.",
   "url": "https://github.com/VasylHerman/UDSpace",
   "shell-version": ["46", "47", "48", "49", "50"],
+  "session-modes": ["user", "unlock-dialog"],
   "version-name": "1"
 }
