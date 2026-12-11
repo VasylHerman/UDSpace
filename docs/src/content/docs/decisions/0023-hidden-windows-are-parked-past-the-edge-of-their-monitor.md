@@ -22,5 +22,6 @@ UDSpace has its own workspaces, and the windows of a workspace that is not shown
 - Hiding and showing a workspace costs one move per window and is not animated.
 - A parked window still exists for macOS: it appears in the application switcher and in the overview of all windows.
 - One point of a parked window stays on its monitor. It is on the outermost row or column of pixels.
+- macOS remembers where a window was when its application quits, and an application that quits while its window is parked, such as Calculator, opens it there again. The core therefore puts a floating window that appears or is shown again out of sight, showing on no monitor by more than one point, at the centre of the monitor of its workspace at its own size.
 - If UDSpace crashes, parked windows stay parked until UDSpace is started again or they are moved by hand. Recovery after a crash is planned separately.
 - With monitors on every side of one monitor there may be no spot that overlaps none of them; the bottom-right corner is used then.

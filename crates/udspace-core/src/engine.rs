@@ -269,6 +269,8 @@ pub struct Engine {
     /// Frames of floating windows from before they went fullscreen.
     restore: BTreeMap<WindowId, Rect>,
     hidden: BTreeSet<WindowId>,
+    /// Windows that appeared and have been neither shown nor hidden since.
+    unseen: BTreeSet<WindowId>,
     /// Windows the system minimized or put in its own fullscreen.
     states: BTreeMap<WindowId, WindowState>,
     /// The monitor the system shows each window on that is in its fullscreen.
@@ -326,6 +328,7 @@ impl Engine {
             smallest: BTreeMap::new(),
             restore: BTreeMap::new(),
             hidden: BTreeSet::new(),
+            unseen: BTreeSet::new(),
             states: BTreeMap::new(),
             fullscreen_on: BTreeMap::new(),
             fullscreen_again: false,
@@ -615,6 +618,7 @@ impl Engine {
         let id = info.id.clone();
         if self.tree.node_of(&id).is_some() {
             // Placed already, as from the saved layout.
+            self.unseen.insert(id.clone());
             self.windows.insert(id.clone(), info);
             self.place_reported_state(&id);
             return;
@@ -627,6 +631,7 @@ impl Engine {
         if self.tree.insert_window(id.clone(), target).is_err() {
             return;
         }
+        self.unseen.insert(id.clone());
         self.windows.insert(id.clone(), info);
         self.normalize();
         let commands = self.rule_commands(&id, during_startup, false);
@@ -835,6 +840,7 @@ impl Engine {
         self.smallest.remove(window);
         self.restore.remove(window);
         self.hidden.remove(window);
+        self.unseen.remove(window);
         self.states.remove(window);
         self.homes.remove(window);
         self.placed_by_command.remove(window);
@@ -1198,22 +1204,14 @@ impl Engine {
         self.move_native_fullscreen();
 
         // Visibility first, so a window is not seen moving into place.
-        let managed: Vec<WindowId> = self
-            .tree
-            .workspaces()
-            .flat_map(|workspace| self.shown_windows(workspace))
-            .collect();
-        for window in &managed {
-            if visible.contains(window) {
-                if self.hidden.remove(window) {
-                    self.effects.push(Effect::Show(window.clone()));
-                }
-            } else if self.hidden.insert(window.clone()) {
-                self.effects.push(Effect::Hide(window.clone()));
-            }
-        }
+        let come_into_sight = self.show_and_hide(&visible);
 
         let placed: BTreeSet<WindowId> = frames.iter().map(|(window, ..)| window.clone()).collect();
+        for window in come_into_sight {
+            if !placed.contains(&window) {
+                self.bring_into_sight(window);
+            }
+        }
         let held = self.held_window().cloned();
         for (window, frame, tiled) in frames {
             // A window the user holds is where the user wants it for now.
@@ -1284,6 +1282,69 @@ impl Engine {
         }
     }
 
+    /// Shows the managed windows in `visible` and hides the others. Returns the windows that
+    /// came into sight: the ones that appeared or were shown again.
+    fn show_and_hide(&mut self, visible: &BTreeSet<WindowId>) -> Vec<WindowId> {
+        let managed: Vec<WindowId> = self
+            .tree
+            .workspaces()
+            .flat_map(|workspace| self.shown_windows(workspace))
+            .collect();
+        let mut come_into_sight = Vec::new();
+        for window in &managed {
+            let appeared = self.unseen.remove(window);
+            if visible.contains(window) {
+                let shown_again = self.hidden.remove(window);
+                if shown_again {
+                    self.effects.push(Effect::Show(window.clone()));
+                }
+                if appeared || shown_again {
+                    come_into_sight.push(window.clone());
+                }
+            } else if self.hidden.insert(window.clone()) {
+                self.effects.push(Effect::Hide(window.clone()));
+            }
+        }
+        come_into_sight
+    }
+
+    /// Puts a floating window that is out of sight on every monitor at the centre of the monitor
+    /// of its workspace, at its own size. An application that quit while its window was hidden
+    /// opens it again where it was hidden.
+    fn bring_into_sight(&mut self, window: WindowId) {
+        let Some(node) = self.tree.node_of(&window) else {
+            return;
+        };
+        let Some(workspace) = self.tree.workspace_of(node) else {
+            return;
+        };
+        if !self.tree.slot(workspace, Slot::Floating).contains(&node) {
+            return;
+        }
+        let Some(area) = self
+            .monitors
+            .showing(workspace)
+            .map(|monitor| monitor.visible)
+        else {
+            return;
+        };
+        let Some(info) = self.windows.get_mut(&window) else {
+            return;
+        };
+        let monitors: Vec<Rect> = self.monitors.list().iter().map(|m| m.frame).collect();
+        if !out_of_sight(&monitors, info.frame) {
+            return;
+        }
+        let frame = Rect::new(
+            area.x.saturating_add((area.width - info.frame.width) / 2),
+            area.y.saturating_add((area.height - info.frame.height) / 2),
+            info.frame.width,
+            info.frame.height,
+        );
+        info.frame = frame;
+        self.effects.push(Effect::SetFrame { window, frame });
+    }
+
     /// Whether a window is in the fullscreen of the system on a workspace no monitor shows.
     fn left_in_native_fullscreen(&self, window: &WindowId) -> bool {
         self.states.get(window) == Some(&WindowState::NativeFullscreen)
@@ -1293,4 +1354,19 @@ impl Engine {
                 .and_then(|node| self.tree.workspace_of(node))
                 .is_some_and(|workspace| self.monitors.showing(workspace).is_none())
     }
+}
+
+/// Whether a window shows on no monitor by more than a line one point wide, as a hidden window
+/// does.
+fn out_of_sight(monitors: &[Rect], window: Rect) -> bool {
+    let shared = |start: i32, length: i32, other_start: i32, other_length: i32| {
+        let from = i64::from(start).max(i64::from(other_start));
+        let to = (i64::from(start) + i64::from(length))
+            .min(i64::from(other_start) + i64::from(other_length));
+        to - from
+    };
+    monitors.iter().all(|monitor| {
+        shared(window.x, window.width, monitor.x, monitor.width) <= 1
+            || shared(window.y, window.height, monitor.y, monitor.height) <= 1
+    })
 }
