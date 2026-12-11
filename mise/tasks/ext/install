@@ -16,8 +16,9 @@ fi
 release="$(ext_release "${1:-}")"
 vm="$(ext_vm "$release")"
 ext_vm_up "$release"
-limactl copy "$zip" "$vm:/tmp/udspace.shell-extension.zip"
-ext_vm_run "$vm" <<'SCRIPT'
+ext_limit 60 limactl copy "$zip" "$vm:/tmp/udspace.shell-extension.zip" </dev/null \
+  || die "could not copy the extension into $vm"
+ext_vm_run "$vm" 60 <<'SCRIPT'
 set -euo pipefail
 gnome-extensions install --force /tmp/udspace.shell-extension.zip
 rm -f /tmp/udspace.shell-extension.zip

@@ -9,15 +9,16 @@ release="$(ext_release "${2:-}")"
 vm="$(ext_vm "$release")"
 
 say "disabling and enabling the extension $count times in $vm"
-ext_vm_run "$vm" "$(ext_uuid)" "$count" <<'SCRIPT'
+# Each disable and enable waits at most twenty seconds, so the call has a limit that grows with
+# the count.
+ext_vm_run "$vm" $((30 + count * 20)) "$(ext_uuid)" "$count" <<'SCRIPT'
 uuid="$1"; count="$2"
-[[ -s "$EXT_SESSION/bus" ]] && pgrep -f '^gnome-shell --headless' >/dev/null \
-  || { echo "error: no session is running; start one with mise run ext:session" >&2; exit 1; }
+ext_require_session
 start_line=$(($(wc -l < "$EXT_SESSION/shell.log") + 1))
 for _ in $(seq "$count"); do
-  ext_call DisableExtension "$uuid" >/dev/null
+  ext_call DisableExtension "$uuid" >/dev/null || { ext_require_session; exit 1; }
   ext_wait "$uuid" INACTIVE
-  ext_call EnableExtension "$uuid" >/dev/null
+  ext_call EnableExtension "$uuid" >/dev/null || { ext_require_session; exit 1; }
   ext_wait "$uuid" ACTIVE
 done
 sleep 1
