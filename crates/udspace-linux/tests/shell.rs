@@ -20,7 +20,9 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 use udspace_core::config::Config;
 use udspace_core::ipc::Answer;
-use udspace_linux::protocol::{FromShell, PROTOCOL, ShellMonitor, ShellWindow, State, ToShell};
+use udspace_linux::protocol::{
+    FromShell, MenuAction, PROTOCOL, ShellMonitor, ShellWindow, State, ToShell,
+};
 use udspace_linux::server::{self, Input, Listening};
 use udspace_linux::session::{Output, Session};
 use udspace_linux::translate;
@@ -82,6 +84,8 @@ struct FakeShell {
     keys: Vec<String>,
     messages: Vec<String>,
     refused: Option<String>,
+    /// The text of the top-bar icon, with `⏸ ` before it while paused.
+    status: String,
 }
 
 impl FakeShell {
@@ -91,7 +95,9 @@ impl FakeShell {
             FromShell::Hello { .. }
             | FromShell::KeyPressed { .. }
             | FromShell::WindowGrabbed { .. }
-            | FromShell::PointerRested { .. } => {}
+            | FromShell::PointerRested { .. }
+            | FromShell::MenuOpened {}
+            | FromShell::MenuChosen { .. } => {}
             FromShell::Snapshot {
                 monitors,
                 windows,
@@ -201,7 +207,16 @@ impl FakeShell {
             ToShell::BindKeys { keys } => self.keys.clone_from(keys),
             ToShell::Message { text } => self.messages.push(text.clone()),
             ToShell::Refuse { reason } => self.refused = Some(reason.clone()),
+            ToShell::Status { text, paused, .. } => {
+                self.status = if *paused {
+                    format!("⏸ {text}")
+                } else {
+                    text.clone()
+                };
+            }
             ToShell::Hello { .. }
+            | ToShell::OpenFile { .. }
+            | ToShell::OpenUrl { .. }
             | ToShell::SendSnapshot {}
             | ToShell::FollowPointer { .. }
             | ToShell::MovePointer { .. }
@@ -614,6 +629,101 @@ fn when_a_window_is_dragged_to_the_other_monitor_then_it_moves_to_the_workspace_
 }
 
 #[test]
+fn when_a_workspace_is_switched_then_the_top_bar_shows_it_with_the_same_step() {
+    let (mut session, mut shell, before) = two_monitors();
+    let other = if before[NOTES] == "1" { "2" } else { "1" };
+    assert!(
+        shell.status.contains(&format!("*{}", before[NOTES])),
+        "{}",
+        shell.status
+    );
+    let (answer, outputs) = session.command(&["workspace".to_owned(), "3".to_owned()]);
+    assert_eq!(answer.exit, 0, "{answer:?}");
+    // The status comes in the same step as the orders that switch, after them.
+    let last = outputs.last();
+    assert!(
+        matches!(last, Some(Output::Send(1, ToShell::Status { text, .. })) if text.contains("*3")),
+        "{outputs:?}"
+    );
+    carry_out(&mut session, &mut shell, outputs);
+    assert!(shell.status.contains("*3"), "{}", shell.status);
+    assert!(
+        !shell.status.contains(&format!("*{other}")),
+        "{}",
+        shell.status
+    );
+}
+
+/// Chooses a line of the menu of the top-bar icon.
+fn choose(session: &mut Session, shell: &mut FakeShell, action: MenuAction) -> Vec<ToShell> {
+    play(session, shell, &FromShell::MenuChosen { action })
+}
+
+#[test]
+fn when_udspace_is_paused_from_the_menu_then_every_window_shows_and_resumed_the_layout_is_back() {
+    let (mut session, mut shell, _) = two_monitors();
+    run(&mut session, &mut shell, "workspace 3");
+    assert!(shell.windows[NOTES].hidden);
+    assert_ne!(shell.keys, Vec::<String>::new());
+
+    choose(
+        &mut session,
+        &mut shell,
+        MenuAction::SetEnabled { enabled: false },
+    );
+    assert!(!session.is_enabled());
+    assert!(shell.windows.values().all(|window| !window.hidden));
+    assert_eq!(shell.keys, Vec::<String>::new());
+    assert_eq!(shell.status, "⏸ ");
+    assert_eq!(shell.messages.last().map(String::as_str), Some("Paused"));
+    // While paused, a command changes the layout of the core and nothing in the shell.
+    let sent = run(&mut session, &mut shell, "workspace 1");
+    assert!(
+        sent.iter().all(|message| window_of(message).is_none()),
+        "{sent:?}"
+    );
+
+    choose(
+        &mut session,
+        &mut shell,
+        MenuAction::SetEnabled { enabled: true },
+    );
+    assert!(session.is_enabled());
+    assert_ne!(shell.keys, Vec::<String>::new());
+    assert!(!shell.status.starts_with('⏸'), "{}", shell.status);
+    let (listed, _) = session.command(&list_windows());
+    assert_eq!(disagreements(&listed.stdout, &shell), Vec::<String>::new());
+}
+
+#[test]
+fn when_a_workspace_or_a_window_is_chosen_in_the_menu_then_it_is_shown() {
+    let (mut session, mut shell, before) = two_monitors();
+    choose(
+        &mut session,
+        &mut shell,
+        MenuAction::Workspace {
+            name: "3".to_owned(),
+        },
+    );
+    assert!(shell.windows[NOTES].hidden);
+    assert!(shell.status.contains("*3"), "{}", shell.status);
+    choose(
+        &mut session,
+        &mut shell,
+        MenuAction::FocusWindow {
+            window: NOTES.to_owned(),
+        },
+    );
+    assert!(!shell.windows[NOTES].hidden);
+    assert_eq!(shell.focused.as_deref(), Some(NOTES));
+    assert!(
+        shell.status.contains(&format!("*{}", before[NOTES])),
+        "{}",
+        shell.status
+    );
+}
+
+#[test]
 fn when_a_recorded_session_is_replayed_then_the_shell_shows_what_the_core_decided() {
     let mut session = session();
     let mut shell = FakeShell::default();
@@ -787,12 +897,14 @@ impl StandIn {
         }
     }
 
-    /// Says hello and answers the request for a snapshot with what the shell shows.
+    /// Says hello, answers the request for a snapshot with what the shell shows, and carries
+    /// out what UDSpace sends after it, which ends with the status of the top-bar icon.
     fn greet(&mut self) {
         self.send(&recorded()[0]);
         self.wait_for(|message| matches!(message, ToShell::SendSnapshot {}));
         let snapshot = self.shell.snapshot();
         self.send(&snapshot);
+        self.wait_for(|message| matches!(message, ToShell::Status { .. }));
     }
 
     /// Plays the recorded session: the hello, the snapshot once it is asked for, the rest.

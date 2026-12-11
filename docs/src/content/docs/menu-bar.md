@@ -66,3 +66,25 @@ confirms what you did. It shows one line for about two seconds and fades:
 A new message replaces the one that is showing. The panel never takes focus and lets clicks
 through to what is under it, and no window moves when it appears or goes. To switch it off, set
 `show-message-panel = false` in the [config](../configuration/#settings).
+
+## In the top bar of GNOME
+
+On Ubuntu the same icon sits in the top bar, on the right, and shows the same text, with the
+pause symbol of GNOME while UDSpace is paused. The menu has the same lines, with these
+differences:
+
+- A workspace line opens its submenu inside the menu, and the line itself cannot be chosen:
+  choose **Show workspace** in it to switch to the workspace.
+- **Pause** shows every window UDSpace hid and gives every key combination back to GNOME.
+  **Resume** restores the layout and the key bindings.
+- **Open config** opens the config file in the application GNOME opens text files with, and
+  **Open documentation** opens this site in your browser.
+- **Quit UDSpace** ends UDSpace; every window it hid is shown again.
+- The messages are a config that could not be loaded or reloaded. Key combinations GNOME keeps
+  for itself are told in a notification instead; see
+  [Shortcut conflicts](../linux/#shortcut-conflicts).
+- A menu that is open while something changes keeps what it showed until you close it; the text
+  in the top bar changes at once.
+
+While UDSpace is not running, the icon shows `UD`, dimmed, and its menu says that the extension
+waits for UDSpace to start, or why UDSpace refused it, such as an extension of another release.

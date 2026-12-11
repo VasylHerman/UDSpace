@@ -1,15 +1,19 @@
-//! What the menu-bar icon shows, worked out from the state of the window manager.
+//! What the icon of UDSpace shows, in the menu bar of macOS or the top bar of GNOME, worked out
+//! from the state of the window manager.
 //!
-//! Nothing here touches the screen: [`crate::menu_bar`] draws what this module describes.
+//! Nothing here touches the screen: each backend draws what this module describes.
 
 use std::collections::BTreeMap;
 
-use udspace_core::command::Command;
-use udspace_core::engine::{Effect, Engine, Event, MAIN_MODE};
-use udspace_core::tree::{Slot, WindowId, WorkspaceId};
+use crate::command::Command;
+use crate::engine::{Effect, Engine, Event, MAIN_MODE};
+use crate::tree::{Slot, WindowId, WorkspaceId};
 
 /// The version of UDSpace, shown on the status line.
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Where the documentation is, for [`Action::OpenDocs`].
+pub const DOCS: &str = "https://vasylherman.github.io/UDSpace/";
 
 /// The most characters the applications of a workspace row take; a longer list is cut.
 const MAX_APPS: usize = 40;
@@ -26,7 +30,7 @@ const SHOWN_MARK: char = '•';
 /// What follows a floating window in the submenu of its workspace.
 const FLOATING_MARK: &str = "(floating)";
 
-/// What follows a window in the fullscreen of macOS in the submenu of its workspace.
+/// What follows a window in the full screen of the system in the submenu of its workspace.
 const FULLSCREEN_MARK: &str = "(full screen)";
 
 /// A window as listed in the submenu of its workspace.
@@ -40,7 +44,7 @@ pub struct WindowLine {
     pub title: String,
     /// Whether it floats instead of being tiled.
     pub floating: bool,
-    /// Whether it is in the fullscreen of macOS, on a desktop of its own.
+    /// Whether it is in the full screen of the system.
     pub fullscreen: bool,
 }
 
@@ -50,7 +54,7 @@ pub struct WorkspaceLine {
     /// Name of the workspace.
     pub name: String,
     /// Its tiled windows in the order of the layout, then its floating windows, then its
-    /// windows in the fullscreen of macOS.
+    /// windows in the full screen of the system.
     pub windows: Vec<WindowLine>,
     /// Whether it is the active workspace.
     pub focused: bool,
@@ -238,6 +242,13 @@ impl Status {
             workspaces,
             problems,
         }
+    }
+
+    /// Forgets the messages the user has `seen` that are no longer in this status, so that one
+    /// that comes back is unread again. Call it before [`Status::title`] each time the status
+    /// changes.
+    pub fn forget_seen_that_are_over(&self, seen: &mut Vec<String>) {
+        seen.retain(|problem| self.problems.contains(problem));
     }
 
     /// Whether a problem is there that is not among those the user has `seen`.
@@ -535,8 +546,8 @@ fn pad(text: &str, width: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use udspace_core::engine::{WindowKind, WindowState};
-    use udspace_core::sim::{Sim, monitor};
+    use crate::engine::{WindowKind, WindowState};
+    use crate::sim::{Sim, monitor};
 
     use super::*;
 
@@ -682,6 +693,27 @@ alt-shift-2 = ['workspace 2', 'mode main']
             "1 !",
             "a new message is unread again"
         );
+    }
+
+    #[test]
+    fn when_a_message_that_was_seen_goes_and_comes_back_then_it_is_unread_again() {
+        let sim = Sim::single("");
+        let error = "config.toml, line 3: unknown command `wrkspace`".to_owned();
+        let broken = Status::of(&sim.engine, true, vec![error.clone()]);
+        let mut seen = vec![error.clone()];
+        broken.forget_seen_that_are_over(&mut seen);
+        assert_eq!(
+            seen,
+            std::slice::from_ref(&error),
+            "a message still there stays read"
+        );
+
+        Status::of(&sim.engine, true, Vec::new()).forget_seen_that_are_over(&mut seen);
+        assert_eq!(seen, Vec::<String>::new());
+
+        let again = Status::of(&sim.engine, true, vec![error]);
+        again.forget_seen_that_are_over(&mut seen);
+        assert_eq!(again.title(&seen).plain(), "1 !");
     }
 
     #[test]

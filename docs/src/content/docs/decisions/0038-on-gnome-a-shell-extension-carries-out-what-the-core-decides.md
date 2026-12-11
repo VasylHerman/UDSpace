@@ -43,6 +43,9 @@ A proof of concept tried the first way on Ubuntu 26.04 with GNOME Shell 50, in a
   extension reports where it came to rest, with the topmost window there, only in the normal
   mode of the shell and with no button held. UDSpace focuses the window the core names only when
   it is that window, so a menu or another window in front keeps the focus where it is.
+- The top-bar icon shows what UDSpace sends: the text, the pause symbol and the lines of the
+  menu, worked out by the same code as the menu-bar icon of macOS. A line that is chosen sends its
+  action back as it was given. Without UDSpace the icon shows the state of the connection.
 - When the connection ends, the extension shows every window it had hidden, gives back every key combination and stops reading the pointer.
 - Supported: the current and the previous Ubuntu LTS with their default GNOME session on Wayland. Each release of GNOME may change the calls of the shell, so the extension names the versions it was tried on and is checked on each of them.
 

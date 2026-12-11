@@ -2,10 +2,11 @@
 //! of the shell.
 
 use udspace_core::engine::{Effect, WindowInfo, WindowKind, WindowState};
+use udspace_core::menu::{Action, Entry, Status};
 use udspace_core::monitors::{Monitor, MonitorId};
 use udspace_core::tree::WindowId;
 
-use crate::protocol::{ShellMonitor, ShellWindow, State, ToShell};
+use crate::protocol::{MenuAction, MenuEntry, ShellMonitor, ShellWindow, State, ToShell};
 
 /// How the core treats a window of this kind, or `None` when it leaves the window alone.
 ///
@@ -109,6 +110,61 @@ pub fn message(effect: &Effect) -> Option<ToShell> {
             return None;
         }
     })
+}
+
+/// What the top-bar icon shows: the title and the menu of `status`, with the mark of an unread
+/// message unless every problem is among those the user has `seen`.
+#[must_use]
+pub fn status(status: &Status, seen: &[String]) -> ToShell {
+    let title = status.title(seen);
+    ToShell::Status {
+        text: title.text,
+        paused: title.paused,
+        menu: status.entries().iter().map(menu_entry).collect(),
+    }
+}
+
+/// A line of the menu in the terms of the shell.
+fn menu_entry(entry: &Entry) -> MenuEntry {
+    match entry {
+        Entry::Separator => MenuEntry::Separator {},
+        Entry::Text(text) => MenuEntry::Text { text: text.clone() },
+        Entry::Item {
+            title,
+            action,
+            checked,
+        } => MenuEntry::Item {
+            title: title.clone(),
+            action: menu_action(action),
+            checked: *checked,
+        },
+        Entry::Submenu {
+            title,
+            action,
+            checked,
+            entries,
+        } => MenuEntry::Submenu {
+            title: title.clone(),
+            action: menu_action(action),
+            checked: *checked,
+            entries: entries.iter().map(menu_entry).collect(),
+        },
+    }
+}
+
+/// An action of the menu in the terms of the shell.
+fn menu_action(action: &Action) -> MenuAction {
+    match action {
+        Action::Workspace(name) => MenuAction::Workspace { name: name.clone() },
+        Action::FocusWindow(window) => MenuAction::FocusWindow {
+            window: window.clone(),
+        },
+        Action::SetEnabled(enabled) => MenuAction::SetEnabled { enabled: *enabled },
+        Action::ReloadConfig => MenuAction::ReloadConfig {},
+        Action::OpenConfig => MenuAction::OpenConfig {},
+        Action::OpenDocs => MenuAction::OpenDocs {},
+        Action::Quit => MenuAction::Quit {},
+    }
 }
 
 #[cfg(test)]

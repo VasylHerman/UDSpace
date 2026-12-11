@@ -1,4 +1,4 @@
-//! The menu-bar icon: draws what [`crate::menu`] describes and passes on what the user chose.
+//! The menu-bar icon: draws what [`udspace_core::menu`] describes and passes on what the user chose.
 //!
 //! Everything here happens on the main thread.
 
@@ -21,16 +21,13 @@ use objc2_foundation::{NSObject, NSObjectProtocol, NSOperationQueue, NSString};
 use udspace_core::command::Command;
 use udspace_core::config::Config;
 use udspace_core::engine::Event;
+use udspace_core::menu::{self, Action, DOCS, Entry, Status, Title};
 use udspace_core::tree::WindowId;
 
 use crate::manager::Handle;
-use crate::menu::{self, Action, Entry, Status, Title};
 
 /// The symbol of the system that stands for paused.
 const PAUSE_SYMBOL: &str = "pause.fill";
-
-/// Where the documentation is.
-const DOCS: &str = "https://vasylherman.github.io/UDSpace/";
 
 define_class!(
     // SAFETY: `NSObject` has no subclassing requirements, and `Target` does not implement
@@ -126,7 +123,7 @@ fn draw(status: &Status, handle: &Handle, mtm: MainThreadMarker) {
         }
         bar.shown = Some(status.clone());
         // Messages that are over are forgotten, so that one coming back is new again.
-        bar.seen.retain(|seen| status.problems.contains(seen));
+        status.forget_seen_that_are_over(&mut bar.seen);
         if let Some(button) = bar.item.button(mtm) {
             set_title(&button, &status.title(&bar.seen));
         }

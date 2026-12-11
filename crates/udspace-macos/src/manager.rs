@@ -37,6 +37,7 @@ use objc2_foundation::{
 use udspace_core::config::Config;
 use udspace_core::engine::{Effect, Engine, Event, WindowInfo};
 use udspace_core::layout::Rect;
+use udspace_core::menu::Status;
 use udspace_core::monitors::Monitor;
 use udspace_core::saved::Saved;
 use udspace_core::tree::WindowId;
@@ -47,7 +48,6 @@ use crate::away::{Away, Change, Reason};
 use crate::ax::{Notice, Route};
 use crate::events::{Kind, Line, Snapshot, Subscribers};
 use crate::focus_gate::FocusGate;
-use crate::menu::Status;
 use crate::worker::{Report, Worker};
 use crate::{desk, hotkeys, login_item, menu_bar, on_top, panel, pointer, screens};
 

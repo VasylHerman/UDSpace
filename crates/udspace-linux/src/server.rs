@@ -64,11 +64,12 @@ pub enum Input {
     Stop,
 }
 
-/// Runs the session until [`Input::Stop`] arrives or every sender is gone, and returns it.
-/// Connections still open are ended.
+/// Runs the session until [`Input::Stop`] arrives, the session asks to stop or every sender is
+/// gone, and returns it. Connections still open are ended.
 #[must_use]
 pub fn run(mut session: Session, inputs: &Receiver<Input>) -> Session {
     let mut writers: BTreeMap<Connection, Sender<Option<String>>> = BTreeMap::new();
+    let mut stop = false;
     for input in inputs {
         let outputs = match input {
             Input::Opened { connection, writer } => {
@@ -100,7 +101,11 @@ pub fn run(mut session: Session, inputs: &Receiver<Input>) -> Session {
                         let _ = writer.send(None);
                     }
                 }
+                Output::Stop => stop = true,
             }
+        }
+        if stop {
+            break;
         }
     }
     for writer in writers.into_values() {

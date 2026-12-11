@@ -8,6 +8,8 @@
 // - Everything `enable` changes, `disable` undoes: every signal is disconnected, every key
 //   combination given back, every actor destroyed, every timer removed, every hidden window shown.
 
+import Gio from 'gi://Gio';
+
 import * as Config from 'resource:///org/gnome/shell/misc/config.js';
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -20,6 +22,7 @@ import { Hidden } from './hidden.js';
 import { Indicator } from './indicator.js';
 import { encode } from './protocol.js';
 import { Reporter } from './reporter.js';
+import { isAbsolutePath, isWebAddress, readStatus } from './status.js';
 
 /** The extension: an icon in the top bar, the connection to UDSpace and what it reports. */
 export default class UDSpaceExtension extends Extension {
@@ -39,7 +42,10 @@ export default class UDSpaceExtension extends Extension {
     _toldRefusal = '';
 
     enable() {
-        const indicator = new Indicator();
+        const indicator = new Indicator({
+            opened: () => this._connection?.send(encode('menu_opened', {})),
+            chosen: action => this._connection?.send(encode('menu_chosen', { action })),
+        });
         this._indicator = indicator;
         Main.panel.addToStatusArea(this.uuid, indicator.button);
 
@@ -83,6 +89,10 @@ export default class UDSpaceExtension extends Extension {
                         bindings.bind(body);
                     else if (name === 'follow_pointer')
                         follow.set(body);
+                    else if (name === 'status')
+                        showStatus(indicator, body);
+                    else if (name === 'open_file' || name === 'open_url')
+                        open(name, body);
                     else
                         actions.handle(name, body);
                 },
@@ -108,4 +118,50 @@ export default class UDSpaceExtension extends Extension {
         this._indicator = null;
         this._toldRefusal = '';
     }
+}
+
+/**
+ * Shows the status UDSpace sent in the top bar.
+ *
+ * @param {Indicator} indicator
+ * @param {unknown} body
+ */
+function showStatus(indicator, body) {
+    const status = readStatus(body);
+    if (status === null)
+        console.log('UDSpace: the status is not as the protocol says; it is left out');
+    else
+        indicator.showStatus(status);
+}
+
+/**
+ * Opens a file or a web address the user chose in the menu, in the application the desktop opens
+ * it with. Nothing waits for the application to start.
+ *
+ * @param {'open_file' | 'open_url'} name
+ * @param {unknown} body
+ */
+function open(name, body) {
+    const fields = /** @type {Record<string, unknown>} */ (typeof body === 'object' && body !== null ? body : {});
+    /** @type {string | null} */
+    let uri = null;
+    if (name === 'open_file' && isAbsolutePath(fields.path))
+        uri = Gio.File.new_for_path(fields.path).get_uri();
+    else if (name === 'open_url' && isWebAddress(fields.url))
+        uri = fields.url;
+    if (uri === null) {
+        console.log(`UDSpace: the message "${name}" is not as the protocol says; it is left out`);
+        return;
+    }
+    const opening = uri;
+    const context = global.create_app_launch_context(0, -1);
+    Gio.AppInfo.launch_default_for_uri_async(opening, context, null, (_source, result) => {
+        try {
+            Gio.AppInfo.launch_default_for_uri_finish(result);
+        } catch (error) {
+            const why = error instanceof Error ? error.message : String(error);
+            console.log(`UDSpace: cannot open ${opening}: ${why}`);
+            Main.notify('UDSpace', `Cannot open ${opening}: ${why}`);
+        }
+    });
 }
