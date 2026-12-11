@@ -46,7 +46,8 @@ when UDSpace is gone. The shortcuts are settings of the user, kept by GNOME acro
 ## Consequences
 
 - The keyboard settings of GNOME show the shortcut without the combination while UDSpace runs.
-- A choice lasts until the file is deleted; the shortcut is still given back every time UDSpace
-  stops.
+- A choice lasts until the file is deleted while the extension is off: the extension reads it
+  when it is enabled and writes it again from what it holds. The shortcut is still given back
+  every time UDSpace stops.
 - A user who turns the extension off gets every shortcut back. GNOME also disables the extension
   while the screen is locked, which gives them back until it is unlocked.

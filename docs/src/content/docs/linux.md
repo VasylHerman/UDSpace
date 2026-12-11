@@ -88,7 +88,8 @@ keyboard settings show it, and offers to turn the shortcuts off:
   including when it is removed, every shortcut it turned off is given back. If you changed the
   shortcut meanwhile, your change stays and the combination is added back to it.
 - The choice is kept in `~/.local/state/udspace/gnome-shortcuts.json`, so you are asked once.
-  Delete the file to be asked again.
+  To be asked again, turn the extension off, delete the file, and turn the extension on: the
+  extension reads the file when it is turned on.
 
 A combination GNOME Shell keeps that no setting names, such as one bound by another extension,
 is reported as taken; choose another combination for it in a `[platform.linux]` table.
