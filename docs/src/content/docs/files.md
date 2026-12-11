@@ -9,6 +9,7 @@ Every file UDSpace reads or writes.
 | `~/.config/udspace/udspace.toml` | at start and after every save | only by **Open config** in the menu-bar icon, when there is no file yet | Your [configuration](../configuration/). |
 | `~/.local/state/udspace/layout.json` | at start | three seconds after the layout changes, and when UDSpace ends | The layout, so that a restart keeps it. |
 | `/tmp/udspace-<uid>.sock` | | while UDSpace runs | The socket the [command line](../cli/) talks to. |
+| `~/.local/state/udspace/gnome-shortcuts.json` | when the GNOME Shell extension is turned on | when you turn a GNOME shortcut off, and when one is turned off or given back | Linux only: the GNOME shortcuts you chose to turn off while UDSpace runs; see [Shortcut conflicts](../linux/#shortcut-conflicts). |
 
 When `XDG_CONFIG_HOME`, `XDG_STATE_HOME` or `XDG_RUNTIME_DIR` is set to an absolute path, the
 config, the layout and the socket are under that directory instead: `udspace/udspace.toml`,
