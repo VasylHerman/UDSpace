@@ -12,11 +12,12 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
     <h1 class="sr-only">UDSpace: every window one key away</h1>
     <!-- On a phone the demo is too small to read, so what UDSpace is and how to install it stand above it. -->
     <div class="narrow">
-      <p class="lead">A tiling window manager for macOS. Press a key and the app is there.</p>
+      <p class="head">Every window, one key away.</p>
+      <p class="lead">A tiling window manager for macOS.</p>
       <div class="cta"><Install lang="en" /></div>
     </div>
     <Demo lang="en">
-      <p class="tab-lead">A tiling window manager for macOS. Press a key and the app is there.</p>
+      <p class="tab-lead"><strong>Every window, one key away.</strong><span>A tiling window manager for macOS.</span></p>
       <Install lang="en" />
     </Demo>
   </section>
@@ -29,9 +30,12 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
   .hero { text-align: center; padding-top: 0; }
   /* The page keeps its h1 for search engines and screen readers, without showing it. */
   .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-  .lead { color: var(--dim); font-size: 20px; max-width: 720px; margin: 0 auto 32px; }
+  .head { margin: 0 0 6px; font-size: 32px; line-height: 1.15; font-weight: 700; letter-spacing: -.02em; }
+  .lead { color: var(--dim); font-size: 18px; max-width: 720px; margin: 0 auto 24px; }
   .cta { max-width: 680px; margin: 0 auto 32px; }
-  .tab-lead { margin: 0; color: #202124; font-size: clamp(14px, 3.6cqi, 24px); line-height: 1.25; font-weight: 600; letter-spacing: -.01em; }
+  .tab-lead { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+  .tab-lead strong { color: #1d1d1f; font-size: clamp(18px, 5.2cqi, 40px); line-height: 1.1; font-weight: 700; letter-spacing: -.025em; }
+  .tab-lead span { color: #6e6e73; font-size: clamp(12px, 2.4cqi, 18px); }
   /* The demo carries what UDSpace is and how to install it; on a phone they stand above it instead. */
   .narrow { display: none; }
   @media (max-width: 720px) { .narrow { display: block; } }
