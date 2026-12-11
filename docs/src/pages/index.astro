@@ -11,6 +11,8 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
   <section class="hero">
     <h1 class="sr-only">UDSpace: every window one key away</h1>
     <!-- On a phone the demo is too small to read, so what UDSpace is and how to install it stand above it. -->
+    <!-- Without JavaScript the demo cannot run: it goes, and what UDSpace is and how to install it stand on the page. -->
+    <noscript><style>.narrow { display: block !important; } .demo, .try-h, .claims, .claim { display: none !important; }</style></noscript>
     <div class="narrow">
       <p class="head">Every window, one key away.</p>
       <p class="lead">A tiling window manager for macOS.</p>
@@ -21,7 +23,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
       <Install lang="en" />
     </Demo>
   </section>
-  <h2 class="center">Four things to try</h2>
+  <h2 class="center try-h">Four things to try</h2>
   <Try lang="en" />
   <p class="all center"><a href={`${base}roadmap/`}>All features →</a></p>
 </Home>

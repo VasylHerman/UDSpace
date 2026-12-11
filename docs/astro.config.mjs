@@ -21,11 +21,16 @@ export default defineConfig({
 			social: [{ icon: 'github', label: 'GitHub', href: repo }],
 			editLink: { baseUrl: `${repo}/edit/main/docs/` },
 			customCss: ['./src/styles/custom.css'],
+			// The picture that link previews show for every page; the start page sets its own tags.
+			head: [
+				{ tag: 'meta', attrs: { property: 'og:image', content: 'https://vasylherman.github.io/UDSpace/og.png' } },
+				{ tag: 'meta', attrs: { name: 'twitter:card', content: 'summary_large_image' } },
+			],
 			// Plain-text copies of the docs for AI agents: llms.txt, llms-full.txt, llms-small.txt.
 			plugins: [
 				starlightLlmsTxt({
 					details:
-						'UDSpace is in early development: the docs describe the planned v1, and the window manager itself is not implemented yet. Config is one TOML file at ~/.config/udspace/udspace.toml.',
+						'UDSpace is a keyboard-driven tiling window manager. Version 1 runs on macOS 26 or later; Ubuntu Desktop 24.04 and 26.04 with GNOME on Wayland are supported too. Install it on macOS with `brew install --cask vasylherman/tap/udspace`. Config is one TOML file at ~/.config/udspace/udspace.toml.',
 					demote: ['decisions/**', 'development'],
 				}),
 			],

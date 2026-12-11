@@ -36,6 +36,7 @@ const preset = 'udspace preset';
   /* In a narrow place (a phone, a tiled window of the demo) the comments go and a command may wrap, so
      nothing is cut off; the Copy button still copies both lines whole. */
   .install-box { container-type: inline-size; width: 100%; }
+  @container (max-width: 640px) { .c { display: none; } }
   @container (max-width: 520px) {
     .install { flex-direction: column; align-items: stretch; gap: 10px; padding: 12px 14px; font-size: 13px; line-height: 1.6; }
     .c { display: none; }

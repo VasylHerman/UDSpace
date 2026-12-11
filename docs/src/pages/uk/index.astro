@@ -11,6 +11,8 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
   <section class="hero">
     <h1 class="sr-only">UDSpace: кожне вікно — за одну клавішу</h1>
     <!-- On a phone the demo is too small to read, so what UDSpace is and how to install it stand above it. -->
+    <!-- Without JavaScript the demo cannot run: it goes, and what UDSpace is and how to install it stand on the page. -->
+    <noscript><style>.narrow { display: block !important; } .demo, .try-h, .claims, .claim { display: none !important; }</style></noscript>
     <div class="narrow">
       <p class="head">Кожне вікно — за одну клавішу.</p>
       <p class="lead">Плитковий менеджер вікон для macOS.</p>
@@ -21,7 +23,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
       <Install lang="uk" />
     </Demo>
   </section>
-  <h2 class="center">Чотири речі, які варто спробувати</h2>
+  <h2 class="center try-h">Чотири речі, які варто спробувати</h2>
   <Try lang="uk" />
   <p class="all center"><a href={`${base}roadmap/`}>Усі можливості →</a></p>
 </Home>

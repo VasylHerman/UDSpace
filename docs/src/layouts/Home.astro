@@ -14,7 +14,7 @@ const docs = lang === 'uk' ? `${base}uk/` : base;
 const T = {
   en: {
     title: 'UDSpace: a tiling window manager for macOS',
-    description: 'Every window one key away. A keyboard-driven tiling window manager for macOS, written in Rust.',
+    description: 'Every window, one key away. A keyboard-driven tiling window manager for macOS, written in Rust.',
     docs: 'Docs',
     install: 'Install',
     changelog: 'Changelog',
@@ -48,6 +48,11 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
   <meta property="og:title" content={T.title}>
   <meta property="og:description" content={T.description}>
   <meta property="og:url" content={canonical}>
+  <meta property="og:image" content={new URL(`${base}og.png`, Astro.site)}>
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml">
   <style is:global>
     :root {
       --bg: #0b0b0b; --card: #121212; --fg: #f2f2f2; --dim: #9a9a9a; --acc: #ff7a45; --line: #232323;
