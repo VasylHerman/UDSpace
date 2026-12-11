@@ -12,7 +12,7 @@ run after it.
 
 | Command | What it does | Fails when |
 | --- | --- | --- |
-| `focus (left\|down\|up\|right)` | Focus the nearest window in that direction. | The focused window floats, or no window or monitor is in that direction. |
+| `focus (left\|down\|up\|right)` | Focus the nearest window in that direction. From a floating window, start at the tiled window under its centre, or the nearest one: focus its neighbour in that direction, or that window itself when it has none. Focus from a tiled window never goes to a floating one. | The focused window is in the fullscreen of the system, or no window or monitor is in that direction. |
 | `move (left\|down\|up\|right)` | Move the focused window in that direction. | No window is focused, the focused window floats, or it is at the edge of its workspace. |
 | `swap (left\|down\|up\|right)` | Swap the focused window with its neighbour. | No window is focused, the focused window floats, or no window is in that direction. |
 | `join-with (left\|down\|up\|right)` | Put the focused window and its neighbour in a new container. | No window is focused, the focused window floats, or no window is in that direction. |

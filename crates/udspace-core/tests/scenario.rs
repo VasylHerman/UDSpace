@@ -481,6 +481,89 @@ fn when_a_floating_window_out_of_sight_is_shown_again_then_it_is_centred_on_its_
 }
 
 #[test]
+fn when_a_floating_window_is_focused_then_focus_right_goes_to_the_neighbour_of_the_tiled_window_under_it()
+ {
+    let mut sim = three_windows();
+    // Its centre, 550,450, is over b.
+    sim.open_dialog_at("calculator", Rect::new(400, 300, 300, 300));
+    assert_eq!(sim.focused(), "calculator");
+
+    sim.press("alt-l");
+
+    assert_eq!(sim.focused(), "c");
+    // From a tiled window, focus never lands on a floating one.
+    sim.press("alt-h");
+    assert_eq!(sim.focused(), "b");
+}
+
+#[test]
+fn when_a_floating_window_is_focused_then_focus_left_goes_to_the_neighbour_of_the_tiled_window_under_it()
+ {
+    let mut sim = three_windows();
+    sim.open_dialog_at("calculator", Rect::new(400, 300, 300, 300));
+
+    sim.press("alt-h");
+
+    assert_eq!(sim.focused(), "a");
+}
+
+#[test]
+fn when_a_floating_window_is_over_an_accordion_then_focus_starts_from_the_window_on_top() {
+    let accordion = || {
+        let mut sim = three_windows();
+        sim.command("layout accordion horizontal");
+        assert_eq!(
+            sim.frames(),
+            "a 0,0 1170x900\nb 30,0 1140x900\nc 30,0 1170x900\n"
+        );
+        // Its centre, 550,450, is over the frames of a, b and c; c is on top.
+        sim.open_dialog_at("calculator", Rect::new(400, 300, 300, 300));
+        assert_eq!(sim.focused(), "calculator");
+        sim
+    };
+
+    let mut sim = accordion();
+    sim.press("alt-l");
+    assert_eq!(sim.focused(), "c");
+
+    let mut sim = accordion();
+    sim.press("alt-h");
+    assert_eq!(sim.focused(), "b");
+}
+
+#[test]
+fn when_the_tiled_window_under_a_floating_one_has_no_neighbour_then_it_gets_the_focus() {
+    let mut sim = three_windows();
+    // Its centre, 150,450, is over a, at the left edge.
+    sim.open_dialog_at("calculator", Rect::new(0, 300, 300, 300));
+
+    sim.press("alt-h");
+
+    assert_eq!(sim.focused(), "a");
+}
+
+#[test]
+fn when_a_floating_window_is_over_no_tiled_one_then_focus_starts_from_the_nearest() {
+    let mut sim = three_windows();
+    // Its centre, 1300,450, is right of the monitor, nearest to c.
+    sim.open_dialog_at("calculator", Rect::new(1100, 300, 400, 300));
+    assert_eq!(sim.focused(), "calculator");
+
+    sim.press("alt-h");
+
+    assert_eq!(sim.focused(), "b");
+}
+
+#[test]
+fn when_a_floating_window_is_alone_on_its_workspace_then_focus_says_there_is_nothing_there() {
+    let mut sim = Sim::single(CONFIG);
+    sim.open_dialog("calculator");
+
+    assert_eq!(sim.command_line("focus right"), Err(Refusal::NothingThere));
+    assert_eq!(sim.focused(), "calculator");
+}
+
+#[test]
 fn when_a_floating_window_leaves_fullscreen_then_it_returns_to_its_frame() {
     let mut sim = three_windows();
     sim.open_dialog("save");
