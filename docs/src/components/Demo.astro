@@ -49,12 +49,29 @@ const { lang = 'en' } = Astro.props;
 // The page can put its own content (what UDSpace is, how to install it) on the New Tab page of workspace 1.
 const hasHero = Astro.slots.has('default');
 const T = {
-  en: { screen: 'A desktop you can control with the keyboard, like UDSpace', focusLeft: 'focus ←', focusRight: 'focus →', tiles: 'tiles', accordion: 'accordion', back: 'back', twice: 'IDEA ×2', option: 'option', film: 'The UDSpace film', sound: 'Sound', watch: 'Watch the film on YouTube' },
-  uk: { screen: 'Робочий стіл, яким можна керувати з клавіатури, як в UDSpace', focusLeft: 'фокус ←', focusRight: 'фокус →', tiles: 'tiles', accordion: 'accordion', back: 'назад', twice: 'IDEA ×2', option: 'option', film: 'Фільм про UDSpace', sound: 'Звук', watch: 'Дивитися фільм на YouTube' },
+  en: { screen: 'A desktop you can control with the keyboard, like UDSpace', focusLeft: 'focus ←', focusRight: 'focus →', tiles: 'tiles', accordion: 'accordion', back: 'back', twice: 'IDEA ×2', option: 'option', film: 'The UDSpace film', sound: 'Sound', watch: 'Watch the film on YouTube',
+    steps: { tab: 'Get started | UDSpace', title: 'Get started in a minute', items: [
+      ['Install', 'One command with Homebrew.', 'brew install --cask vasylherman/tap/udspace', 'install/#homebrew-macos'],
+      ['Allow Accessibility', 'macOS asks once; UDSpace needs it to move windows.', '', 'install/#first-start'],
+      ['Take the ready config', 'Optional: a config from daily use, undone with one command.', 'udspace preset', 'preset/'],
+    ], more: 'Read the guide →' },
+    tabs: { ntp: ['UDSpace', ['Commands', 'commands/'], ['Configuration', 'configuration/']],
+      steps: [['Fast preset', 'preset/'], ['Menu bar', 'menu-bar/']], repo: [['Releases', '/releases'], ['Issues', '/issues']] },
+    repo: { about: 'A keyboard-driven tiling window manager for macOS, written in Rust.', star: 'Star', release: 'Latest release', latest: 'Latest', releases: 'Releases', issues: 'Issues', report: 'Report a problem', license: 'MIT license' } },
+  uk: { screen: 'Робочий стіл, яким можна керувати з клавіатури, як в UDSpace', focusLeft: 'фокус ←', focusRight: 'фокус →', tiles: 'tiles', accordion: 'accordion', back: 'назад', twice: 'IDEA ×2', option: 'option', film: 'Фільм про UDSpace', sound: 'Звук', watch: 'Дивитися фільм на YouTube',
+    steps: { tab: 'Початок роботи | UDSpace', title: 'Почніть за хвилину', items: [
+      ['Встановіть', 'Одна команда через Homebrew.', 'brew install --cask vasylherman/tap/udspace', 'install/#homebrew-macos'],
+      ['Дозвольте Accessibility', 'macOS питає один раз; без цього UDSpace не рухає вікна.', '', 'install/#перший-запуск'],
+      ['Візьміть готові налаштування', 'За бажанням: налаштування з щоденної роботи, скасовуються однією командою.', 'udspace preset', 'preset/'],
+    ], more: 'Читати посібник →' },
+    tabs: { ntp: ['UDSpace', ['Команди', 'commands/'], ['Налаштування', 'configuration/']],
+      steps: [['Швидкий набір', 'preset/'], ['Рядок меню', 'menu-bar/']], repo: [['Випуски', '/releases'], ['Issues', '/issues']] },
+    repo: { about: 'Плитковий менеджер вікон для macOS на Rust, яким керують з клавіатури.', star: 'Star', release: 'Останній випуск', latest: 'Latest', releases: 'Випуски', issues: 'Issues', report: 'Повідомити про проблему', license: 'Ліцензія MIT' } },
 }[lang];
 // The film on workspace 3: the same YouTube film as on the page, muted and looping, with no controls.
 // Nothing loads from YouTube until workspace 3 is shown.
 const FILM = '6nrQJtmU0jM';
+const REPO = 'https://github.com/VasylHerman/UDSpace';
 const FILM_URL = `https://www.youtube-nocookie.com/embed/${FILM}?autoplay=1&mute=1&controls=0&loop=1&playlist=${FILM}&playsinline=1&rel=0&enablejsapi=1`;
 // The docs pages the menu opens, in the language of the page.
 const docs = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/${lang === 'uk' ? 'uk/' : ''}`;
@@ -87,17 +104,14 @@ const NOTE = `How many times today did you hunt for a window?\n\nUDSpace puts ev
 const profiles = [
   {
     id: 'br-work', name: 'Work', frame: '#f6d9d4', tool: '#fdf4f2', ring: '#8e4b42', chip: '#f3cfc8', avatar: '#8e4b42', tab: 'New Tab', page: 'ntp',
-    bookmarks: ['Jira', 'Confluence', 'AWS console', 'Grafana', 'GitHub'],
     shortcuts: [['Docs', '#6d1b3b'], ['Mail', '#c5221f'], ['Calendar', '#1a73e8'], ['LinkedIn', '#0a66c2'], ['Console', '#e8710a']],
   },
   {
-    id: 'br-personal', name: 'Personal', frame: '#d9e3f8', tool: '#ffffff', ring: '#1a57d6', chip: '#e3eafa', avatar: '#5f4b8b', tab: 'New Tab', page: 'continue',
-    bookmarks: ['Reading', 'Travel', 'Music', 'Recipes', 'Photos'],
+    id: 'br-personal', name: 'Personal', frame: '#d9e3f8', tool: '#ffffff', ring: '#1a57d6', chip: '#e3eafa', avatar: '#5f4b8b', tab: 'Get started', page: 'steps',
     shortcuts: [['YouTube', '#e62117'], ['Maps', '#1e8e3e'], ['News', '#5f6368'], ['Docs', '#3b78e7'], ['Photos', '#b0553a']],
   },
   {
-    id: 'br-side', name: 'UDSpace', frame: '#fbe3cf', tool: '#fff8f2', ring: '#c2571f', chip: '#f8d6ba', avatar: '#ff7a45', tab: 'UDSpace', page: 'site',
-    bookmarks: ['Releases', 'Issues', 'Docs', 'Homebrew tap'],
+    id: 'br-side', name: 'UDSpace', frame: '#fbe3cf', tool: '#fff8f2', ring: '#c2571f', chip: '#f8d6ba', avatar: '#ff7a45', tab: 'VasylHerman/UDSpace', page: 'repo',
     shortcuts: [],
   },
 ];
@@ -173,19 +187,20 @@ const AM_ROWS: string[][] = [['kernel_task', '23.0', '44:39:28.69', '867', '1,47
         <div class="win chrome" data-win={p.id} style={`--frame:${p.frame};--tool:${p.tool};--ring:${p.ring};--chip:${p.chip}`}>
           <div class="tabstrip">
             <span class="tl"><i></i><i></i><i></i></span>
-            <span class="tsq">⌄</span>
-            <span class="ctab"><i class="fav"></i>{p.tab}<span class="x">×</span></span>
+            <span class="ctab"><i class="fav"></i><span class="tt">{p.page === 'steps' ? T.steps.tab : p.page === 'ntp' ? T.tabs.ntp[0] : p.tab}</span><span class="x">×</span></span>
+            {(p.page === 'ntp' ? T.tabs.ntp.slice(1) as string[][] : p.page === 'steps' ? T.tabs.steps : T.tabs.repo).map(([label, href]) => (
+              <a class="ctab off" href={href.startsWith('/') ? `${REPO}${href}` : `${docs}${href}`} target="_blank" rel="noopener"><i class="fav"></i><span class="tt">{label}</span></a>
+            ))}
             <span class="plus">+</span>
           </div>
           <div class="toolbar">
             <span class="nav">←</span><span class="nav">→</span><span class="nav">⟳</span>
-            <span class="omni">{p.page === 'site' ? 'vasylherman.github.io' : ''}<span class="caret"></span></span>
+            <span class="omni">{p.page === 'steps' ? `vasylherman.github.io${docs}getting-started/` : p.page === 'repo' ? 'github.com/VasylHerman/UDSpace' : ''}<span class="caret"></span></span>
             <span class="pchip"><b style={`background:${p.avatar}`}>{p.name[0]}</b>{p.name}</span>
             <span class="nav">⋮</span>
           </div>
-          <div class="bookmarks">{p.bookmarks.map((m) => <span><i></i>{m}</span>)}</div>
           <div class:list={['body', 'page', p.page]}>
-            {p.page !== 'site' && (
+            {p.page === 'ntp' && (
               <div class="ntp">
                 {p.page === 'ntp' && hasHero && (
                   <div class="hero-tab">
@@ -199,21 +214,37 @@ const AM_ROWS: string[][] = [['kernel_task', '23.0', '44:39:28.69', '867', '1,47
                     <div class="sc">{p.shortcuts.map(([n, c]) => <span><b style={`background:${c}`}>{n[0]}</b>{n}</span>)}</div>
                   </div>
                 }
-                {p.page === 'continue' && (
-                  <div class="cont">
-                    <p class="ch">Continue with these tabs</p>
-                    <p><b>VH</b><span>Install | UDSpace<small>vasylherman.github.io · You visit often</small></span></p>
-                    <p><b>VH</b><span>The fast preset for macOS | UDSpace<small>vasylherman.github.io · You visited 2 hours ago</small></span></p>
-                  </div>
-                )}
               </div>
             )}
-            {p.page === 'site' && (
-              <div class="mini">
-                <p class="mnav"><b><em>UD</em>Space</b><span>Changelog · Docs · GitHub</span></p>
-                <p class="mh">Every window <em>one key</em> away.</p>
-                <p class="ms">A tiling window manager for macOS. Press a key and the app is there.</p>
-                <p class="mcmd">$ brew install --cask vasylherman/tap/udspace</p>
+            {p.page === 'steps' && (
+              <div class="steps">
+                <p class="st-h">{T.steps.title}</p>
+                <ol>
+                  {T.steps.items.map(([title, text, cmd, href]) => (
+                    <li>
+                      <a href={`${docs}${href}`} target="_blank" rel="noopener"><b>{title}</b></a>
+                      <span>{text}</span>
+                      {cmd && <code>{cmd}</code>}
+                    </li>
+                  ))}
+                </ol>
+                <a class="st-more" href={`${docs}getting-started/`} target="_blank" rel="noopener">{T.steps.more}</a>
+              </div>
+            )}
+            {p.page === 'repo' && (
+              <div class="repo">
+                <p class="rp-h"><span class="rp-name"><a href={REPO} target="_blank" rel="noopener">VasylHerman / <b>UDSpace</b></a><em>Public</em></span>
+                  <a class="rp-btn" href={REPO} target="_blank" rel="noopener">☆ {T.repo.star}</a></p>
+                <p class="rp-about">{T.repo.about}</p>
+                <p class="rp-meta"><span>Rust</span><span>{T.repo.license}</span></p>
+                <a class="rp-rel" href={`${REPO}/releases/tag/v${version}`} target="_blank" rel="noopener">
+                  <small>{T.repo.release}</small><b>v{version}</b><em>{T.repo.latest}</em>
+                </a>
+                <p class="rp-links">
+                  <a href={`${REPO}/releases`} target="_blank" rel="noopener">{T.repo.releases}</a>
+                  <a href={`${REPO}/issues`} target="_blank" rel="noopener">{T.repo.issues}</a>
+                  <a href={`${REPO}/issues/new`} target="_blank" rel="noopener">{T.repo.report}</a>
+                </p>
               </div>
             )}
           </div>
@@ -788,19 +819,21 @@ const AM_ROWS: string[][] = [['kernel_task', '23.0', '44:39:28.69', '867', '1,47
   .chrome { background: var(--frame); border-color: rgba(0, 0, 0, .25); color: #202124; }
   .tabstrip { flex: none; height: 26px; display: flex; align-items: flex-end; gap: 6px; padding: 0 8px; background: var(--frame); }
   .tabstrip .tl { align-self: center; }
-  .tsq { align-self: center; width: 16px; height: 16px; border-radius: 5px; background: rgba(255, 255, 255, .6); color: #555; font-size: 9px; display: inline-flex; align-items: center; justify-content: center; }
-  .ctab { display: inline-flex; align-items: center; gap: 6px; height: 21px; padding: 0 8px; min-width: 110px; max-width: 40%; border-radius: 8px 8px 0 0; background: var(--tool); color: #202124; white-space: nowrap; overflow: hidden; }
+  .ctab { flex: 0 1 170px; min-width: 0; display: inline-flex; align-items: center; gap: 6px; height: 21px; padding: 0 8px; border-radius: 8px 8px 0 0; background: var(--tool); color: #202124; white-space: nowrap; overflow: hidden; }
   .ctab .fav { width: 9px; height: 9px; border-radius: 50%; border: 2px solid #777; flex: none; }
   .ctab .x { margin-left: auto; color: #666; }
+  .ctab .tt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  /* The other tabs of a browser open the page they name. */
+  .ctab.off { flex-basis: 120px; background: none; color: #555; text-decoration: none; position: relative; }
+  .ctab.off::before { content: ''; position: absolute; left: -3px; top: 5px; bottom: 5px; border-left: 1px solid rgba(0, 0, 0, .15); }
+  .ctab.off:hover { background: rgba(255, 255, 255, .45); color: #202124; }
   .plus { align-self: center; color: #555; font-size: 13px; }
   .toolbar { flex: none; display: flex; align-items: center; gap: 8px; padding: 4px 8px; background: var(--tool); }
   .nav { color: #5f6368; font-size: 11px; width: 12px; text-align: center; }
-  .omni { flex: 1; display: flex; align-items: center; height: 20px; padding: 0 10px; border-radius: 10px; border: 1.5px solid var(--ring); background: #fff; color: #202124; font-size: 10.5px; }
+  .omni { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; display: flex; align-items: center; height: 20px; padding: 0 10px; border-radius: 10px; border: 1.5px solid var(--ring); background: #fff; color: #202124; font-size: 10.5px; }
   .caret { width: 1px; height: 11px; background: #202124; margin-left: 2px; animation: blink 1s steps(1) infinite; }
   .pchip { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 9px 0 3px; border-radius: 10px; background: var(--chip); color: #202124; font-weight: 500; white-space: nowrap; }
   .pchip b { width: 14px; height: 14px; border-radius: 50%; color: #fff; font-size: 8px; display: inline-flex; align-items: center; justify-content: center; }
-  .bookmarks { flex: none; display: flex; gap: 12px; padding: 3px 10px 5px; background: var(--tool); border-bottom: 1px solid rgba(0, 0, 0, .08); color: #3c4043; font-size: 10px; white-space: nowrap; overflow: hidden; }
-  .bookmarks i { display: inline-block; width: 9px; height: 7px; border: 1.2px solid #5f6368; border-radius: 1px 1px 2px 2px; margin-right: 4px; vertical-align: -1px; }
   .chrome .page { background: var(--tool); padding: 0; }
   .ntp { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 10px; }
   .search { width: min(78%, 420px); height: 28px; border-radius: 14px; background: #fff; box-shadow: 0 1px 6px rgba(32, 33, 36, .18); color: #80868b; display: flex; align-items: center; padding: 0 14px; font-size: 11px; }
@@ -816,20 +849,38 @@ const AM_ROWS: string[][] = [['kernel_task', '23.0', '44:39:28.69', '867', '1,47
   .sc { display: flex; gap: 14px; }
   .sc span { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 9px; color: #3c4043; max-width: 52px; text-align: center; }
   .sc b { width: 24px; height: 24px; border-radius: 50%; color: #fff; font-size: 10px; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 0 0 4px var(--chip); }
-  .cont { width: min(82%, 440px); background: #eef2fb; border-radius: 10px; padding: 6px; }
-  .cont p { margin: 0; display: flex; gap: 8px; align-items: center; padding: 5px 6px; background: #fff; border-radius: 6px; margin-top: 4px; font-size: 10px; color: #202124; }
-  .cont p.ch { background: none; margin: 0; font-weight: 500; }
-  .cont b { width: 20px; height: 20px; border-radius: 5px; background: #111; color: var(--acc); font-size: 8px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
-  .cont small { display: block; color: #5f6368; font-size: 8.5px; }
-  .chrome .page.site { background: #0b0b0b; }
-  .mini { height: 100%; padding: 10px 16px; color: #f2f2f2; text-align: center; }
-  .mini em { font-style: normal; color: var(--acc); }
-  .mnav { display: flex; justify-content: space-between; margin: 0 0 14%; font-size: 10px; color: #9a9a9a; }
-  .mnav b { color: #fff; }
-  .mh { margin: 0 0 6px; font-size: 22px; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; }
-  .mh em { background: var(--acc); color: #111; border-radius: 4px; padding: 0 4px; }
-  .ms { margin: 0 0 12px; color: #9a9a9a; font-size: 10px; }
-  .mcmd { display: inline-block; margin: 0; padding: 6px 10px; border: 1px solid #232323; border-radius: 6px; font: 9.5px Menlo, monospace; }
+  /* Workspace 1, second browser: the three steps to start. */
+  .steps { height: 100%; overflow: hidden; padding: 6% 8%; color: #202124; container-type: inline-size; }
+  .st-h { margin: 0 0 12px; font-size: clamp(14px, 5cqi, 22px); font-weight: 700; letter-spacing: -.02em; }
+  .steps ol { margin: 0; padding: 0; list-style: none; counter-reset: st; display: flex; flex-direction: column; gap: 10px; }
+  .steps li { counter-increment: st; position: relative; padding-left: 30px; display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: #5f6368; }
+  .steps li::before { content: counter(st); position: absolute; left: 0; top: 0; width: 20px; height: 20px; border-radius: 50%; background: var(--ring); color: #fff;
+    font: 700 11px/20px -apple-system, sans-serif; text-align: center; }
+  .steps li a { color: #1a57d6; text-decoration: none; font-size: 12.5px; }
+  .steps li a:hover { text-decoration: underline; }
+  .steps code { align-self: flex-start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 7px; border-radius: 5px;
+    background: #f1f3f4; color: #202124; font: 10px Menlo, monospace; }
+  .st-more { display: inline-block; margin-top: 14px; color: #1a57d6; font-size: 11px; text-decoration: none; }
+  /* Workspace 1, third browser: the repository page. */
+  .chrome .page.repo { background: #fff; }
+  .repo { height: 100%; overflow: hidden; padding: 14px 16px; color: #1f2328; font: 11px/1.4 -apple-system, sans-serif; }
+  .repo a { color: inherit; text-decoration: none; }
+  .rp-h { margin: 0 0 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .rp-name { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #0969da; }
+  .rp-name b { font-weight: 600; }
+  .rp-name em { font-style: normal; font-size: 9px; color: #59636e; border: 1px solid #d1d9e0; border-radius: 10px; padding: 0 6px; }
+  .rp-btn { padding: 3px 10px; border: 1px solid #d1d9e0; border-radius: 6px; background: #f6f8fa; font-weight: 500; }
+  .rp-btn:hover { border-color: var(--acc); }
+  .rp-about { margin: 0 0 6px; color: #1f2328; }
+  .rp-meta { margin: 0 0 12px; display: flex; gap: 12px; color: #59636e; font-size: 10px; }
+  .rp-rel { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid #d1d9e0; border-radius: 6px; margin-bottom: 12px; }
+  .rp-rel small { color: #59636e; font-size: 9.5px; }
+  .rp-rel b { font-size: 13px; }
+  .rp-rel em { font-style: normal; align-self: flex-start; font-size: 9px; color: #1a7f37; border: 1px solid #1a7f37; border-radius: 10px; padding: 0 6px; }
+  .rp-rel:hover { border-color: var(--acc); }
+  .rp-links { margin: 0; display: flex; gap: 12px; flex-wrap: wrap; }
+  .rp-links a { color: #0969da; }
+  .rp-links a:hover, .rp-name a:hover { text-decoration: underline; }
 
   /* IDE */
   .branch { color: #aaa; }
