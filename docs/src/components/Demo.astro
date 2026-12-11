@@ -1,0 +1,1919 @@
+---
+// A desktop in the page that works like UDSpace with a real config: hold alt and press a key.
+// Workspaces and their windows follow one daily config (window rules). App names only, no logos;
+// the windows are generic drawings, not copies of the apps, and every person and chat in them is made up.
+// Bindings: alt-<key> workspace, alt-h/l focus, alt-slash tiles, alt-comma accordion, alt-tab back and forth.
+// Windows switch with no animation, on purpose: that is the point of UDSpace.
+// The screen is a Mac in English in both languages and both themes; only the keyboard hints follow `lang`.
+
+type Space = { key: string; label: string; layout: 'tiles' | 'accordion' | 'full'; windows: string[]; floats?: string[] };
+const SPACES: Space[] = [
+  { key: '1', label: 'Chrome', layout: 'accordion', windows: ['br-work', 'br-personal', 'br-side'] },
+  { key: '2', label: 'IntelliJ IDEA, press twice', layout: 'full', windows: ['ide'], floats: ['editor', 'calc'] },
+  { key: '3', label: 'QuickTime Player', layout: 'accordion', windows: ['player'] },
+  { key: 'A', label: 'Activity Monitor', layout: 'accordion', windows: ['activity'] },
+  { key: 'C', label: 'Calendar + Claude', layout: 'accordion', windows: ['calendar', 'assistant'] },
+  { key: 'D', label: 'Docker Desktop', layout: 'accordion', windows: ['containers'] },
+  { key: 'F', label: 'Finder', layout: 'accordion', windows: ['files'] },
+  { key: 'G', label: 'Google Chat', layout: 'accordion', windows: ['teamchat'] },
+  { key: 'I', label: 'iTerm + Ghostty', layout: 'accordion', windows: ['terminal', 'ghostty'] },
+  { key: 'M', label: 'Mail', layout: 'accordion', windows: ['mail'] },
+  { key: 'P', label: 'Passwords', layout: 'accordion', windows: ['passwords'] },
+  { key: 'S', label: 'Slack', layout: 'accordion', windows: ['chat'] },
+  { key: 'T', label: 'Telegram', layout: 'accordion', windows: ['messenger'] },
+  { key: 'V', label: 'Viber', layout: 'accordion', windows: ['calls'] },
+  { key: 'W', label: 'WhatsApp', layout: 'accordion', windows: ['messages'] },
+];
+const START = '1';
+import { version } from '../version';
+import preset from '../../public/preset.toml?raw';
+
+// The preset, as `udspace preset` writes it, highlighted for the editor in workspace 2.
+const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const highlightToml = (line: string) => {
+  const comment = line.search(/(^|\s)#/);
+  const body = comment < 0 ? line : line.slice(0, comment);
+  const rest = comment < 0 ? '' : `<span class="c">${escapeHtml(line.slice(comment))}</span>`;
+  if (/^\s*\[/.test(body)) return `<span class="k">${escapeHtml(body)}</span>${rest}`;
+  return escapeHtml(body)
+    .replace(/('[^']*'|"[^"]*")/g, '<span class="s">$1</span>')
+    .replace(/^(\s*)([\w.-]+)(\s*=)/, '$1<span class="f">$2</span>$3') + rest;
+};
+const presetHtml = preset.trimEnd().split('\n').map(highlightToml).join('\n');
+
+interface Props {
+  /** The language of the page: the keyboard hints and the labels around the screen follow it. */
+  lang?: 'en' | 'uk';
+}
+const { lang = 'en' } = Astro.props;
+// The page can put its own content (what UDSpace is, how to install it) on the New Tab page of workspace 1.
+const hasHero = Astro.slots.has('default');
+const T = {
+  en: { screen: 'A desktop you can control with the keyboard, like UDSpace', focusLeft: 'focus ←', focusRight: 'focus →', tiles: 'tiles', accordion: 'accordion', back: 'back', twice: 'IDEA ×2', option: 'option', film: 'The UDSpace film', sound: 'Sound', watch: 'Watch the film on YouTube',
+    steps: { tab: 'Get started | UDSpace', title: 'Get started in a minute', items: [
+      ['Install', 'One command with Homebrew.', 'brew install --cask vasylherman/tap/udspace', 'install/#homebrew-macos'],
+      ['Allow Accessibility', 'macOS asks once; UDSpace needs it to move windows.', '', 'install/#first-start'],
+      ['Take the ready config', 'Optional: a config from daily use, undone with one command.', 'udspace preset', 'preset/'],
+    ], more: 'Read the guide →' },
+    tabs: { ntp: ['UDSpace', ['Commands', 'commands/'], ['Configuration', 'configuration/']],
+      steps: [['Fast preset', 'preset/'], ['Menu bar', 'menu-bar/']], repo: [['Releases', '/releases'], ['Issues', '/issues']] },
+    repo: { about: 'A keyboard-driven tiling window manager for macOS, written in Rust.', star: 'Star', release: 'Latest release', latest: 'Latest', releases: 'Releases', issues: 'Issues', report: 'Report a problem', license: 'MIT license' } },
+  uk: { screen: 'Робочий стіл, яким можна керувати з клавіатури, як в UDSpace', focusLeft: 'фокус ←', focusRight: 'фокус →', tiles: 'tiles', accordion: 'accordion', back: 'назад', twice: 'IDEA ×2', option: 'option', film: 'Фільм про UDSpace', sound: 'Звук', watch: 'Дивитися фільм на YouTube',
+    steps: { tab: 'Початок роботи | UDSpace', title: 'Почніть за хвилину', items: [
+      ['Встановіть', 'Одна команда через Homebrew.', 'brew install --cask vasylherman/tap/udspace', 'install/#homebrew-macos'],
+      ['Дозвольте Accessibility', 'macOS питає один раз; без цього UDSpace не рухає вікна.', '', 'install/#перший-запуск'],
+      ['Візьміть готові налаштування', 'За бажанням: налаштування з щоденної роботи, скасовуються однією командою.', 'udspace preset', 'preset/'],
+    ], more: 'Читати посібник →' },
+    tabs: { ntp: ['UDSpace', ['Команди', 'commands/'], ['Налаштування', 'configuration/']],
+      steps: [['Швидкий набір', 'preset/'], ['Рядок меню', 'menu-bar/']], repo: [['Випуски', '/releases'], ['Issues', '/issues']] },
+    repo: { about: 'Плитковий менеджер вікон для macOS на Rust, яким керують з клавіатури.', star: 'Star', release: 'Останній випуск', latest: 'Latest', releases: 'Випуски', issues: 'Issues', report: 'Повідомити про проблему', license: 'Ліцензія MIT' } },
+}[lang];
+// The film on workspace 3: the same YouTube film as on the page, muted and looping, with no controls.
+// Nothing loads from YouTube until workspace 3 is shown.
+const FILM = '6nrQJtmU0jM';
+const REPO = 'https://github.com/VasylHerman/UDSpace';
+const FILM_URL = `https://www.youtube-nocookie.com/embed/${FILM}?autoplay=1&mute=1&controls=0&loop=1&playlist=${FILM}&playsinline=1&rel=0&enablejsapi=1`;
+// The docs pages the menu opens, in the language of the page.
+const docs = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/${lang === 'uk' ? 'uk/' : ''}`;
+const VERSION = version;
+// The menu of the menu-bar text, like the real one: the applications on each workspace, in window order.
+const MENU_APPS: Record<string, string> = { '1': 'Google Chrome ×3', '2': 'IntelliJ IDEA, Code, Calculator', '3': 'QuickTime Player', A: 'Activity Monitor', C: 'Calendar, Claude', D: 'Docker Desktop', F: 'Finder', G: 'Google Chat', I: 'iTerm2, Ghostty', M: 'Mail', P: 'Passwords', S: 'Slack', T: 'Telegram', V: 'Viber', W: 'WhatsApp' };
+
+// The keyboard under the screen: a Mac layout, by physical key code. Keys bound in UDSpace are lit and
+// carry a short name; the rest stay dim. Tapping a lit key is alt plus that key, so it works on a phone too.
+const SHORT: Record<string, string> = { '1': 'Chrome', '2': T.twice, '3': 'Video', A: 'Activity', C: 'Calendar', D: 'Docker', F: 'Finder', G: 'Chat', I: 'iTerm', M: 'Mail', P: 'Passwords', S: 'Slack', T: 'Telegram', V: 'Viber', W: 'WhatsApp' };
+type VKey = { code: string; cap: string; w?: number; key?: string; hint?: string; mod?: boolean };
+const k = (cap: string, code: string, w?: number): VKey => {
+  const bound = SPACES.find((s) => s.key === cap);
+  const extra: Record<string, [string, string]> = { KeyH: ['h', T.focusLeft], KeyL: ['l', T.focusRight], Slash: ['/', T.tiles], Comma: [',', T.accordion], Tab: ['tab', T.back] };
+  if (bound) return { code, cap, w, key: cap.toLowerCase(), hint: SHORT[cap] };
+  if (extra[code]) return { code, cap, w, key: extra[code][0], hint: extra[code][1] };
+  return { code, cap, w };
+};
+const row = (caps: string) => caps.split(' ').map((c) => k(c, /\d/.test(c) ? `Digit${c}` : `Key${c}`));
+const KEYBOARD: VKey[][] = [
+  [k('`', 'Backquote'), ...row('1 2 3 4 5 6 7 8 9 0'), k('-', 'Minus'), k('=', 'Equal'), k('⌫', 'Backspace', 1.5)],
+  [k('⇥', 'Tab', 1.5), ...row('Q W E R T Y U I O P'), k('[', 'BracketLeft'), k(']', 'BracketRight'), k('\\', 'Backslash')],
+  [k('⇪', 'CapsLock', 1.8), ...row('A S D F G H J K L'), k(';', 'Semicolon'), k("'", 'Quote'), k('⏎', 'Enter', 1.7)],
+  [k('⇧', 'ShiftLeft', 2.3), ...row('Z X C V B N M'), k(',', 'Comma'), k('.', 'Period'), k('/', 'Slash'), k('⇧', 'ShiftRight', 2.2)],
+  [k('fn', 'Fn'), k('⌃', 'ControlLeft'), { code: 'AltLeft', cap: '⌥', mod: true, w: 1.3 }, k('⌘', 'MetaLeft', 1.5), k('', 'Space', 5.6), k('⌘', 'MetaRight', 1.5), { code: 'AltRight', cap: '⌥', mod: true, w: 1.3 }, k('←', 'ArrowLeft'), k('↑↓', 'ArrowUp'), k('→', 'ArrowRight')],
+];
+const NOTE = `How many times today did you hunt for a window?\n\nUDSpace puts every Mac window in its place. One key and the app is in front of you.\nNo animation. No searching. Free and open source.\n\nbrew install --cask vasylherman/tap/udspace\nudspace preset`;
+
+// Three browser profiles, each with its own colour theme, like the author's own setup.
+const profiles = [
+  {
+    id: 'br-work', name: 'Work', frame: '#f6d9d4', tool: '#fdf4f2', ring: '#8e4b42', chip: '#f3cfc8', avatar: '#8e4b42', tab: 'New Tab', page: 'ntp',
+    shortcuts: [['Docs', '#6d1b3b'], ['Mail', '#c5221f'], ['Calendar', '#1a73e8'], ['LinkedIn', '#0a66c2'], ['Console', '#e8710a']],
+  },
+  {
+    id: 'br-personal', name: 'Personal', frame: '#d9e3f8', tool: '#ffffff', ring: '#1a57d6', chip: '#e3eafa', avatar: '#5f4b8b', tab: 'Get started', page: 'steps',
+    shortcuts: [['YouTube', '#e62117'], ['Maps', '#1e8e3e'], ['News', '#5f6368'], ['Docs', '#3b78e7'], ['Photos', '#b0553a']],
+  },
+  {
+    id: 'br-side', name: 'UDSpace', frame: '#fbe3cf', tool: '#fff8f2', ring: '#c2571f', chip: '#f8d6ba', avatar: '#ff7a45', tab: 'VasylHerman/UDSpace', page: 'repo',
+    shortcuts: [],
+  },
+];
+
+const projects = [
+  {
+    id: 'udspace', name: 'UDSpace', file: 'layout.rs', tree: ['crates', '  udspace-core', '    layout.rs', '    focus.rs', '    rules.rs', '  udspace-macos', 'docs', 'Cargo.toml'],
+    code: `<span class="c">/// Lays out the tiled windows of a workspace, in layout order.</span>
+<span class="k">pub fn</span> <span class="f">layout</span>(tree: &amp;Tree, workspace: WorkspaceId, input: &amp;LayoutInput) -&gt; Vec&lt;Placement&gt; {
+    <span class="k">let</span> area = input.area;
+    <span class="k">let mut</span> placements: Vec&lt;Placement&gt; = tiled_rects(tree, workspace, input)
+        .into_iter()
+        .filter(|placement| tree.window(placement.node).is_some())
+        .collect();
+    <span class="k">if let</span> Some(fullscreen) = input.fullscreen
+        &amp;&amp; tree.window(fullscreen).is_some()
+        &amp;&amp; tree.workspace_of(fullscreen) == Some(workspace)
+    {
+        <span class="c">// A full-screen window takes the whole area of its workspace.</span>
+        placements.push(Placement { node: fullscreen, rect: area });
+    }
+    placements
+}`,
+  },
+  {
+    id: 'site', name: 'dotfiles', file: 'udspace.toml', tree: ['.config', '  udspace', '    udspace.toml', '.zshrc', '.gitconfig'],
+    code: presetHtml,
+  },
+  {
+    id: 'break', name: 'break-reminder', file: 'README.md', tree: ['Sources', '  App', '  Timer', 'Tests', 'README.md'],
+    code: `<span class="k"># break-reminder</span>
+
+A menu bar app that counts work and rest time
+and reminds you to take a break.
+
+<span class="k">## Install</span>
+
+<span class="s">brew install --cask vasylherman/tap/break-reminder</span>`,
+  },
+];
+
+// Activity Monitor, from a real screenshot; private processes and the account name left out.
+const AM_ROWS: string[][] = [['kernel_task', '23.0', '44:39:28.69', '867', '1,470', '0', 'root', ''], ['WindowServer', '17.8', '63:07:28.02', '32', '151', '449', '_windowserver', ''], ['Google Chrome', '9.5', '11:42:05.11', '53', '42', '707', 'user', '#1a73e8'], ['coreaudiod', '8.4', '10:23:49.38', '8', '50', '636', '_coreaudiod', ''], ['Virtual Machine Service for Docker', '8.3', '28:01:42.29', '33', '377', '82375', 'user', '#ccc'], ['trustd', '5.1', '12:10:00.93', '5', '0', '1387', '_trustd', ''], ['Activity Monitor', '3.8', '7:19:18.93', '16', '8', '754', 'user', '#1d1d1f'], ['iTerm2', '3.6', '8:53:43.90', '8', '10', '68680', 'user', '#000'], ['launchd', '3.3', '3:31:42.23', '4', '0', '1', 'root', ''], ['Google Chrome Helper (Renderer)', '3.1', '10:18:25.43', '34', '131', '1075', 'user', ''], ['WhatsApp', '3.0', '1:02:34.77', '50', '331', '18695', 'user', '#25d366'], ['Slack', '2.4', '2:26:20.29', '20', '41', '23754', 'user', '#4a154b'], ['mds_stores', '2.1', '7:14:14.15', '7', '0', '518', '_mds_stores', ''], ['IntelliJ IDEA', '2.0', '1:40:15.48', '122', '54', '76933', 'user', '#e8456b'], ['mds', '1.4', '7:16:16.18', '8', '13', '407', 'root', ''], ['photoanalysisd', '1.2', '30:48.03', '6', '0', '662', 'user', ''], ['Finder', '0.9', '2:10:44.51', '12', '5', '701', 'user', '#3f8ef3'], ['Mail', '0.6', '1:05:12.33', '18', '9', '2210', 'user', '#3d9cf0'], ['udspace', '0.3', '0:42:10.07', '9', '2', '61234', 'user', '#ff7a45'], ['Telegram', '0.2', '0:31:02.40', '24', '6', '5120', 'user', '#2aabee']];
+---
+<figure class="demo not-content" data-demo data-spaces={JSON.stringify(SPACES)} data-start={START}>
+  <div class="screen" role="region" aria-label={T.screen}>
+    <div class="menubar">
+      <span class="strip">
+        {SPACES.map((s) => <button type="button" data-key={s.key.toLowerCase()} data-strip={s.key} title={s.label}>{s.key}</button>)}
+      </span>
+      <span class="spacer"></span>
+      <span class="layout-name" data-layout-name></span>
+      <button type="button" class="ws" data-ws-indicator aria-haspopup="menu" aria-expanded="false" title="UDSpace menu">{START}</button>
+      <span class="clock" data-clock>9:41</span>
+    </div>
+    <div class="umenu" data-menu role="menu" hidden>
+      <p class="status" data-menu-status>UDSpace {VERSION} · arranging</p>
+      <hr>
+      {SPACES.map((sp) => <button type="button" role="menuitem" class="line" data-menu-ws={sp.key}><i>✓</i><b>{sp.key}</b><span>{MENU_APPS[sp.key]}</span><em>alt-{sp.key.toLowerCase()}</em></button>)}
+      <hr>
+      <button type="button" role="menuitem" data-menu-act="pause">Pause</button>
+      <hr>
+      <button type="button" role="menuitem" data-menu-act="reload">Reload config</button>
+      <a role="menuitem" href={`${docs}configuration/`}>Open config</a>
+      <a role="menuitem" href={docs}>Open documentation</a>
+      <a role="menuitem" href={`${REPO}/issues/new`} target="_blank" rel="noopener">Report a problem…</a>
+      <hr>
+      <button type="button" role="menuitem" data-menu-act="quit">Quit UDSpace</button>
+    </div>
+    <p class="panel" data-panel></p>
+    <button type="button" class="start" data-start-udspace hidden>Start UDSpace</button>
+    <div class="desk">
+      {profiles.map((p) => (
+        <div class="win chrome" data-win={p.id} style={`--frame:${p.frame};--tool:${p.tool};--ring:${p.ring};--chip:${p.chip}`}>
+          <div class="tabstrip">
+            <span class="tl"><i></i><i></i><i></i></span>
+            <span class="ctab"><i class="fav"></i><span class="tt">{p.page === 'steps' ? T.steps.tab : p.page === 'ntp' ? T.tabs.ntp[0] : p.tab}</span><span class="x">×</span></span>
+            {(p.page === 'ntp' ? T.tabs.ntp.slice(1) as string[][] : p.page === 'steps' ? T.tabs.steps : T.tabs.repo).map(([label, href]) => (
+              <a class="ctab off" href={href.startsWith('/') ? `${REPO}${href}` : `${docs}${href}`} target="_blank" rel="noopener"><i class="fav"></i><span class="tt">{label}</span></a>
+            ))}
+            <span class="plus">+</span>
+          </div>
+          <div class="toolbar">
+            <span class="nav">←</span><span class="nav">→</span><span class="nav">⟳</span>
+            <span class="omni">{p.page === 'steps' ? `vasylherman.github.io${docs}getting-started/` : p.page === 'repo' ? 'github.com/VasylHerman/UDSpace' : ''}<span class="caret"></span></span>
+            <span class="pchip"><b style={`background:${p.avatar}`}>{p.name[0]}</b>{p.name}</span>
+            <span class="nav">⋮</span>
+          </div>
+          <div class:list={['body', 'page', p.page]}>
+            {p.page === 'ntp' && (
+              <div class="ntp">
+                {p.page === 'ntp' && hasHero && (
+                  <div class="hero-tab">
+                    <slot />
+                  </div>
+                )}
+                {
+                  <div class:list={['plain', { 'has-hero': p.page === 'ntp' && hasHero }]}>
+                    <div class="search">Search or type a URL</div>
+                    {p.page === 'ntp' && <div class="chips"><span>Create images</span><span>Ask about files</span><span>Brainstorm</span></div>}
+                    <div class="sc">{p.shortcuts.map(([n, c]) => <span><b style={`background:${c}`}>{n[0]}</b>{n}</span>)}</div>
+                  </div>
+                }
+              </div>
+            )}
+            {p.page === 'steps' && (
+              <div class="steps">
+                <p class="st-h">{T.steps.title}</p>
+                <ol>
+                  {T.steps.items.map(([title, text, cmd, href]) => (
+                    <li>
+                      <a href={`${docs}${href}`} target="_blank" rel="noopener"><b>{title}</b></a>
+                      <span>{text}</span>
+                      {cmd && <code>{cmd}</code>}
+                    </li>
+                  ))}
+                </ol>
+                <a class="st-more" href={`${docs}getting-started/`} target="_blank" rel="noopener">{T.steps.more}</a>
+              </div>
+            )}
+            {p.page === 'repo' && (
+              <div class="repo">
+                <p class="rp-h"><span class="rp-name"><a href={REPO} target="_blank" rel="noopener">VasylHerman / <b>UDSpace</b></a><em>Public</em></span>
+                  <a class="rp-btn" href={REPO} target="_blank" rel="noopener">☆ {T.repo.star}</a></p>
+                <p class="rp-about">{T.repo.about}</p>
+                <p class="rp-meta"><span>Rust</span><span>{T.repo.license}</span></p>
+                <a class="rp-rel" href={`${REPO}/releases/tag/v${version}`} target="_blank" rel="noopener">
+                  <small>{T.repo.release}</small><b>v{version}</b><em>{T.repo.latest}</em>
+                </a>
+                <p class="rp-links">
+                  <a href={`${REPO}/releases`} target="_blank" rel="noopener">{T.repo.releases}</a>
+                  <a href={`${REPO}/issues`} target="_blank" rel="noopener">{T.repo.issues}</a>
+                  <a href={`${REPO}/issues/new`} target="_blank" rel="noopener">{T.repo.report}</a>
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      ))}
+
+      <div class="win" data-win="ide">
+        <div class="bar"><span class="tl"><i></i><i></i><i></i></span><span class="title">IntelliJ IDEA</span><span class="grow"></span><span class="branch">main</span></div>
+        <div class="ptabs">
+          {projects.map((p) => <button type="button" class:list={['ptab', { on: p.id === 'site' }]} data-project={p.id}>{p.name} – {p.file}</button>)}
+        </div>
+        {projects.map((p) => (
+          <div class:list={['ide', { on: p.id === 'site' }]} data-project-pane={p.id}>
+            <div class="tree">{p.tree.map((t) => <p class:list={[{ sel: t.trim() === p.file }]}>{t.replace(/^ +/, (m) => ' '.repeat(m.length * 2))}</p>)}</div>
+            <div class="editor"><div class="etabs"><span class="on">{p.file}</span></div><pre class="code" set:html={p.code} /></div>
+          </div>
+        ))}
+      </div>
+
+      <div class="win float" data-win="calc">
+        <div class="bar"><span class="tl"><i></i><i></i><i></i></span><span class="title">Calculator</span></div>
+        <div class="body calc">
+          <p class="disp">1,024</p>
+          <div class="pad">{['C', '±', '%', '÷', '7', '8', '9', '×', '4', '5', '6', '−', '1', '2', '3', '+', '0', '', '.', '='].map((k) => <b class:list={[{ op: '÷×−+='.includes(k) && k, wide: k === '0', none: k === '' }]}>{k}</b>)}</div>
+        </div>
+      </div>
+
+      <div class="win am" data-win="activity">
+        <div class="am-top">
+          <span class="tl"><i></i><i></i><i></i></span>
+          <span class="am-title"><b>Activity Monitor</b><small>All Processes</small></span>
+          <span class="am-seg"><span class="on">CPU</span><span>Memory</span><span>Energy</span><span>Disk</span><span>Network</span></span>
+          <span class="am-search">⌕ Search</span>
+        </div>
+        <div class="am-table">
+          <p class="am-h"><span>Process Name</span><span>% CPU ⌄</span><span>CPU Time</span><span>Threads</span><span>Idle Wake Ups</span><span>Kind</span><span>PID</span><span>User</span></p>
+          {AM_ROWS.map(([n, cpu, time, th, wake, pid, user, icon]) => (
+            <p class:list={[{ me: n === 'udspace' }]}><span class="pn">{icon ? <i style={`background:${icon}`}></i> : <i class="none"></i>}{n}</span><span>{cpu}</span><span>{time}</span><span>{th}</span><span>{wake}</span><span>Apple</span><span>{pid}</span><span>{user}</span></p>
+          ))}
+        </div>
+        <div class="am-foot">
+          <div class="am-box"><p>System: <b class="r">10.11%</b></p><p>User: <b class="u">16.92%</b></p><p>Idle: <b>72.96%</b></p></div>
+          <div class="am-box graph"><small>CPU LOAD</small>
+            <svg viewBox="0 0 100 30" preserveAspectRatio="none"><polyline class="gu" points="0,26 6,24 12,25 18,22 24,25 30,23 36,24 42,21 48,24 54,23 60,25 66,22 72,24 78,20 84,23 90,18 96,22 100,16" /><polyline class="gs" points="0,28 6,27 12,28 18,26 24,28 30,27 36,27 42,26 48,28 54,27 60,28 66,26 72,27 78,25 84,27 90,24 96,26 100,23" /></svg>
+          </div>
+          <div class="am-box"><p>Threads: <b>7,064</b></p><p>Processes: <b>810</b></p></div>
+        </div>
+      </div>
+
+      <div class="win ca" data-win="calendar">
+        <div class="ca-side">
+          <p class="ca-top"><span class="tl"><i></i><i></i><i></i></span><span class="ca-btn">▦ &nbsp;✉ 3</span></p>
+          {[['iCloud', [['Home', '#3b9cff'], ['Personal', '#ff9500'], ['Work', '#c644fc']]], ['you@example.com', [['Calendar', '#ff9500'], ['Releases', '#28cd41'], ['Holidays', '#34a853']]]].map(([acct, cals]) => (
+            <Fragment><p class="sec">{acct}</p>{(cals as string[][]).map(([n, c]) => <p class="cal-row"><b style={`background:${c}`}>✓</b>{n}</p>)}</Fragment>
+          ))}
+          <p class="ca-mini-h">‹ &nbsp;November 2026&nbsp; ›</p>
+          <div class="ca-mini">{['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d) => <b>{d}</b>)}{Array.from({ length: 35 }, (_, i) => <i class:list={[{ dim: i > 29 }]}>{(i % 30) + 1}</i>)}</div>
+        </div>
+        <div class="ca-main">
+          <p class="ca-tools"><span class="ca-btn">＋</span><span class="grow"></span><span class="ca-seg"><span class="on">Day</span><span>Week</span><span>Month</span><span>Year</span></span><span class="grow"></span></p>
+          <p class="ca-date"><span><b>December 11,</b> 2026</span><small>Friday</small></p>
+          <p class="ca-allday">all-day</p>
+          <div class="ca-grid">
+            {[9, 10, 11, 12, 13, 14, 15, 16, 17, 18].map((h, i) => <p class="hr" style={`top:${i * 10}%`}><span>{h}:00</span></p>)}
+            {[
+              ['Standup', 10, 10.5, 0, 1, 'blue'],
+              ['Release reminder', 11, 11.4, 0, .5, 'orange'],
+              ['Docs review', 11, 12, .5, .5, 'purple', true],
+              ['Lunch', 13, 14, .5, .5, 'orange', false, '13:00–14:00'],
+              ['Deep work', 13, 15, 0, .5, 'pink', false, '13:00–15:00'],
+              ['Demo: the new site', 16, 17, 0, 1, 'orange', false, '16:00–17:00'],
+            ].map(([n, from, to, x, w, c, striped, time]) => (
+              <div class:list={['ca-ev', c, { striped }]} style={`top:${((from as number) - 9) * 10}%;height:${((to as number) - (from as number)) * 10}%;left:calc(46px + (100% - 50px) * ${x});width:calc((100% - 50px) * ${w} - 3px)`}><b>{n}</b>{time && <small>◷ {time}</small>}<i>⟳</i></div>
+            ))}
+            <p class="ca-now" style="top:76.5%"><span>16:39</span></p>
+          </div>
+        </div>
+        <div class="ca-right">
+          <p class="ca-nav"><span class="ca-btn">‹</span><span class="ca-btn">Today</span><span class="ca-btn">›</span></p>
+          <div class="ca-mini">{['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d) => <b>{d}</b>)}{Array.from({ length: 35 }, (_, i) => { const d = i - 1; return <i class:list={[{ dim: d < 1 || d > 31, today: d === 11 }]}>{d < 1 ? 29 + i : d > 31 ? d - 31 : d}</i>; })}</div>
+          <p class="ca-none">No Event Selected</p>
+        </div>
+      </div>
+
+      <div class="win cl" data-win="assistant">
+        <div class="cl-side">
+          <p class="tl-row"><span class="tl"><i></i><i></i><i></i></span><span class="cl-ic">▢ ‹ ›</span></p>
+          <p class="it">＋ New</p><p class="it">⌕ Search</p><p class="it">▤ Projects</p><p class="it">◫ Artifacts</p><p class="it">◷ Scheduled</p>
+          <p class="sec">Recents</p>
+          <p class="rc on">Today's meetings</p><p class="rc">Tiling window manager design</p><p class="rc">Release notes for v1.0.19</p><p class="rc">Rust layout tests</p><p class="rc">Homebrew cask update</p>
+        </div>
+        <div class="cl-main">
+          <p class="cl-title">Today's meetings <span>···</span><span class="grow"></span><span class="share">⇪ Share</span></p>
+          <div class="cl-conv">
+            <p class="cl-q">Summarise today's meetings from my calendar</p>
+            <p class="cl-h">Today</p>
+            <ul>
+              <li><b>Standup, 10:00:</b> v1.0.19 is out; the floating picture-in-picture fix shipped.</li>
+              <li><b>Deep work, 13:00–15:00:</b> no meetings, focus on the docs.</li>
+              <li><b>Demo, 16:00:</b> show the new site and the one-key demo.</li>
+            </ul>
+            <p class="cl-p">Want me to draft the release post for the demo?</p>
+          </div>
+          <div class="cl-reply"><span>＋</span><span class="ph">Reply</span><span class="grow"></span><span>🎙</span></div>
+          <p class="cl-foot">Claude is AI and can make mistakes.</p>
+        </div>
+      </div>
+
+      <div class="win dk" data-win="containers">
+        <div class="dk-top">
+          <span class="tl"><i></i><i></i><i></i></span>
+          <span class="dk-brand">docker desktop</span><span class="dk-badge">PERSONAL</span>
+          <span class="grow"></span>
+          <span class="dk-search">⌕ Search<kbd>⌘K</kbd></span>
+          <span class="dk-icons">?&nbsp; 🔔&nbsp; ⚙&nbsp; ⋮⋮</span>
+          <span class="dk-sign">Sign in</span>
+        </div>
+        <div class="dk-body">
+          <div class="dk-side">
+            {['Gordon', 'Containers', 'Images', 'Volumes', 'Kubernetes', 'Builds', 'Models', 'MCP Toolkit', 'Docker Hub', 'Logs'].map((n) => (
+              <p class:list={[{ on: n === 'Containers' }]}><i></i>{n}{n === 'MCP Toolkit' && <span class="beta">BETA</span>}</p>
+            ))}
+            <hr /><p><i></i>Extensions</p>
+          </div>
+          <div class="dk-main">
+            <p class="dk-h">Containers <u>Give feedback</u></p>
+            <div class="dk-stats">
+              <p>Container CPU usage<b>4.12% / 1400% <small>(14 CPUs available)</small></b></p>
+              <p>Container memory usage<b>412.6MB / 15.23GB</b></p>
+              <u>Show charts</u>
+            </div>
+            <p class="dk-tools"><span class="dk-in">⌕ Search</span><span class="tg"><i></i></span>Only show running containers</p>
+            <div class="dk-table">
+              <p class="th"><span></span><span>Name</span><span>CPU (%)</span><span>Memory usage/limit</span><span>Container ID</span><span>Image</span><span>Port(s)</span><span>Actions</span></p>
+              {[['api', '2.31%', '182MB / 15.6GB', 'a3f9c21d7e04', 'acme/api:latest', '8080:8080'], ['postgres', '0.84%', '96MB / 15.6GB', '5bd04e8a19c2', 'postgres:17', '5432:5432'], ['redis', '0.27%', '12MB / 15.6GB', 'e71c3a90d5b8', 'redis:8', '6379:6379'], ['worker', '0.70%', '122MB / 15.6GB', '0c8d2f6b4a17', 'acme/worker:latest', '-']].map(([n, cpu, mem, id, img, port]) => (
+                <p><span class="dot"></span><span class="nm">{n}</span><span>{cpu}</span><span>{mem}</span><span class="id">{id}</span><span class="im">{img}</span><span class="pt">{port}</span><span class="act"><i class="stop"></i>⋮ <i class="del">🗑</i></span></p>
+              ))}
+            </div>
+            <p class="dk-count">Showing 4 items</p>
+          </div>
+        </div>
+        <p class="dk-status"><span class="run">Engine running</span><span>RAM 14.95 GB&nbsp; CPU 6.00%&nbsp; Disk: 122.97 GB used (limit 910.74 GB)</span><span class="grow"></span><span>&gt;_ Terminal</span></p>
+      </div>
+
+      <div class="win fd" data-win="files">
+        <div class="fd-side">
+          <p class="tl-row"><span class="tl"><i></i><i></i><i></i></span></p>
+          <p>◷ Recents</p><p>👥 Shared</p>
+          <p class="sec">Favorites</p>
+          <p>⌘ Applications</p><p>▯ Documents</p><p class="on">⊕ Downloads</p><p>▭ Desktop</p><p>▭ Projects</p>
+          <p class="sec">Locations</p>
+          <p>☁ iCloud Drive</p><p>◎ AirDrop</p><p>🗑 Trash</p>
+          <p class="sec">Tags</p>
+          {[['Red', '#ff3b30'], ['Orange', '#ff9500'], ['Yellow', '#ffcc00'], ['Green', '#28cd41'], ['Blue', '#007aff']].map(([n, c]) => <p><b style={`background:${c}`}></b>{n}</p>)}
+        </div>
+        <div class="fd-main">
+          <p class="fd-top"><span class="fd-nav">‹ ›</span><b>Downloads</b><span class="grow"></span><span class="fd-views"><i>▦</i><i class="on">☰</i><i>▥</i><i>▭</i></span><span class="fd-acts">⇪ ◇ ···</span><span class="fd-search">⌕ Search</span></p>
+          <p class="fd-tabs"><span>Projects</span><span class="on">Downloads</span><em>+</em></p>
+          <div class="fd-list">
+            <p class="th"><span>Name</span><span>Size</span><span>Kind</span><span>Date Added</span></p>
+            {[
+              ['', 'Screenshot 2026-12-11 at 16.27.34', '815 KB', 'PNG image', 'Today at 16:27', 'img'],
+              ['', 'Screenshot 2026-12-11 at 16.26.51', '2.7 MB', 'PNG image', 'Today at 16:26', 'img'],
+              ['', 'udspace-one-key-16x9.mp4', '2.2 MB', 'MPEG-4 movie', 'Today at 13:02', 'mov', true],
+              ['', 'launch-film.mp4', '215.4 MB', 'MPEG-4 movie', 'Today at 12:51', 'mov'],
+              ['', 'release-notes-1.0.19.md', '4 KB', 'Markdown', 'Today at 11:20', 'doc'],
+              ['', 'udspace.toml', '6 KB', 'TOML', 'Yesterday at 18:04', 'doc'],
+              ['▾', 'brand-assets', '--', 'Folder', 'Dec 9, 2026 at 16:34', 'dir'],
+              ['  ', 'logo.svg', '3 KB', 'SVG image', 'Dec 9, 2026 at 16:34', 'img'],
+              ['  ', 'og.png', '35 KB', 'PNG image', 'Dec 9, 2026 at 16:34', 'img'],
+              ['  ', 'favicon.svg', '273 bytes', 'SVG image', 'Dec 9, 2026 at 16:34', 'img'],
+              ['', 'photo_2026-11-17 09.16.52.jpeg', '119 KB', 'JPEG image', 'Nov 17, 2026 at 09:16', 'img'],
+              ['', 'invoice-2026-11.pdf', '33 KB', 'PDF Document', 'Nov 2, 2026 at 17:02', 'pdf'],
+              ['', 'rust-book.pdf', '6.1 MB', 'PDF Document', 'Oct 30, 2026 at 10:12', 'pdf'],
+              ['', 'wallpaper-dark.heic', '1.8 MB', 'HEIF image', 'Oct 21, 2026 at 21:40', 'img'],
+            ].map(([tw, n, size, kind, date, ic, sel]) => (
+              <p class:list={[{ sel }]}><span class="nm">{tw.trim() === '' && tw.length ? <i class="ind"></i> : tw ? <i class="tw">{tw}</i> : <i class="tw"></i>}<i class:list={['ic', ic]}></i>{n}</span><span>{size}</span><span>{kind}</span><span>{date}</span></p>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div class="win wa" data-win="messages">
+        <div class="wa-rail">
+          <p class="tl-row"><span class="tl"><i></i><i></i><i></i></span></p>
+          <p class="on">💬 Chats <small>2</small></p><p>◎ Updates</p><p>👥 Communities</p><p>☏ Calls</p><p>▣ Media</p>
+          <p class="sec">More</p><p>☆ Starred</p>
+          <p class="you"><b></b>You</p>
+        </div>
+        <div class="wa-list">
+          <p class="wa-hd"><span>···</span><b>Chats</b><span class="plus">＋</span></p>
+          <p class="wa-search">⌕ Search</p>
+          {[['Office', '14:40', '☏ Voice call', '#cfe3f7', true], ['Alice', '09:58', 'Missed video call', '#d9c7a7'], ['Olivia', 'Tuesday', 'Video call', '#e8c8d8'], ['Family', '11/17', 'Photo', '#f5e3c4'], ['Football club', '11/9', 'See you on Sunday', '#c7dcc4'], ['Max', '10/20', 'Thanks a lot', '#cdd3dc']].map(([n, t, m, c, on]) => (
+            <p class:list={['wa-item', { on }]}><b style={`background:${c}`}></b><span><strong>{n}</strong><small>{m}</small></span><em>{t}</em></p>
+          ))}
+        </div>
+        <div class="wa-chat">
+          <p class="wa-ch"><b></b><span><strong>Office</strong><small>last seen today at 16:21</small></span><span class="grow"></span><span class="wa-acts">▭ ☏ ···</span></p>
+          <div class="wa-msgs">
+            <p class="call">☏ <span><strong>Voice call</strong><small>2 min</small></span><em>14:38</em></p>
+            <p class="wa-day">Yesterday</p>
+            <p class="call">☏ <span><strong>Voice call</strong><small>Answered on other device</small></span><em>20:57</em></p>
+            <p class="wa-day">Today</p>
+            <p class="out"><u>https://vasylherman.github.io/UDSpace/install/</u><em>08:07 ✓✓</em></p>
+            <p class="out">Try it, every window one key away<em>08:07 ✓✓</em></p>
+            <p class="out"><u>https://youtu.be/6nrQJtmU0jM</u><em>13:13 ✓✓</em></p>
+          </div>
+          <p class="wa-input"><span>＋</span><span class="box"></span><span class="mic">🎙</span></p>
+        </div>
+      </div>
+
+      <div class="win gc" data-win="teamchat">
+        <p class="gc-bar"><span class="tl"><i></i><i></i><i></i></span>Google Chat<span class="grow"></span>⋮</p>
+        <p class="gc-top"><span class="gc-menu">☰</span><span class="gc-logo"><i></i>Chat</span><span class="gc-search">✦ Search or ask a question</span><span class="grow"></span><span class="gc-st"><i></i>⌄</span><span class="gc-ic">?&nbsp; ⚙&nbsp; ⋮⋮</span><b class="gc-av">V</b></p>
+        <div class="gc-body">
+          <div class="gc-side">
+            <p class="gc-new">✎ New chat</p>
+            {[['Alice', '#8b6fbf'], ['Olivia', '#3f8f6a']].map(([n, c]) => <p class="gc-dm"><b style={`background:${c}`}>{n[0]}</b>{n}</p>)}
+            <p class="gc-sec">▾ Spaces <span>2</span></p>
+            {[['Alerts', true], ['Platform'], ['Releases'], ['SRE', false, true], ['UDSpace'], ['Design'], ['Random']].map(([n, on, unread]) => (
+              <p class:list={['gc-space', { on, unread }]}><b>{(n as string)[0]}</b>{n}<span class="grow"></span>{unread ? <i class="dot"></i> : <i class="pin">⚲</i>}</p>
+            ))}
+            <p class="gc-sec">▾ Apps</p>
+            <p class="gc-space"><b>D</b>Google Drive</p><p class="gc-space"><b>P</b>Poll</p>
+          </div>
+          <div class="gc-main">
+            <p class="gc-head">← <b class="gc-sp">A</b><strong>Alerts</strong> ⌄<span class="grow"></span><span class="gc-tools">👥 ▭ ⧗ ⚲</span></p>
+            <div class="gc-msgs">
+              <p class="gc-sys">You created a webhook named prod-eu</p>
+              {[['prod-eu', '2:17 PM', 'api-latency-p99', 'prod eu-west-1', 'p99 latency above 800 ms for 5 minutes on api.'], ['stage-eu', '3:18 PM', 'worker-queue-depth', 'stage eu-west-1', 'Queue depth above 1,000 messages on worker.'], ['prod-eu', '59 min', 'api-latency-p99', 'prod eu-west-1', 'Back to normal: p99 latency 210 ms.', true]].map(([who, t, alarm, env, text, ok]) => (
+                <div class="gc-msg"><i class="gc-hook">⚙</i><div><p class="gc-meta"><b>{who}</b><span class="app">App</span>{t}</p><div class="gc-card"><p><span class:list={['led', { ok }]}></span><b>{alarm}</b> · {env}</p><p>{text}</p><u>Open alarm</u></div></div></div>
+              ))}
+            </div>
+            <p class="gc-input"><span class="plus">＋</span><span class="box">Message Alerts</span><span class="send">➤</span></p>
+          </div>
+          <div class="gc-rail"><b style="background:#1a73e8">31</b><b style="background:#fbbc04"></b><b style="background:#1a73e8"></b><b style="background:#4285f4"></b><span>＋</span></div>
+        </div>
+      </div>
+
+      <div class="win sk" data-win="chat">
+        <p class="sk-bar"><span class="tl"><i></i><i></i><i></i></span><span class="dim">▥</span><span class="grow"></span><span class="dim">← → ◷</span><span class="sk-search">⌕ Search Acme</span><span class="grow"></span><span class="dim">?</span></p>
+        <div class="sk-body">
+          <div class="sk-rail">
+            <b class="ws">A</b>
+            {[['⌂', 'Home', true], ['◌', 'DMs'], ['🔔', 'Activity'], ['▤', 'Files'], ['⁘', 'Agents']].map(([ic, n, on]) => <p class:list={[{ on }]}><i>{ic}</i>{n}</p>)}
+          </div>
+          <div class="sk-side">
+            <p class="sk-team"><b>Acme ⌄</b><span>⚙ ✎</span></p>
+            <p class="sk-find">⌕ Find a conversation…</p>
+            {[['# general'], ['🔒 deploys', true], ['# design'], ['🔒 platform', true], ['🔒 releases', false, true], ['# random']].map(([n, bold, on]) => <p class:list={['ch', { bold, on }]}>{n}</p>)}
+            <p class="sk-sec">◌ Direct messages</p>
+            {[['Alice', '#8b6fbf', 1], ['Olivia', '#3f8f6a'], ['Tom', '#c06b3e']].map(([n, c, badge]) => <p class:list={['dm', { bold: badge }]}><b style={`background:${c}`}>{(n as string)[0]}</b>{n}{badge ? <span class="badge">{badge}</span> : null}</p>)}
+          </div>
+          <div class="sk-main">
+            <p class="sk-head"><b>☆ 🔒 releases</b><span class="grow"></span><span class="dim">👤 8 &nbsp;🔔 &nbsp;⌕ &nbsp;⋮</span></p>
+            <p class="sk-tabs"><span class="on">● Messages</span><span>▢ Files &amp; links</span><span>☆ Pins</span><span>＋</span></p>
+            <div class="sk-msgs">
+              <p class="sk-day"><span>Yesterday ⌄</span></p>
+              <div class="sk-msg"><b class="av" style="background:#c06b3e">T</b><div><p><strong>Tom</strong><small>4:02 PM</small></p><p>Is the release out? Need the floating fix for the demo.</p><p class="rep"><b class="av s" style="background:#3f8f6a"></b><b class="av s" style="background:#8b6fbf"></b><u>3 replies</u></p></div></div>
+              <p class="sk-day"><span>Today ⌄</span></p>
+              <div class="sk-msg"><b class="av" style="background:#8b6fbf">A</b><div><p><strong>Alice</strong><small>10:59 AM</small></p><p>Shipped this morning 🚀</p><div class="sk-card"><b>UDSpace v1.0.19</b><span>Picture-in-picture windows float, faster workspace switching.</span><small>github.com</small></div></div></div>
+              <p class="sk-new"><span>New</span></p>
+              <div class="sk-msg"><b class="av" style="background:#4a154b">✓</b><div><p><strong>Release bot</strong><em>APP</em><small>11:40 AM</small></p><p>✅ udspace 1.0.19 is in the Homebrew tap</p></div></div>
+            </div>
+            <div class="sk-input"><p class="fmt">B &nbsp;I &nbsp;U &nbsp;S &nbsp;¶ &nbsp;🔗 &nbsp;≡</p><p class="ph">Message 🔒 releases</p><p class="fmt">＋ &nbsp;Aa &nbsp;☺ &nbsp;@<span class="grow"></span>➤</p></div>
+          </div>
+          <div class="sk-thread">
+            <p class="sk-th"><b>Thread</b><span class="dim">⋮ ✕</span></p>
+            <div class="sk-msg"><b class="av" style="background:#c06b3e">T</b><div><p><strong>Tom</strong><small>4:02 PM</small></p><p>Is the release out? Need the floating fix for the demo.</p></div></div>
+            <p class="sk-count">3 replies</p>
+            <div class="sk-msg hl"><b class="av" style="background:#3f8f6a">O</b><div><p><strong>Olivia</strong><small>4:10 PM</small></p><p>Tests are green, building the cask now.</p></div></div>
+            <div class="sk-msg"><b class="av" style="background:#8b6fbf">A</b><div><p><strong>Alice</strong><small>10:58 AM</small></p><p>Out. ⌥S brought me here 👋</p></div></div>
+            <div class="sk-input sm"><p class="ph">Reply to thread…</p><p class="fmt">＋ &nbsp;Aa &nbsp;☺ &nbsp;@<span class="grow"></span>➤</p></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="win vb" data-win="calls">
+        <p class="vb-bar"><span class="tl"><i></i><i></i><i></i></span><b>Viber</b></p>
+        <div class="vb-body">
+          <div class="vb-side">
+            <p class="vb-search"><span>⌕ Search…</span><i>✎</i></p>
+            <p class="vb-chats"><b>Chats</b><span class="n">9</span></p>
+            <p class="vb-filters"><span class="on">All</span><span>Unread</span><span>✎ Folder</span><span>＋</span></p>
+            {[
+              ['Family', '#e8a33d', '16:33', 'Mom: dinner at 7?', 3],
+              ['Neighbours', '#5aa36b', '16:29', 'Photo message', 106, true],
+              ['Alice', '#8b6fbf', '15:47', 'See you tomorrow', 0],
+              ['Olivia', '#3f8f6a', '14:51', 'going home', 2],
+              ['My Notes', '#7360f2', '14:11', 'udspace one key', 0, false, true],
+              ['Football club', '#c06b3e', '14:01', 'Tom: Photo message', 19, true],
+              ['School chat', '#4a8fd8', '09:04', 'Meeting on Monday', 5],
+            ].map(([n, c, t, last, badge, muted, on]) => (
+              <div class:list={['vb-row', { on }]}><b class="av" style={`background:${c}`}>{n === 'My Notes' ? '☰' : (n as string)[0]}</b><div><p><strong>{n}</strong><small>{t}</small></p><p class="last">{last}{badge ? <span class:list={['badge', { muted }]}>{badge}</span> : null}</p></div></div>
+            ))}
+          </div>
+          <div class="vb-main">
+            <p class="vb-nav">‹ ›<span class="grow"></span><span class="dim">⚙</span></p>
+            <p class="vb-head"><b class="av">☰</b>My Notes<span class="grow"></span><span class="dim">⌕ ⓘ</span></p>
+            <p class="vb-tip">⏰ Need a reminder? Right-click any note to set a reminder<span class="grow"></span>✕</p>
+            <div class="vb-msgs">
+              <div class="vb-msg"><p>{NOTE}</p><p>Link: <u>vasylherman.github.io/UDSpace</u></p><p>#macos #productivity #developer #opensource</p><small>13:51 ✓✓</small></div>
+              <div class="vb-msg sm"><p><u>vasylherman.github.io/UDSpace</u></p><small>14:11 ✓✓</small></div>
+            </div>
+            <p class="vb-input">＋ &nbsp;☺ &nbsp;<span>Type a message…</span><b>🎙</b></p>
+          </div>
+          <div class="vb-info">
+            <div class="vb-cover"><b>☰</b><p>My Notes<span>✎ ★</span></p></div>
+            <p class="row"><span>Media</span><u>Show all</u></p>
+            <div class="vb-media">{[0, 1, 2, 3, 4, 5].map(() => <i></i>)}</div>
+            {[['GIFs', '0'], ['Links', '12'], ['Files', '4']].map(([a, b]) => <p class="row"><span>{a}</span><b>{b}</b></p>)}
+            <p class="row"><span>Hide completed notes</span><i class="sw"></i></p>
+            <p class="row red">Delete</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="win tgm" data-win="messenger">
+        <p class="tg-bar"><span class="tl"><i></i><i></i><i></i></span></p>
+        <div class="tg-body">
+          <div class="tg-list">
+            <p class="tg-title"><span class="grow"></span><b>Chats</b><span class="grow"></span><i>✎</i></p>
+            <p class="tg-search">⌕ Search (⌘K)</p>
+            {[
+              ['Archived Chats', '#3d8fe0', '', 'Channels you muted', 66, true],
+              ['UDSpace', '#e8743b', '9/18/26', 'Release notes for v1.0.19', 0],
+              ['Offroad club', '#5a6b3a', 'Mon', 'Tom: who is in on Saturday?', 2, true],
+              ['Dev chat', '#c0392b', '16:00', 'Alice: this one is nice', 0, false, true],
+              ['Rust meetup', '#b7410e', '16:44', 'Olivia: async traits are stable', 7, true],
+              ['Weather alerts', '#d64541', '16:44', 'All clear', 854, true],
+              ['Running club', '#2e86c1', '16:44', 'Sunday 8:00, the park', 2613, true],
+              ['Ski chat', '#7fb3d5', '16:41', 'Fresh snow at the top', 5965, true],
+            ].map(([n, c, t, last, badge, muted, on]) => (
+              <div class:list={['tg-row', { on }]}><b class="av" style={`background:${c}`}>{n === 'Archived Chats' ? '▤' : (n as string)[0]}</b><div><p><strong>{n}</strong><small>{t}</small></p><p class="last">{last}{badge ? <span class:list={['badge', { muted }]}>{badge}</span> : null}</p></div></div>
+            ))}
+            <p class="tg-tabs"><span>◉</span><span>✆</span><span class="on">💬<em>1K</em></span><span>⚙</span></p>
+          </div>
+          <div class="tg-chat">
+            <div class="tg-top"><p class="pill"><b class="av" style="background:#c0392b">D</b><span><strong>Dev chat</strong><small>12 members</small></span></p><p class="pill pin"><span><strong>Pinned message</strong><small>Meetup on Saturday at 18:00, the link is in the description</small></span></p><p class="pill">⌕ ···</p></div>
+            <div class="tg-msgs">
+              <p class="tg-day">10 December</p>
+              <div class="tg-in"><b class="av" style="background:#6c5ce7">O</b><p><strong>Olivia</strong>Anyone tried a tiling window manager on the Mac?<small>18:58</small></p></div>
+              <p class="tg-out">Try UDSpace: one key per app, free and open source <u>vasylherman.github.io</u><small>21:39 ✓✓</small></p>
+              <p class="tg-unread">Unread messages</p>
+              <p class="tg-day">Today</p>
+              <div class="tg-in"><b class="av" style="background:#2e86c1">A</b><p><strong>Alice</strong>Installed it. ⌥ and a letter, done 👀<small>07:44</small></p></div>
+              <p class="tg-out">Show it with brew: <code>brew install --cask vasylherman/tap/udspace</code><small>edited 13:47 ✓✓</small></p>
+              <div class="tg-in"><b class="av" style="background:#2e86c1">A</b><p><strong>Alice</strong><span class="quote"><b>You</b>One key per app</span>this one is nice<small>16:00</small></p></div>
+            </div>
+            <p class="tg-input"><span class="clip">📎</span><span class="box">Write a message…<i>☺</i></span><span class="clip">🎙</span></p>
+          </div>
+          <div class="tg-emoji">
+            <p class="cats">◷ ☺ 🐻 🍔 ⚽</p>
+            <p class="srch">⌕ Search</p>
+            <p class="grid">{'🐶🐱🐭🐹🐰🦊🐻🐼🐨🐯🦁🐮🐷🐸🐵🙈🐔🐧🐦🐤🦆🦅🦉🦇🐺🐗🐴🦄🐝🐛🦋🐌🐞🐜🪲🐢🐍🦎🦖🐙🦑🦐🦞🦀🐡🐠🐟🐬🐳🐋🦈🐊🐅🐆🦓🦍🦧🦣🐘🦛🦏🐪🐫🦒🦘🦬🐃🐂🐄🐎🐖🐏🐑🦙🐐🦌🐕🐩🐈🪶🐓🦃🦤🦚🦜🦢🦩🕊🐇🦝🦨🦡🦫🦦🦥🐁🐀🐿🦔🐾🐉🌵🎄🌲🌳🌴🪵🌱🌿☘🍀🎍🪴🎋🍃🍂🍁🍄🐚🪨🌾💐🌷🌹🥀🌺🌸🌼🌻🌞🌝🌛🌜'}</p>
+            <p class="foot"><span class="on">Emoji</span><span>Stickers</span><span>GIFs</span></p>
+          </div>
+        </div>
+      </div>
+
+      <div class="win it" data-win="terminal">
+        <p class="it-bar"><span class="tl"><i></i><i></i><i></i></span><b>UDSpace</b><span class="grow"></span><span class="dim">⌥⌘1</span></p>
+        <p class="it-tabs">
+          {[['udspace', 'done', '⌘1', true], ['site', 'done', '⌘2'], ['docs', 'done', '⌘3'], ['release', 'idle', '⌘4'], ['tests', 'done', '⌘5'], ['tap', 'done', '⌘6']].map(([n, st, k, on]) => (
+            <span class:list={['it-tab', { on }]}><b>✻</b><span>{n}<small>{st}</small></span><i class="ok"></i><em>{k}</em></span>
+          ))}<span class="it-plus">+</span>
+        </p>
+        <p class="it-mode"><span class="on">Chat ⌥⇧⌘1</span><span>Diff ⌥⇧⌘2</span><span>Code Review ⌥⇧⌘3</span><span>⎇ main</span></p>
+        <pre class="body it-term"><span class="d">✻ Cogitated for 2m 14s · done 4:22 PM</span>
+<span class="d">  ⎿ Referenced file crates/udspace-core/src/layout.rs</span>
+<span class="d">  ⎿ Referenced file docs/src/content/docs/commands.md</span>
+
+<span class="p">❯</span> float the picture-in-picture window of a browser
+
+<span class="b">●</span> Done. A browser's picture-in-picture window now floats
+  instead of tiling, and stays above the layout.
+  Tests pass: <span class="g">cargo test · all passed</span>
+
+<span class="d">✻ Churned for 46s · done 4:30 PM</span>
+
+<span class="p">❯</span> <span class="cursor"></span></pre>
+      </div>
+
+      <div class="win gh" data-win="ghostty">
+        <p class="gh-bar"><span class="tl"><i></i><i></i><i></i></span><span class="dim">▣</span> ~/git: UDSpace</p>
+        <div class="gh-body">
+          <div class="gh-side">
+            <p class="h">spaces</p>
+            {[['UDSpace', 'main'], ['vasylherman.github.io', 'main', true], ['break-reminder', 'main'], ['homebrew-tap', 'main']].map(([n, br, on]) => <p class:list={['sp', { on }]}><i>{on ? '◐' : '○'}</i><span>{n}<small>{br}</small></span></p>)}
+            <p class="h row">agents<span>priority</span></p>
+            {[['vasylherman.github.io', true], ['UDSpace · 1'], ['break-reminder'], ['homebrew-tap']].map(([n, on]) => <p class:list={['sp', { on }]}><i>{on ? '◐' : '○'}</i><span>{n}<small>agent</small></span></p>)}
+          </div>
+          <pre class="gh-term"><span class="tab">  1  </span> +
+<span class="b">●</span> Finder (⌥F) now matches your screenshot. It's live at
+  <b>http://localhost:4323</b>, and the page shows no errors.
+
+  <b>What it shows:</b>
+  - Sidebar: Recents, Shared, Favorites, Locations, Tags.
+  - List view: Name · Size · Kind · Date Added.
+
+  Nothing is committed or pushed.
+
+<span class="d">✻ Churned for 31s · done 4:31 PM</span>
+
+<span class="p">❯</span> <span class="cursor"></span></pre>
+        </div>
+      </div>
+
+      <div class="win qt" data-win="player">
+        <p class="qt-bar"><span class="tl"><i></i><i></i><i></i></span><span class="qt-title">udspace-one-key-16x9.mp4</span><span class="grow"></span><button type="button" class="qt-sound" data-film-sound aria-pressed="false" aria-label={T.sound} title={T.sound}><svg viewBox="0 0 16 16" aria-hidden="true"><path class="spk" d="M2 6h2.5L8 3v10L4.5 10H2z" /><path class="off" d="M10.5 6l4 4m0-4l-4 4" /><path class="on" d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12 3.5a6 6 0 0 1 0 9" /></svg></button></p>
+        <div class="qt-screen" data-film={FILM_URL} data-film-title={T.film}><a class="qt-fallback" href={`https://youtu.be/${FILM}`} target="_blank" rel="noopener">▶ {T.watch}</a></div>
+      </div>
+
+      <div class="win pw" data-win="passwords">
+        <div class="pw-side">
+          <p class="tl-row"><span class="tl"><i></i><i></i><i></i></span><span class="pw-btn">▥</span></p>
+          <div class="pw-tiles">
+            {[['All', '128', '#2f6fe4', '🔑', true], ['Passkeys', '12', '#34c759', '👤'], ['Codes', '9', '#ffcc00', '🔒'], ['Wi-Fi', '6', '#5ac8fa', '📶'], ['Security', '3', '#ff3b30', '!'], ['Deleted', '0', '#ff9500', '🗑']].map(([n, c, col, ic, on]) => (
+              <div class:list={['pw-tile', { on }]}><p><b style={`background:${col}`}>{ic}</b><span>{c}</span></p><p class="n">{n}</p></div>
+            ))}
+          </div>
+          <p class="sec">Shared Groups</p>
+          <p class="grp">▭ Family<span>4</span></p>
+        </div>
+        <div class="pw-list">
+          <p class="pw-head"><span><b>All</b><small>128 Items</small></span><span class="pw-btn">⇅ ＋</span></p>
+          {[
+            ['appleid.apple.com', 'you@example.com', '#555', ''],
+            ['aws.amazon.com', 'admin@example.com', '#ff9900', '!'],
+            ['github.com', 'you@example.com', '#24292f', '', true],
+            ['gitlab.com', 'you@example.com', '#fc6d26', ''],
+            ['google.com', 'you@example.com', '#4285f4', '!'],
+            ['homebrew', 'no user name', '#8e8e93', ''],
+            ['linkedin.com', 'you@example.com', '#0a66c2', ''],
+            ['slack.com', 'you@example.com', '#4a154b', ''],
+          ].map(([n, u, c, warn, sel]) => <div class:list={['pw-row', { sel }]}><b style={`background:${c}`}>{(n as string)[0].toUpperCase()}</b><div><p><strong>{n}</strong></p><p class="u">{u}</p></div>{warn && <i>!</i>}</div>)}
+        </div>
+        <div class="pw-main">
+          <p class="pw-tools"><span class="grow"></span><span class="pw-btn">⇪</span><span class="pw-btn">Edit</span><span class="pw-search">⌕ Search</span></p>
+          <div class="pw-card">
+            <b class="pw-logo">G</b>
+            <p class="pw-name">github.com</p>
+            {[['User Name', 'you@example.com'], ['Password', '••••••••••••••••••'], ['Code', '◔ 482 913'], ['Website', 'github.com'], ['Modified', 'Dec 11, 2026']].map(([a, b]) => <p class="pw-field"><span>{a}</span><span class="v">{b}</span></p>)}
+            <p class="pw-field"><span class="dim">Notes</span></p>
+          </div>
+        </div>
+      </div>
+
+      <div class="win ml" data-win="mail">
+        <div class="ml-side">
+          <p class="tl-row"><span class="tl"><i></i><i></i><i></i></span><span class="ml-btn">▥</span></p>
+          <p class="sec">Favorites</p>
+          <p class="on"><i>⎙</i>Inbox<span>12</span></p><p><i>⚑</i>Flagged<span>3</span></p><p><i>▯</i>Drafts</p><p><i>➢</i>Sent</p>
+          <p class="sec">Smart Mailboxes</p><p class="sec">On My Mac</p>
+          <p class="sec acct">you@example.com<span>48</span></p>
+        </div>
+        <div class="ml-list">
+          <p class="ml-head"><span><b>Inbox</b><small>Primary · 48 messages, 12 unread</small></span><span class="ml-btn">≡ ···</span></p>
+          <p class="ml-cats"><span class="on">👤 Primary</span><span>🛒</span><span>💬</span><span>📣</span></p>
+          {[
+            ['GitHub', '13:01', 'New issue: float the picture-in-picture window', 'A user opened an issue in UDSpace: the browser\'s picture-in-picture window should float…'],
+            ['Homebrew', '09:55', 'udspace 1.0.19 is in the tap', 'brew upgrade --cask udspace picks up the new release.'],
+            ['GitHub', 'Yesterday', 'Your release v1.0.19 was published', 'UDSpace v1.0.19 is now on the releases page with its notes and a signed build.'],
+            ['Calendar', 'Yesterday', 'Accepted: Demo @ Thursday', 'The demo of UDSpace was accepted. Join with the meeting link…'],
+            ['Search Console', '12/9/26', 'New site verified', 'Your site vasylherman.github.io was verified. Data will start to show…'],
+            ['GitHub', '12/8/26', 'A new star on UDSpace', 'Someone starred VasylHerman/UDSpace.'],
+          ].map(([who, t, subj, pre], i) => <div class="ml-msg"><i class:list={[{ dot: i < 4 }]}></i><p><b>{who}</b><span>{t}</span></p><p class="subj">{subj}</p><p class="pre">{pre}</p></div>)}
+        </div>
+        <div class="ml-read">
+          <p class="ml-tools"><span class="ml-btn">✎</span><span class="ml-btn">↩ ↩↩ ↪</span><span class="ml-btn">▣ 🗑 ⊠</span><span class="ml-btn">▭ ⌄</span><span class="ml-btn">⚑ ⌄</span><span class="grow"></span><span class="ml-search">⌕ Search</span></p>
+          <p class="ml-empty">No Message Selected</p>
+        </div>
+      </div>
+
+      <div class="win vs float" data-win="editor">
+        <p class="vs-bar"><span class="tl"><i></i><i></i><i></i></span><span class="grow"></span><span class="dim">← →</span><span class="vs-cmd">UDSpace-videos</span><span class="grow"></span><span class="dim">▥ ▤ ▦</span></p>
+        <div class="vs-body">
+          <div class="vs-act"><i class="on">⧉</i><i>⌕</i><i>⑂</i><i>▷</i><i>⊞</i></div>
+          <div class="vs-tree">
+            <p class="h">Explorer <span>···</span></p>
+            {[['⌄ UDSpace-videos', 0], ['⌄ 01-every-window-one-key', 1], ['› source', 2], ['⬇ post-social.md', 2, true], ['⬇ post.md', 2], ['▶ udspace-one-key-16x9.mp4', 2, false, 'mov'], ['▶ udspace-one-key-9x16.mp4', 2, false, 'mov'], ['› 02-press-twice', 1], ['› 03-preset', 1]].map(([n, d, on, k]) => <p class:list={[{ on }, k]} style={`padding-left:${6 + (d as number) * 8}px`}>{n}</p>)}
+            <p class="h vs-out">› Outline</p><p class="h">› Timeline</p>
+          </div>
+          <div class="vs-ed">
+            <p class="vs-tabs"><span>⚙ udspace.toml</span><span>ⓘ README.md</span><span class="on">⬇ post-social.md ✕</span></p>
+            <p class="vs-crumbs">UDSpace-videos › 01-every-window-one-key › post-social.md › # TikTok and Instagram Reels</p>
+            <pre class="vs-code">{[
+              ['h', '# TikTok and Instagram Reels'], ['', ''], ['', 'File: udspace-one-key-9x16.mp4 (1080x1920, 29 s)'], ['', ''], ['h', '## Caption'], ['', ''],
+              ['', 'How many times today did you hunt for a window?'], ['', ''],
+              ['', 'UDSpace puts every Mac window in its place. One key and the app is in front of you.'], ['', 'No animation. No searching. Free and open source.'], ['', ''],
+              ['', 'brew install --cask vasylherman/tap/udspace'], ['', 'udspace preset'], ['', ''],
+              ['', '#macos #productivity #developer #opensource #keyboardshortcuts'],
+            ].map(([k, t], i) => <span class="ln"><em>{i + 1}</em><span class={k}>{t}</span></span>)}</pre>
+          </div>
+        </div>
+        <p class="vs-status"><span>⌥ main</span><span>⊗ 0 ⚠ 0</span><span class="grow"></span><span>Ln 15, Col 1</span><span>Spaces: 4</span><span>UTF-8</span><span>Markdown</span></p>
+      </div>
+    </div>
+  </div>
+
+  <figcaption>
+    <div class="vkb hint" data-vkb>
+      {KEYBOARD.map((r) => (
+        <div class="vrow">
+          {r.map((v) => v.key
+            ? <button type="button" class="vk on" data-vk={v.code} data-key={v.key} style={v.w ? `flex-grow:${v.w}` : ''}><b>{v.cap}</b><small>{v.hint}</small></button>
+            : <span class:list={['vk', { mod: v.mod }]} data-vk={v.code} style={v.w ? `flex-grow:${v.w}` : ''}><b data-mod={v.mod ? '' : undefined}>{v.cap}</b>{v.mod && <small>{T.option}</small>}</span>)}
+        </div>
+      ))}
+    </div>
+  </figcaption>
+</figure>
+
+<style>
+  /* The demo is a dark Mac screen in both themes, in the bright orange of the dark theme. */
+  .demo { --acc: var(--udspace-orange); --dim: var(--sl-color-gray-3); margin: 0; text-align: left; }
+  /* The screen and the keyboard fit one laptop screen together: the screen gives up width for the keyboard. */
+  .screen { width: min(100%, max(560px, (100svh - 390px) * 16 / 9)); margin: 0 auto; position: relative; aspect-ratio: 16 / 9; border-radius: 16px; overflow: hidden; border: 1px solid #2a2a2a;
+    background: radial-gradient(120% 90% at 50% 110%, #3a1d10 0%, #160c08 45%, #0b0b0b 100%); box-shadow: 0 30px 80px rgba(0, 0, 0, .55); }
+  .menubar { height: 26px; display: flex; align-items: center; gap: 10px; padding: 0 10px; font: 12px/1 -apple-system, sans-serif; color: #ddd;
+    background: rgba(20, 20, 20, .8); backdrop-filter: blur(8px); border-bottom: 1px solid rgba(255, 255, 255, .06); }
+  .menubar .spacer { flex: 1; }
+  .strip { display: flex; gap: 2px; }
+  .strip button { all: unset; cursor: pointer; min-width: 16px; height: 16px; padding: 0 2px; text-align: center; border-radius: 4px; font: 600 10.5px/16px -apple-system, sans-serif; color: #777; }
+  .strip button:hover { color: #fff; }
+  .strip button.cur { background: #333; color: #fff; }
+  .layout-name { color: #888; }
+  .ws { min-width: 18px; height: 16px; padding: 0 4px; border-radius: 4px; background: var(--acc); color: #111; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+  .desk { position: absolute; inset: 26px 0 0 0; }
+  button.ws { all: unset; cursor: pointer; min-width: 18px; height: 16px; padding: 0 4px; border-radius: 4px; background: var(--acc); color: #111; font: 700 12px/16px -apple-system, sans-serif; text-align: center; }
+  button.ws[aria-expanded="true"] { box-shadow: 0 0 0 2px rgba(255, 255, 255, .35); }
+  button.ws.paused { background: #555; color: #eee; }
+  button.ws[hidden] { display: none; }
+  /* The menu of UDSpace, monospace like the real one */
+  .umenu { position: absolute; z-index: 20; top: 28px; right: 60px; min-width: 330px; padding: 5px; border-radius: 10px; background: rgba(250, 250, 250, .92);
+    backdrop-filter: blur(20px); box-shadow: 0 12px 40px rgba(0, 0, 0, .5); border: 1px solid rgba(0, 0, 0, .15); font: 11.5px/1 Menlo, monospace; color: #1d1d1f; }
+  .umenu[hidden] { display: none; }
+  .umenu hr { border: 0; border-top: 1px solid rgba(0, 0, 0, .1); margin: 4px 8px; }
+  .umenu .status { margin: 0; padding: 6px 10px; color: #999; }
+  .umenu button, .umenu a { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; padding: 5px 10px; border-radius: 5px; cursor: pointer; color: #1d1d1f; }
+  .umenu button:hover, .umenu a:hover { background: #2f6fe4; color: #fff; text-decoration: none; }
+  .umenu .line i { width: 10px; font-style: normal; visibility: hidden; }
+  .umenu .line.cur i { visibility: visible; }
+  .umenu .line b { width: 14px; font-weight: 400; }
+  .umenu .line span { flex: 1; white-space: nowrap; }
+  .umenu .line em { font-style: normal; }
+  .umenu.off .line { opacity: .45; }
+  /* The message panel: one line at the top centre, then it fades */
+  .panel { position: absolute; z-index: 15; top: 34px; left: 50%; transform: translateX(-50%); margin: 0; padding: 6px 14px; border-radius: 10px; background: rgba(30, 30, 30, .9);
+    color: #eee; font: 12px/1 -apple-system, sans-serif; opacity: 0; transition: opacity .4s; pointer-events: none; white-space: nowrap; }
+  .panel.on { opacity: 1; transition: none; }
+  .start { all: unset; position: absolute; z-index: 15; top: 4px; right: 70px; cursor: pointer; padding: 2px 8px; border-radius: 4px; background: var(--acc); color: #111; font: 600 11px/14px -apple-system, sans-serif; }
+  .start[hidden] { display: none; }
+
+  .win { position: absolute; display: none; flex-direction: column; border-radius: 9px; overflow: hidden; background: #161616;
+    border: 1px solid #2c2c2c; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); font: 11px/1.4 -apple-system, sans-serif; color: #ddd; }
+  .win.on { display: flex; }
+  .win.focused { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc), 0 10px 30px rgba(0, 0, 0, .5); }
+  .win.full { border-radius: 0; border-color: transparent; box-shadow: none; }
+  .bar { height: 24px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px; background: #1d1d1d; border-bottom: 1px solid #262626;
+    color: #8a8a8a; white-space: nowrap; overflow: hidden; }
+  .grow { flex: 1; }
+  .tl { flex: none; }
+  .tl i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; background: #ff5f57; }
+  .tl i:nth-child(2) { background: #febc2e; }
+  .tl i:nth-child(3) { background: #28c840; }
+  .body { flex: 1; margin: 0; padding: 10px; overflow: hidden; min-height: 0; }
+  .line { height: 7px; border-radius: 4px; background: #2a2a2a; margin: 0 0 9px; }
+  .w40 { width: 40%; } .w60 { width: 60%; } .w70 { width: 70%; } .w80 { width: 80%; }
+
+  /* Browser profiles: light themes, one colour per profile */
+  .chrome { background: var(--frame); border-color: rgba(0, 0, 0, .25); color: #202124; }
+  .tabstrip { flex: none; height: 26px; display: flex; align-items: flex-end; gap: 6px; padding: 0 8px; background: var(--frame); }
+  .tabstrip .tl { align-self: center; }
+  .ctab { flex: 0 1 170px; min-width: 0; display: inline-flex; align-items: center; gap: 6px; height: 21px; padding: 0 8px; border-radius: 8px 8px 0 0; background: var(--tool); color: #202124; white-space: nowrap; overflow: hidden; }
+  .ctab .fav { width: 9px; height: 9px; border-radius: 50%; border: 2px solid #777; flex: none; }
+  .ctab .x { margin-left: auto; color: #666; }
+  .ctab .tt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  /* The other tabs of a browser open the page they name. */
+  .ctab.off { flex-basis: 120px; background: none; color: #555; text-decoration: none; position: relative; }
+  .ctab.off::before { content: ''; position: absolute; left: -3px; top: 5px; bottom: 5px; border-left: 1px solid rgba(0, 0, 0, .15); }
+  .ctab.off:hover { background: rgba(255, 255, 255, .45); color: #202124; }
+  .plus { align-self: center; color: #555; font-size: 13px; }
+  .toolbar { flex: none; display: flex; align-items: center; gap: 8px; padding: 4px 8px; background: var(--tool); }
+  .nav { color: #5f6368; font-size: 11px; width: 12px; text-align: center; }
+  .omni { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; display: flex; align-items: center; height: 20px; padding: 0 10px; border-radius: 10px; border: 1.5px solid var(--ring); background: #fff; color: #202124; font-size: 10.5px; }
+  .caret { width: 1px; height: 11px; background: #202124; margin-left: 2px; animation: blink 1s steps(1) infinite; }
+  .pchip { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 9px 0 3px; border-radius: 10px; background: var(--chip); color: #202124; font-weight: 500; white-space: nowrap; }
+  .pchip b { width: 14px; height: 14px; border-radius: 50%; color: #fff; font-size: 8px; display: inline-flex; align-items: center; justify-content: center; }
+  .chrome .page { background: var(--tool); padding: 0; }
+  .ntp { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 10px; }
+  .search { width: min(78%, 420px); height: 28px; border-radius: 14px; background: #fff; box-shadow: 0 1px 6px rgba(32, 33, 36, .18); color: #80868b; display: flex; align-items: center; padding: 0 14px; font-size: 11px; }
+  .chips { display: flex; gap: 6px; }
+  /* On a phone the page shows the install box above the demo, and this New Tab page is a plain one again. */
+  .plain { display: contents; }
+  .plain.has-hero { display: none; }
+  @media (max-width: 720px) { .hero-tab { display: none !important; } .plain.has-hero { display: contents; } }
+  /* The New Tab page sizes its heading by its own width, so it reads in a tiled window too. */
+  .ntp:has(.hero-tab) { container-type: inline-size; width: 100%; }
+  .hero-tab { width: min(94%, 700px); white-space: normal; display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center; }
+  .chips span { background: var(--chip); border-radius: 10px; padding: 3px 9px; font-size: 9.5px; color: #3c4043; }
+  .sc { display: flex; gap: 14px; }
+  .sc span { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 9px; color: #3c4043; max-width: 52px; text-align: center; }
+  .sc b { width: 24px; height: 24px; border-radius: 50%; color: #fff; font-size: 10px; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 0 0 4px var(--chip); }
+  /* Workspace 1, second browser: the three steps to start. */
+  .steps { height: 100%; overflow: hidden; padding: 6% 8%; color: #202124; container-type: inline-size; }
+  .st-h { margin: 0 0 12px; font-size: clamp(14px, 5cqi, 22px); font-weight: 700; letter-spacing: -.02em; }
+  .steps ol { margin: 0; padding: 0; list-style: none; counter-reset: st; display: flex; flex-direction: column; gap: 10px; }
+  .steps li { counter-increment: st; position: relative; padding-left: 30px; display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: #5f6368; }
+  .steps li::before { content: counter(st); position: absolute; left: 0; top: 0; width: 20px; height: 20px; border-radius: 50%; background: var(--ring); color: #fff;
+    font: 700 11px/20px -apple-system, sans-serif; text-align: center; }
+  .steps li a { color: #1a57d6; text-decoration: none; font-size: 12.5px; }
+  .steps li a:hover { text-decoration: underline; }
+  .steps code { align-self: flex-start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 7px; border-radius: 5px;
+    background: #f1f3f4; color: #202124; font: 10px Menlo, monospace; }
+  .st-more { display: inline-block; margin-top: 14px; color: #1a57d6; font-size: 11px; text-decoration: none; }
+  /* Workspace 1, third browser: the repository page. */
+  .chrome .page.repo { background: #fff; }
+  .repo { height: 100%; overflow: hidden; padding: 14px 16px; color: #1f2328; font: 11px/1.4 -apple-system, sans-serif; }
+  .repo a { color: inherit; text-decoration: none; }
+  .rp-h { margin: 0 0 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .rp-name { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #0969da; }
+  .rp-name b { font-weight: 600; }
+  .rp-name em { font-style: normal; font-size: 9px; color: #59636e; border: 1px solid #d1d9e0; border-radius: 10px; padding: 0 6px; }
+  .rp-btn { padding: 3px 10px; border: 1px solid #d1d9e0; border-radius: 6px; background: #f6f8fa; font-weight: 500; }
+  .rp-btn:hover { border-color: var(--acc); }
+  .rp-about { margin: 0 0 6px; color: #1f2328; }
+  .rp-meta { margin: 0 0 12px; display: flex; gap: 12px; color: #59636e; font-size: 10px; }
+  .rp-rel { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid #d1d9e0; border-radius: 6px; margin-bottom: 12px; }
+  .rp-rel small { color: #59636e; font-size: 9.5px; }
+  .rp-rel b { font-size: 13px; }
+  .rp-rel em { font-style: normal; align-self: flex-start; font-size: 9px; color: #1a7f37; border: 1px solid #1a7f37; border-radius: 10px; padding: 0 6px; }
+  .rp-rel:hover { border-color: var(--acc); }
+  .rp-links { margin: 0; display: flex; gap: 12px; flex-wrap: wrap; }
+  .rp-links a { color: #0969da; }
+  .rp-links a:hover, .rp-name a:hover { text-decoration: underline; }
+
+  /* IDE */
+  .branch { color: #aaa; }
+  .ptabs { flex: none; display: flex; background: #191919; border-bottom: 1px solid #262626; }
+  .ptab { all: unset; cursor: pointer; flex: 1; text-align: center; padding: 6px 8px; color: #888; border-right: 1px solid #262626; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ptab.on { background: #222; color: #eee; box-shadow: inset 0 -2px 0 var(--acc); }
+  .ptab:hover { color: #fff; }
+  .ide { display: none; flex: 1; min-height: 0; }
+  .ide.on { display: flex; }
+  .tree { width: 22%; background: #171717; border-right: 1px solid #262626; padding: 8px 6px; overflow: hidden; }
+  .tree p { margin: 0; padding: 2px 6px; color: #aaa; white-space: nowrap; border-radius: 4px; }
+  .tree p.sel { background: #2d4a7a; color: #fff; }
+  .editor { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .etabs { flex: none; display: flex; background: #1b1b1b; border-bottom: 1px solid #262626; }
+  .etabs span { padding: 5px 12px; color: #ddd; box-shadow: inset 0 -2px 0 #4f8cff; }
+  .code, .term { font: 11px/1.6 Menlo, monospace; color: #cfcfcf; white-space: pre; background: #131313; margin: 0; padding: 10px 12px; flex: 1; overflow: hidden; }
+  .code { overflow: auto; scrollbar-width: thin; scrollbar-color: #333 transparent; }
+  .code :global(.c) { color: #6b6b6b; } .code :global(.k) { color: #ff9b6e; } .code :global(.s) { color: #9fd38a; } .code :global(.f) { color: #7fb4ff; }
+  .term { background: #0e0e0e; }
+  .term .p { color: var(--acc); } .term .o { color: #8a8a8a; }
+  .cursor { display: inline-block; width: 7px; height: 13px; background: #cfcfcf; vertical-align: -2px; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* Floating calculator */
+  .win.float { box-shadow: 0 18px 50px rgba(0, 0, 0, .7); }
+  .calc { padding: 0; background: #1c1c1c; display: flex; flex-direction: column; }
+  .disp { margin: 0; padding: 10px 12px 6px; text-align: right; font: 300 26px/1 -apple-system, sans-serif; color: #fff; }
+  .pad { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: #111; }
+  .pad b { display: flex; align-items: center; justify-content: center; background: #3a3a3a; color: #fff; font-weight: 500; font-size: 13px; }
+  .pad b.op { background: #ff9f0a; }
+  .pad b.none { display: none; }
+  .pad b.wide { grid-column: span 2; }
+
+  /* Activity Monitor: light, like macOS */
+  .am { background: #fff; color: #1d1d1f; border-color: rgba(0, 0, 0, .3); font-size: 9.5px; }
+  .am-top { flex: none; display: flex; align-items: center; gap: 12px; padding: 7px 10px; background: #f6f6f6; border-bottom: 1px solid #e2e2e2; }
+  .am-title { display: flex; flex-direction: column; line-height: 1.15; margin-right: auto; }
+  .am-title b { font-size: 11px; } .am-title small { color: #86868b; font-size: 9px; }
+  .am-seg { display: flex; gap: 2px; padding: 2px; border-radius: 7px; background: #fff; border: 1px solid #e2e2e2; }
+  .am-seg span { padding: 2px 8px; border-radius: 5px; color: #333; }
+  .am-seg span.on { background: #e8e8ed; font-weight: 600; }
+  .am-search { width: 22%; padding: 3px 8px; border-radius: 6px; border: 2px solid #9cc0f5; color: #86868b; background: #fff; }
+  .am-table { flex: 1; overflow: hidden; }
+  .am-table p { display: grid; grid-template-columns: 3.2fr .8fr 1.2fr .8fr 1fr .8fr .8fr 1.2fr; margin: 0; padding: 3px 10px; white-space: nowrap; }
+  .am-table p span { overflow: hidden; text-overflow: ellipsis; text-align: right; padding-right: 8px; }
+  .am-table p span:first-child, .am-table p span:last-child { text-align: left; }
+  .am-table p:nth-child(odd):not(.am-h) { background: #f4f5f5; }
+  .am-h { border-bottom: 1px solid #e2e2e2; color: #555; font-weight: 500; padding-top: 5px !important; padding-bottom: 5px !important; }
+  .am-table p.me { background: #ffe8dc !important; font-weight: 600; }
+  .pn { display: flex; align-items: center; gap: 6px; }
+  .pn i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+  .pn i.none { background: none; }
+  .am-foot { flex: none; display: flex; justify-content: center; padding: 6px 10px 8px; border-top: 1px solid #e2e2e2; background: #fff; }
+  .am-box { width: 26%; border: 1px solid #d2d2d7; padding: 4px 8px; }
+  .am-box + .am-box { border-left: 0; }
+  .am-box p { margin: 0; display: flex; justify-content: space-between; border-bottom: 1px solid #ececec; padding: 1px 0; }
+  .am-box b { font-weight: 400; } .am-box .r { color: #e0362c; } .am-box .u { color: #2f9fd9; }
+  .am-box.graph { display: flex; flex-direction: column; align-items: center; }
+  .am-box.graph small { color: #86868b; font-size: 8px; font-weight: 600; }
+  .am-box svg { width: 100%; height: 26px; margin-top: auto; }
+  .am-box polyline { fill: none; stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .gu { stroke: #2f9fd9; } .gs { stroke: #e0362c; }
+
+  /* Tables: activity, containers */
+  .table { padding: 0; }
+  .table p { display: grid; grid-template-columns: 2fr 1fr 1fr; margin: 0; padding: 6px 12px; border-bottom: 1px solid #202020; color: #bbb; }
+  .table p.th { color: #777; background: #1a1a1a; }
+  .table p.hl { color: var(--acc); }
+  .ok { color: #4cc38a; }
+
+  /* Calendar and assistant */
+  .cal { display: flex; gap: 4px; }
+  .day { flex: 1; position: relative; background: #1a1a1a; border-radius: 6px; }
+  .dn { margin: 0; padding: 5px; color: #888; text-align: center; border-bottom: 1px solid #242424; }
+  .ev { position: absolute; left: 4px; right: 4px; border-radius: 5px; padding: 3px 5px; font-size: 10px; overflow: hidden; color: #fff; }
+  .ev.a { background: #3a5fbf; } .ev.b { background: #8a4fbf; } .ev.c { background: var(--acc); color: #111; }
+
+  /* Files */
+  .files-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; align-content: start; padding: 14px; }
+  .fi { display: flex; flex-direction: column; align-items: center; gap: 5px; color: #bbb; }
+  .fi b { width: 38px; height: 30px; border-radius: 4px 4px 6px 6px; background: linear-gradient(#5aa9f0, #3a7fd0); }
+
+  /* Claude: light, sidebar and conversation */
+  .cl { background: #faf9f5; color: #1f1e1d; border-color: rgba(0, 0, 0, .25); flex-direction: row; font-size: 10px; }
+  .cl-side { width: 24%; flex: none; background: #f3f1ea; border-right: 1px solid #e6e3da; padding: 6px 8px; overflow: hidden; }
+  .cl-side p { margin: 0; padding: 3px 6px; border-radius: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tl-row { display: flex; gap: 10px; align-items: center; padding: 2px 0 8px !important; }
+  .cl-ic { color: #8a877f; }
+  .cl-side .sec { color: #8a877f; margin-top: 8px; font-size: 9px; }
+  .cl-side .rc.on { background: #e8e5dc; }
+  .cl-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .cl-title { flex: none; display: flex; gap: 8px; align-items: center; margin: 0; padding: 7px 14px; border-bottom: 1px solid #ece9e0; font-weight: 500; }
+  .cl-title span { color: #8a877f; } .cl-title .share { color: #1f1e1d; }
+  .cl-conv { flex: 1; overflow: hidden; padding: 10px 12%; line-height: 1.55; }
+  .cl-q { margin: 0 0 10px auto; width: fit-content; max-width: 80%; background: #ebe8df; padding: 6px 10px; border-radius: 10px; }
+  .cl-h { margin: 0 0 4px; font-weight: 700; }
+  .cl-conv ul { margin: 0 0 8px; padding-left: 16px; }
+  .cl-conv li { margin-bottom: 3px; }
+  .cl-p { margin: 0; }
+  .cl-reply { flex: none; display: flex; gap: 10px; align-items: center; margin: 0 10% 4px; padding: 7px 12px; border: 1px solid #dedad0; border-radius: 12px; background: #fff; color: #5b5a56; }
+  .cl-reply .ph { color: #9a978f; }
+  .cl-foot { flex: none; margin: 0 0 6px; text-align: center; color: #8a877f; font-size: 8.5px; }
+
+  /* WhatsApp: rail, chat list, conversation */
+  .wa { background: #fff; color: #111b21; border-color: rgba(0, 0, 0, .25); flex-direction: row; font-size: 10px; }
+  .wa-rail { width: 16%; flex: none; background: #f7f5f3; padding: 6px 6px; display: flex; flex-direction: column; overflow: hidden; }
+  .wa-rail p { margin: 0; padding: 4px 6px; border-radius: 8px; display: flex; justify-content: space-between; white-space: nowrap; }
+  .wa-rail p.on { background: #e9e7e4; }
+  .wa-rail .sec { color: #667781; margin-top: 8px; font-size: 9px; }
+  .wa-rail .you { margin-top: auto; justify-content: flex-start; gap: 6px; }
+  .wa-rail .you b { width: 14px; height: 14px; border-radius: 50%; background: #f1d9a8; }
+  .wa-list { width: 30%; flex: none; border-right: 1px solid #e9edef; padding: 6px 8px; overflow: hidden; }
+  .wa-hd { display: flex; justify-content: space-between; align-items: center; margin: 0 0 6px; }
+  .wa-hd .plus { width: 18px; height: 18px; border-radius: 50%; background: #1daa61; color: #fff; display: inline-flex; align-items: center; justify-content: center; }
+  .wa-search { margin: 0 0 6px; padding: 4px 10px; border-radius: 14px; border: 1px solid #d1d7db; color: #667781; }
+  .wa-item { display: flex; gap: 8px; align-items: center; margin: 0; padding: 6px; border-radius: 8px; border-bottom: 1px solid #f0f2f5; }
+  .wa-item.on { background: #f0f2f5; }
+  .wa-item b { width: 24px; height: 24px; border-radius: 50%; flex: none; }
+  .wa-item span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .wa-item small, .wa-ch small { color: #667781; font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wa-item em { font-style: normal; color: #667781; font-size: 8.5px; align-self: flex-start; }
+  .wa-chat { flex: 1; display: flex; flex-direction: column; min-width: 0;
+    background: #efeae2 radial-gradient(circle at 20% 30%, rgba(0,0,0,.03) 0 6px, transparent 7px) 0 0 / 38px 38px; }
+  .wa-ch { flex: none; display: flex; gap: 8px; align-items: center; margin: 0; padding: 6px 10px; background: #fff; border-bottom: 1px solid #e9edef; }
+  .wa-ch b { width: 22px; height: 22px; border-radius: 50%; background: #cfe3f7; flex: none; }
+  .wa-ch span { display: flex; flex-direction: column; }
+  .wa-acts { color: #54656f; letter-spacing: 6px; }
+  .wa-msgs { flex: 1; overflow: hidden; padding: 8px 12px; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; }
+  .wa-msgs p { margin: 0; }
+  .call { align-self: flex-start; display: flex; gap: 8px; align-items: center; background: #fff; padding: 6px 10px; border-radius: 8px; box-shadow: 0 1px .5px rgba(0,0,0,.13); }
+  .call span { display: flex; flex-direction: column; } .call small { color: #667781; font-size: 9px; }
+  .wa-msgs em { font-style: normal; color: #667781; font-size: 8px; margin-left: 8px; align-self: flex-end; }
+  .wa-day { align-self: center; background: #fff; padding: 2px 10px; border-radius: 6px; font-size: 9px; font-weight: 600; box-shadow: 0 1px .5px rgba(0,0,0,.13); }
+  .out { align-self: flex-end; display: flex; align-items: flex-end; background: #d9fdd3; padding: 5px 8px; border-radius: 8px; box-shadow: 0 1px .5px rgba(0,0,0,.13); }
+  .out u { color: #027eb5; }
+  .wa-input { flex: none; display: flex; gap: 8px; align-items: center; margin: 0; padding: 6px 10px; background: #f0f2f5; }
+  .wa-input .box { flex: 1; height: 20px; background: #fff; border-radius: 10px; }
+  .wa-input .mic { width: 22px; height: 22px; border-radius: 50%; background: #1daa61; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; }
+
+  /* Docker Desktop: blue header, light body */
+  .dk { background: #fff; color: #17191c; border-color: rgba(0, 0, 0, .3); font-size: 9.5px; }
+  .dk-top { flex: none; display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: #1d4fd8; color: #fff; }
+  .dk-brand { font-size: 13px; font-weight: 500; letter-spacing: -.01em; }
+  .dk-badge { background: #173fae; border-radius: 9px; padding: 2px 7px; font-size: 8px; font-weight: 600; letter-spacing: .04em; }
+  .dk-search { width: 30%; display: flex; justify-content: space-between; align-items: center; background: #3a68e0; border-radius: 4px; padding: 3px 8px; color: #dfe7ff; }
+  .dk-search kbd { all: unset; border: 1px solid #c8d6ff; border-radius: 3px; padding: 0 3px; font-size: 8px; }
+  .dk-icons { color: #e8eeff; }
+  .dk-sign { background: #fff; color: #17191c; border-radius: 4px; padding: 3px 9px; font-weight: 600; }
+  .dk-body { flex: 1; display: flex; min-height: 0; }
+  .dk-side { width: 18%; flex: none; background: #f4f4f6; padding: 8px 6px; overflow: hidden; }
+  .dk-side p { margin: 0 0 2px; padding: 4px 8px; border-radius: 3px; display: flex; gap: 8px; align-items: center; white-space: nowrap; }
+  .dk-side p i { width: 9px; height: 9px; border: 1.3px solid #5a5f66; border-radius: 2px; flex: none; }
+  .dk-side p.on { background: #dde5f9; }
+  .dk-side .beta { background: #1d4fd8; color: #fff; border-radius: 6px; padding: 0 4px; font-size: 7px; }
+  .dk-side hr { border: 0; border-top: 1px solid #e0e0e4; margin: 6px 0; }
+  .dk-main { flex: 1; min-width: 0; padding: 10px 14px; display: flex; flex-direction: column; overflow: hidden; }
+  .dk-h { margin: 0 0 10px; font-size: 12px; font-weight: 600; }
+  .dk-h u, .dk-stats u { color: #1d4fd8; font-size: 9px; font-weight: 400; margin-left: 8px; }
+  .dk-stats { display: flex; gap: 10%; align-items: flex-start; margin-bottom: 10px; }
+  .dk-stats p { margin: 0; display: flex; flex-direction: column; gap: 3px; }
+  .dk-stats b { color: #2e7d64; font-size: 12px; font-weight: 500; }
+  .dk-stats small { color: #6c7178; font-size: 8.5px; }
+  .dk-stats u { margin-left: auto; }
+  .dk-tools { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; }
+  .dk-in { width: 34%; border: 1px solid #b9bec5; border-radius: 3px; padding: 3px 8px; color: #8a8f96; }
+  .tg { width: 18px; height: 9px; border-radius: 5px; background: #b9bec5; position: relative; }
+  .tg i { position: absolute; left: 1px; top: 1px; width: 7px; height: 7px; border-radius: 50%; background: #fff; }
+  .dk-table p { display: grid; grid-template-columns: 14px 1.1fr .8fr 1.5fr 1.4fr 1.6fr 1fr .9fr; align-items: center; margin: 0; padding: 5px 4px; border-bottom: 1px solid #e6e7ea; white-space: nowrap; }
+  .dk-table p span { overflow: hidden; text-overflow: ellipsis; padding-right: 6px; }
+  .dk-table .th { font-weight: 600; border-bottom-color: #cfd2d6; }
+  .dk-table .dot { width: 7px; height: 7px; border-radius: 50%; background: #2e7d64; padding: 0 !important; }
+  .dk-table .nm { text-decoration: underline dashed #999; text-underline-offset: 2px; }
+  .dk-table .im, .dk-table .pt { color: #1d4fd8; }
+  .dk-table .act { display: flex; align-items: center; gap: 8px; }
+  .dk-table .stop { width: 8px; height: 8px; background: #1d4fd8; border-radius: 2px; }
+  .dk-table .del { font-style: normal; color: #d1242f; }
+  .dk-count { margin: auto 0 0; text-align: right; color: #17191c; }
+  .dk-status { flex: none; display: flex; gap: 18px; margin: 0; padding: 4px 10px; border-top: 1px solid #e6e7ea; background: #fafafb; color: #4a4f55; font-size: 8.5px; }
+  .dk-status .run { color: #2e7d64; }
+
+  /* Finder: list view */
+  .fd { background: #fff; color: #1d1d1f; border-color: rgba(0, 0, 0, .3); flex-direction: row; font-size: 9.5px; }
+  .fd-side { width: 16%; flex: none; background: #f2f1f6; padding: 6px 8px; overflow: hidden; }
+  .fd-side p { margin: 0; padding: 2px 6px; border-radius: 5px; white-space: nowrap; display: flex; gap: 6px; align-items: center; }
+  .fd-side p.on { background: #dcdce1; font-weight: 600; }
+  .fd-side .sec { color: #86868b; font-size: 8.5px; font-weight: 600; margin-top: 6px; }
+  .fd-side p b { width: 8px; height: 8px; border-radius: 50%; }
+  .fd-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .fd-top { flex: none; display: flex; align-items: center; gap: 10px; margin: 0; padding: 6px 10px; }
+  .fd-top b { font-size: 11px; }
+  .fd-nav { color: #86868b; letter-spacing: 4px; border: 1px solid #e3e3e8; border-radius: 10px; padding: 1px 8px; }
+  .fd-views { display: flex; gap: 2px; border: 1px solid #e3e3e8; border-radius: 10px; padding: 1px 3px; }
+  .fd-views i { font-style: normal; padding: 0 5px; border-radius: 6px; color: #444; }
+  .fd-views i.on { background: #e8e8ed; }
+  .fd-acts { color: #444; letter-spacing: 3px; }
+  .fd-search { width: 22%; border: 1px solid #e3e3e8; border-radius: 10px; padding: 2px 8px; color: #86868b; }
+  .fd-tabs { flex: none; display: flex; gap: 4px; margin: 0 10px 4px; padding: 2px; background: #ececef; border-radius: 9px; align-items: center; }
+  .fd-tabs span { flex: 1; text-align: center; padding: 2px; border-radius: 7px; color: #86868b; }
+  .fd-tabs span.on { background: #fff; color: #1d1d1f; }
+  .fd-tabs em { font-style: normal; padding: 0 6px; }
+  .fd-list { flex: 1; overflow: hidden; padding: 0 8px; }
+  .fd-list p { display: grid; grid-template-columns: 3fr .8fr 1.1fr 1.5fr; margin: 0; padding: 2.5px 6px; border-radius: 4px; white-space: nowrap; }
+  .fd-list p span { overflow: hidden; text-overflow: ellipsis; padding-right: 8px; }
+  .fd-list p span:nth-child(2) { text-align: right; }
+  .fd-list p:nth-child(even):not(.th) { background: #f4f5f5; }
+  .fd-list .th { color: #86868b; border-bottom: 1px solid #e3e3e8; border-radius: 0; margin-bottom: 2px; }
+  .fd-list p.sel { background: #2f6fe4 !important; color: #fff; }
+  .fd-list .nm { display: flex; align-items: center; gap: 5px; }
+  .fd-list .tw { width: 8px; font-style: normal; color: #86868b; }
+  .fd-list .ind { width: 20px; }
+  .fd-list .ic { width: 10px; height: 11px; border-radius: 1.5px; background: #eceff3; border: 1px solid #d0d4da; flex: none; }
+  .fd-list .ic.dir { background: #5aa9f0; border-color: #3a8de0; height: 9px; }
+  .fd-list .ic.mov { background: #222; border-color: #222; }
+  .fd-list .ic.img { background: linear-gradient(135deg, #f1c9a5, #b9d4ef); }
+  .fd-list .ic.pdf { background: #fff; border-color: #e46f62; }
+
+  /* Google Chat */
+  .gc { background: #f6f8fc; color: #1f1f1f; border-color: rgba(0, 0, 0, .25); font-size: 9.5px; }
+  .gc-bar { flex: none; display: flex; align-items: center; gap: 10px; margin: 0; padding: 4px 10px; background: #e9eef6; color: #444; }
+  .gc-top { flex: none; display: flex; align-items: center; gap: 12px; margin: 0; padding: 6px 10px; }
+  .gc-menu { color: #444; font-size: 11px; }
+  .gc-logo { display: flex; align-items: center; gap: 6px; font-size: 14px; color: #444; width: 16%; }
+  .gc-logo i { width: 14px; height: 11px; border-radius: 4px 4px 4px 1px; background: #34a853; }
+  .gc-search { flex: 0 1 44%; background: #e9eef6; border-radius: 14px; padding: 5px 12px; color: #555; }
+  .gc-st { display: flex; align-items: center; gap: 3px; background: #e9eef6; border-radius: 10px; padding: 2px 7px; }
+  .gc-st i { width: 6px; height: 6px; border-radius: 50%; background: #1e8e3e; }
+  .gc-ic { color: #444; }
+  .gc-av { width: 18px; height: 18px; border-radius: 50%; background: #5f6368; color: #fff; font-size: 9px; display: inline-flex; align-items: center; justify-content: center; }
+  .gc-body { flex: 1; display: flex; min-height: 0; }
+  .gc-side { width: 22%; flex: none; padding: 2px 8px; overflow: hidden; }
+  .gc-side p { margin: 0; white-space: nowrap; overflow: hidden; }
+  .gc-new { display: inline-block !important; background: #fff; border-radius: 10px; padding: 6px 12px; margin-bottom: 8px !important; box-shadow: 0 1px 3px rgba(0, 0, 0, .2); }
+  .gc-dm, .gc-space { display: flex; align-items: center; gap: 8px; padding: 3px 8px; border-radius: 12px; }
+  .gc-dm b, .gc-space b { width: 14px; height: 14px; border-radius: 50%; color: #fff; font-size: 7.5px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+  .gc-space b { background: #e3e7ee; color: #5f6368; }
+  .gc-space.on { background: #d3e3fd; color: #0b57d0; }
+  .gc-space.unread { font-weight: 700; }
+  .gc-space .pin { font-style: normal; color: #777; }
+  .gc-space .dot { width: 6px; height: 6px; border-radius: 50%; background: #0b57d0; }
+  .gc-sec { display: flex; justify-content: space-between; padding: 6px 4px 3px; font-weight: 500; }
+  .gc-main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: #fff; border-radius: 12px; margin: 0 6px 6px 0; }
+  .gc-head { flex: none; display: flex; align-items: center; gap: 8px; margin: 0; padding: 7px 12px; border-bottom: 1px solid #eef0f3; font-size: 11px; }
+  .gc-sp { width: 18px; height: 18px; border-radius: 6px; background: #e6f4ea; color: #1e8e3e; font-size: 9px; display: inline-flex; align-items: center; justify-content: center; }
+  .gc-tools { font-size: 9.5px; letter-spacing: 4px; background: #f0f4f9; border-radius: 10px; padding: 2px 8px; }
+  .gc-msgs { flex: 1; overflow: hidden; padding: 8px 14% 4px 8%; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; }
+  .gc-sys { margin: 0; text-align: center; color: #5f6368; }
+  .gc-msg { display: flex; gap: 10px; }
+  .gc-hook { font-style: normal; font-size: 13px; color: #333; }
+  .gc-meta { margin: 0 0 3px; display: flex; gap: 6px; align-items: center; color: #5f6368; font-size: 8.5px; }
+  .gc-meta b { color: #1f1f1f; font-size: 9.5px; }
+  .gc-meta .app { background: #e9eef6; border-radius: 3px; padding: 0 3px; }
+  .gc-card { background: #f0f4f9; border-radius: 12px; padding: 6px 10px; }
+  .gc-card p { margin: 0; }
+  .gc-card .led { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #d93025; margin-right: 5px; vertical-align: -1px; }
+  .gc-card .led.ok { background: #1e8e3e; }
+  .gc-card u { color: #0b57d0; }
+  .gc-input { flex: none; display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 12px 8px; }
+  .gc-input .plus { width: 20px; height: 20px; border-radius: 10px; background: #d3e3fd; color: #0b57d0; display: inline-flex; align-items: center; justify-content: center; }
+  .gc-input .box { flex: 1; background: #f0f4f9; border-radius: 14px; padding: 5px 12px; color: #5f6368; }
+  .gc-input .send { color: #9aa0a6; }
+  .gc-rail { width: 22px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 10px; padding-top: 6px; color: #5f6368; }
+  .gc-rail b { width: 12px; height: 12px; border-radius: 3px; color: #fff; font-size: 6px; display: inline-flex; align-items: center; justify-content: center; }
+
+  /* iTerm: dark, tab bar with sessions */
+  .it { background: #2b2d31; color: #e6e6e6; border-color: #111; }
+  .it-bar { flex: none; display: flex; align-items: center; gap: 10px; margin: 0; padding: 4px 10px; background: #2e3035; }
+  .it-bar .dim, .gh-bar .dim { color: #888; }
+  .it-tabs { flex: none; display: flex; gap: 3px; margin: 0; padding: 3px 6px; background: #232428; overflow: hidden; }
+  .it-tab { display: flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 6px; color: #ccc; font-size: 9px; white-space: nowrap; }
+  .it-tab.on { background: #3a3d44; }
+  .it-tab b { color: #d97757; }
+  .it-tab span { display: flex; flex-direction: column; line-height: 1.1; }
+  .it-tab small { color: #999; font-size: 7.5px; }
+  .it-tab .ok { width: 5px; height: 5px; border-radius: 50%; background: #3ccf6a; }
+  .it-tab em { font-style: normal; color: #888; }
+  .it-plus { color: #aaa; padding: 0 6px; }
+  .it-mode { flex: none; display: flex; gap: 12px; align-items: center; margin: 0; padding: 4px 8px; background: #2b2d31; border-bottom: 1px solid #3a3d44; font-size: 9px; color: #ddd; }
+  .it-mode .on { background: #2f6fe4; color: #fff; border-radius: 4px; padding: 2px 8px; }
+  .it-term, .gh-term { font: 10.5px/1.55 Menlo, monospace; color: #e6e6e6; white-space: pre; margin: 0; padding: 8px 12px; background: #2b2d31; overflow: hidden; }
+  .it-term .d, .gh-term .d { color: #8b8f98; } .it-term .p, .gh-term .p { color: #ccc; } .it-term .b, .gh-term .b { color: #fff; } .it-term .g { color: #5fd38a; }
+
+  /* Ghostty: dark, with a sidebar of spaces and agents */
+  .gh { background: #282c34; color: #e6e6e6; border-color: #111; }
+  .gh-bar { flex: none; display: flex; align-items: center; gap: 8px; margin: 0; padding: 4px 10px; background: #2c3038; color: #cfd3da; font-weight: 600; font-size: 10px; }
+  .gh-body { flex: 1; display: flex; min-height: 0; }
+  .gh-side { width: 26%; flex: none; padding: 6px 8px; border-right: 1px solid #3a3f4a; font: 10px/1.45 Menlo, monospace; overflow: hidden; }
+  .gh-side p { margin: 0; }
+  .gh-side .h { color: #cfd3da; margin: 2px 0 6px; display: flex; justify-content: space-between; }
+  .gh-side .row { margin-top: 12px; }
+  .gh-side .sp { display: flex; gap: 6px; padding: 2px 4px; color: #c8ccd4; }
+  .gh-side .sp.on { background: #4a505c; color: #fff; font-weight: 700; }
+  .gh-side .sp i { font-style: normal; color: #e5c07b; }
+  .gh-side .sp span { display: flex; flex-direction: column; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .gh-side small { color: #9aa0aa; font-weight: 400; }
+  .gh-term { flex: 1; background: #282c34; }
+  .gh-term .tab { background: #7aa2c8; color: #1d2026; }
+
+  /* Mail: light, three panes */
+  .ml { background: #fff; color: #1d1d1f; border-color: rgba(0, 0, 0, .3); flex-direction: row; font-size: 9.5px; }
+  .ml-side { width: 15%; flex: none; background: #f2f1f6; padding: 6px 8px; overflow: hidden; }
+  .ml-side p { margin: 0; padding: 3px 6px; border-radius: 6px; display: flex; gap: 7px; align-items: center; white-space: nowrap; }
+  .ml-side p i { font-style: normal; color: #2f6fe4; width: 10px; }
+  .ml-side p span { margin-left: auto; color: #86868b; }
+  .ml-side p.on { background: #e3e3e8; font-weight: 600; }
+  .ml-side .tl-row { justify-content: space-between; margin-bottom: 6px; }
+  .ml-side p .tl { margin-left: 0; }
+  .ml-side p .tl i { width: 8px; }
+  .ml-side .sec { color: #86868b; font-size: 8.5px; font-weight: 600; margin-top: 8px; }
+  .ml-side .acct { overflow: hidden; }
+  .ml-btn { border: 1px solid #e3e3e8; border-radius: 10px; padding: 1px 7px; color: #444; white-space: nowrap; }
+  .ml-list { width: 30%; flex: none; border-right: 1px solid #e3e3e8; overflow: hidden; padding: 0 8px; }
+  .ml-head { display: flex; justify-content: space-between; align-items: center; margin: 6px 2px; }
+  .ml-head span:first-child { display: flex; flex-direction: column; }
+  .ml-head small { color: #86868b; font-size: 8px; }
+  .ml-cats { display: flex; gap: 4px; margin: 0 0 4px; }
+  .ml-cats span { background: #f0f0f3; border-radius: 10px; padding: 2px 8px; }
+  .ml-cats span.on { background: #2f6fe4; color: #fff; font-weight: 600; }
+  .ml-msg { position: relative; padding: 5px 4px 5px 14px; border-bottom: 1px solid #ececef; }
+  .ml-msg i { position: absolute; left: 3px; top: 8px; width: 6px; height: 6px; border-radius: 50%; }
+  .ml-msg i.dot { background: #2f6fe4; }
+  .ml-msg p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ml-msg p:first-of-type { display: flex; justify-content: space-between; }
+  .ml-msg p:first-of-type span { color: #86868b; font-size: 8.5px; }
+  .ml-msg .subj { font-weight: 500; }
+  .ml-msg .pre { color: #86868b; }
+  .ml-read { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .ml-tools { display: flex; gap: 6px; align-items: center; margin: 0; padding: 6px 8px; overflow: hidden; }
+  .ml-search { width: 26%; border: 1px solid #e3e3e8; border-radius: 10px; padding: 2px 8px; color: #86868b; }
+  .ml-empty { flex: 1; display: flex; align-items: center; justify-content: center; margin: 0; color: #b0b0b5; font-size: 15px; }
+
+  /* Slack: aubergine */
+  .sk { background: #3f0e40; color: #fff; border-color: #1a051a; font-size: 9.5px; }
+  .sk .dim { color: #d8c8d8; }
+  .sk-bar { flex: none; display: flex; align-items: center; gap: 10px; margin: 0; padding: 4px 10px; }
+  .sk-search { flex: 0 1 48%; background: rgba(255, 255, 255, .18); border-radius: 6px; padding: 3px 10px; color: #eee; }
+  .sk-body { flex: 1; display: flex; min-height: 0; }
+  .sk-rail { width: 46px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 4px; }
+  .sk-rail .ws { width: 22px; height: 22px; border-radius: 6px; background: #bbb; color: #333; display: flex; align-items: center; justify-content: center; }
+  .sk-rail p { margin: 0; display: flex; flex-direction: column; align-items: center; font-size: 7.5px; }
+  .sk-rail p i { font-style: normal; width: 20px; height: 20px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 10px; }
+  .sk-rail p.on i { background: rgba(255, 255, 255, .2); }
+  .sk-side { width: 19%; flex: none; background: #4a154b; border-radius: 8px 0 0 0; padding: 6px 8px; overflow: hidden; }
+  .sk-side p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sk-team { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px !important; }
+  .sk-team span { font-size: 9px; color: #d8c8d8; }
+  .sk-find { background: rgba(255, 255, 255, .1); border-radius: 6px; padding: 3px 8px; color: #d8c8d8; margin-bottom: 6px !important; }
+  .sk-side .ch { padding: 2px 8px; color: #d8c8d8; border-radius: 6px; }
+  .sk-side .ch.bold, .sk-side .dm.bold { color: #fff; font-weight: 700; }
+  .sk-side .ch.on { background: #f9edff; color: #3f0e40; }
+  .sk-sec { margin-top: 8px !important; color: #d8c8d8; padding: 2px 4px; }
+  .sk-side .dm { display: flex; align-items: center; gap: 6px; padding: 2px 8px; color: #d8c8d8; }
+  .sk-side .dm b { width: 12px; height: 12px; border-radius: 3px; font-size: 7px; color: #fff; display: inline-flex; align-items: center; justify-content: center; }
+  .sk-side .badge { margin-left: auto; background: #cd2553; border-radius: 8px; padding: 0 5px; font-size: 8px; }
+  .sk-main { flex: 1; min-width: 0; background: #fff; color: #1d1c1d; display: flex; flex-direction: column; }
+  .sk-head { flex: none; display: flex; align-items: center; margin: 0; padding: 6px 12px 2px; font-size: 11px; }
+  .sk-head .dim, .sk-th .dim { color: #616061; font-size: 9px; }
+  .sk-tabs { flex: none; display: flex; gap: 12px; margin: 0; padding: 2px 12px 0; border-bottom: 1px solid #e8e8e8; color: #616061; }
+  .sk-tabs span { padding-bottom: 3px; }
+  .sk-tabs span.on { color: #1d1c1d; font-weight: 600; border-bottom: 2px solid #4a154b; }
+  .sk-msgs { flex: 1; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; padding: 4px 12px; gap: 5px; }
+  .sk-day { margin: 0; text-align: center; border-top: 1px solid #e8e8e8; height: 0; overflow: visible; }
+  .sk-day span { position: relative; top: -7px; background: #fff; border: 1px solid #e0e0e0; border-radius: 10px; padding: 1px 8px; font-size: 8.5px; font-weight: 600; }
+  .sk-new { margin: 0; border-top: 1px solid #e01e5a; text-align: right; height: 0; }
+  .sk-new span { position: relative; top: -7px; background: #fff; color: #e01e5a; font-size: 8.5px; font-weight: 600; padding-left: 4px; }
+  .sk-msg { display: flex; gap: 8px; }
+  .sk-msg p { margin: 0; }
+  .sk-msg small { color: #616061; margin-left: 6px; font-size: 8px; }
+  .sk-msg em { font-style: normal; background: #eee; color: #616061; font-size: 7px; padding: 0 3px; border-radius: 2px; margin-left: 4px; }
+  .sk-msg .av { width: 20px; height: 20px; border-radius: 5px; flex: none; color: #fff; font-size: 9px; display: flex; align-items: center; justify-content: center; }
+  .sk-msg .rep { display: flex; gap: 3px; align-items: center; margin-top: 2px; }
+  .sk-msg .av.s { width: 11px; height: 11px; border-radius: 3px; }
+  .sk-msg u { color: #1264a3; text-decoration: none; font-weight: 600; margin-left: 3px; }
+  .sk-card { margin-top: 3px; border: 1px solid #e0e0e0; border-radius: 6px; padding: 4px 8px; display: flex; flex-direction: column; }
+  .sk-card span { color: #454245; } .sk-card small { color: #616061; }
+  .sk-input { flex: none; margin: 4px 12px 8px; border: 1px solid #bbb; border-radius: 6px; }
+  .sk-input p { margin: 0; padding: 3px 8px; display: flex; }
+  .sk-input .fmt { color: #888; font-size: 8.5px; }
+  .sk-input .fmt:first-child { background: #f8f8f8; border-radius: 6px 6px 0 0; }
+  .sk-input .ph { color: #888; }
+  .sk-thread { width: 28%; flex: none; background: #fff; color: #1d1c1d; border-left: 1px solid #e8e8e8; padding: 0 10px; display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
+  .sk-th { display: flex; justify-content: space-between; margin: 8px 0 4px; font-size: 11px; }
+  .sk-count { margin: 0; color: #616061; border-bottom: 1px solid #e8e8e8; padding-bottom: 3px; }
+  .sk-thread .sk-msg.hl { background: #fef9ec; margin: 0 -10px; padding: 4px 10px; }
+  .sk-input.sm { margin: 4px 0; }
+
+  /* VS Code: dark, floats on workspace 2 */
+  .vs { background: #1f1f1f; color: #ccc; border-color: #000; font-size: 9px; }
+  .vs-bar { flex: none; display: flex; align-items: center; gap: 10px; margin: 0; padding: 4px 10px; background: #181818; }
+  .vs .dim { color: #888; }
+  .vs-cmd { flex: 0 1 40%; background: #2a2a2a; border: 1px solid #3a3a3a; border-radius: 5px; padding: 2px 10px; color: #aaa; }
+  .vs-body { flex: 1; display: flex; min-height: 0; }
+  .vs-act { width: 22px; flex: none; background: #181818; display: flex; flex-direction: column; align-items: center; gap: 9px; padding-top: 6px; }
+  .vs-act i { font-style: normal; color: #858585; font-size: 11px; }
+  .vs-act i.on { color: #fff; }
+  .vs-tree { width: 30%; flex: none; background: #181818; border-right: 1px solid #2b2b2b; overflow: hidden; }
+  .vs-tree p { margin: 0; padding: 1.5px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vs-tree .h { text-transform: uppercase; font-size: 8px; display: flex; justify-content: space-between; padding: 5px 8px; }
+  .vs-tree .h.vs-out { border-top: 1px solid #2b2b2b; margin-top: 6px; }
+  .vs-tree p.on { background: #37373d; color: #fff; }
+  .vs-tree p.mov { color: #c586c0; }
+  .vs-ed { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .vs-tabs { flex: none; display: flex; margin: 0; background: #181818; overflow: hidden; }
+  .vs-tabs span { padding: 4px 10px; border-right: 1px solid #2b2b2b; color: #999; white-space: nowrap; }
+  .vs-tabs span.on { background: #1f1f1f; color: #fff; border-top: 1px solid #0078d4; }
+  .vs-crumbs { flex: none; margin: 0; padding: 2px 10px; color: #999; font-size: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vs-code { flex: 1; margin: 0; padding: 4px 0; font: 9px/1.6 Menlo, monospace; overflow: hidden; white-space: pre; }
+  .vs-code .ln { display: block; }
+  .vs-code em { display: inline-block; width: 26px; padding-right: 10px; text-align: right; font-style: normal; color: #6e7681; }
+  .vs-code .h { color: #569cd6; font-weight: 700; }
+  .vs-status { flex: none; display: flex; gap: 12px; margin: 0; padding: 2px 10px; background: #0078d4; color: #fff; font-size: 8px; }
+
+  /* Viber: light, purple */
+  .vb { background: #fff; color: #1d1d1f; border-color: rgba(0, 0, 0, .3); font-size: 9.5px; }
+  .vb .dim { color: #888; }
+  .vb-bar { flex: none; display: flex; align-items: center; gap: 10px; margin: 0; padding: 4px 10px; border-bottom: 1px solid #eee; }
+  .vb-body { flex: 1; display: flex; min-height: 0; }
+  .vb-side { width: 24%; flex: none; border-right: 1px solid #eee; padding: 6px; overflow: hidden; }
+  .vb-side p { margin: 0; }
+  .vb-search { display: flex; gap: 6px; } .vb-search span { flex: 1; background: #f2f2f5; border-radius: 10px; padding: 3px 8px; color: #999; } .vb-search i { font-style: normal; color: #7360f2; }
+  .vb-chats { display: flex; gap: 5px; align-items: center; margin: 8px 2px 5px !important; font-size: 11px; }
+  .vb-chats .n { background: #7360f2; color: #fff; border-radius: 8px; padding: 0 5px; font-size: 8px; }
+  .vb-filters { display: flex; gap: 4px; margin-bottom: 5px !important; }
+  .vb-filters span { background: #f2f2f5; border-radius: 10px; padding: 2px 7px; }
+  .vb-filters span.on { background: #fff; border: 1px solid #7360f2; color: #7360f2; }
+  .vb-row { display: flex; gap: 7px; padding: 4px; border-radius: 8px; }
+  .vb-row.on { background: #eeebfe; }
+  .vb-row .av, .vb-head .av { width: 22px; height: 22px; border-radius: 50%; flex: none; color: #fff; font-size: 9px; display: flex; align-items: center; justify-content: center; }
+  .vb-row > div { flex: 1; min-width: 0; }
+  .vb-row p { display: flex; justify-content: space-between; white-space: nowrap; overflow: hidden; }
+  .vb-row small { color: #7360f2; font-size: 8px; }
+  .vb-row .last { color: #777; }
+  .vb-row .badge { background: #7360f2; color: #fff; border-radius: 8px; padding: 0 5px; font-size: 8px; }
+  .vb-row .badge.muted { background: #aaa; }
+  .vb-main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: #f6f4f0; }
+  .vb-nav, .vb-head { flex: none; display: flex; align-items: center; gap: 8px; margin: 0; padding: 4px 10px; background: #fff; color: #888; }
+  .vb-head { color: #1d1d1f; font-size: 12px; border-bottom: 1px solid #eee; }
+  .vb-head .av { background: #7360f2; }
+  .vb-tip { flex: none; display: flex; margin: 0; padding: 5px 10px; background: linear-gradient(90deg, #4fb5e6, #7360f2); color: #fff; }
+  .vb-msgs { flex: 1; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-end; gap: 5px; padding: 6px 10px; }
+  .vb-msg { max-width: 72%; background: #7360f2; color: #fff; border-radius: 12px; padding: 6px 10px; }
+  .vb-msg p { margin: 0 0 5px; white-space: pre-wrap; }
+  .vb-msg small { display: block; text-align: right; opacity: .8; font-size: 8px; }
+  .vb-input { flex: none; display: flex; align-items: center; margin: 0; padding: 5px 10px; background: #fff; color: #888; }
+  .vb-input span { flex: 1; } .vb-input b { width: 20px; height: 20px; border-radius: 50%; background: #7360f2; display: flex; align-items: center; justify-content: center; font-size: 9px; }
+  .vb-info { width: 20%; flex: none; border-left: 1px solid #eee; overflow: hidden; }
+  .vb-cover { height: 30%; background: linear-gradient(180deg, #5b48e0, #2b2457); color: #fff; display: flex; flex-direction: column; justify-content: space-between; padding: 8px 10px; }
+  .vb-cover b { align-self: center; margin-top: 10px; font-size: 18px; }
+  .vb-cover p { margin: 0; display: flex; justify-content: space-between; }
+  .vb-info .row { display: flex; justify-content: space-between; align-items: center; margin: 0; padding: 6px 10px; border-bottom: 1px solid #eee; color: #888; }
+  .vb-info .row b { color: #1d1d1f; font-weight: 400; } .vb-info .row u { color: #7360f2; text-decoration: none; }
+  .vb-info .row.red { color: #e0245e; }
+  .vb-info .sw { width: 18px; height: 9px; border-radius: 5px; border: 1px solid #bbb; }
+  .vb-media { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 0 10px 6px; }
+  .vb-media i { aspect-ratio: 1; border-radius: 3px; background: linear-gradient(135deg, #3a3d44, #9aa3b5); }
+
+  /* Calendar: light, day view */
+  .ca { background: #fff; color: #1d1d1f; border-color: rgba(0, 0, 0, .3); flex-direction: row; font-size: 9.5px; }
+  .ca-side { width: 16%; flex: none; background: #f2f1f6; padding: 6px 8px; overflow: hidden; display: flex; flex-direction: column; }
+  .ca-side p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ca-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px !important; }
+  .ca-btn { border: 1px solid #e3e3e8; background: #fff; border-radius: 10px; padding: 1px 7px; color: #333; white-space: nowrap; }
+  .ca-side .sec { color: #86868b; font-size: 8.5px; font-weight: 600; margin: 8px 0 3px; }
+  .cal-row { display: flex; gap: 6px; align-items: center; padding: 2px 0; }
+  .cal-row b { width: 10px; height: 10px; border-radius: 3px; color: #fff; font-size: 7px; display: inline-flex; align-items: center; justify-content: center; }
+  .ca-mini-h { margin-top: auto !important; text-align: center; color: #555; padding: 4px 0; }
+  .ca-mini { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 7.5px; row-gap: 3px; }
+  .ca-mini b { color: #86868b; font-weight: 500; }
+  .ca-mini i { font-style: normal; } .ca-mini i.dim { color: #b0b0b5; }
+  .ca-mini i.today { background: #ff3b30; color: #fff; border-radius: 50%; font-weight: 700; }
+  .ca-main { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 0 0 4px 8px; }
+  .ca-tools { display: flex; align-items: center; margin: 5px 0; }
+  .ca-seg { display: flex; border: 1px solid #e3e3e8; border-radius: 10px; padding: 1px; }
+  .ca-seg span { padding: 1px 10px; border-radius: 8px; } .ca-seg span.on { background: #ececef; }
+  .ca-date { margin: 0; font-size: 17px; display: flex; flex-direction: column; line-height: 1.2; }
+  .ca-date small { font-size: 11px; }
+  .ca-allday { margin: 2px 0 0; color: #86868b; font-size: 8px; border-bottom: 2px solid #e3e3e8; padding: 2px 0 3px 6px; }
+  .ca-grid { flex: 1; position: relative; margin-top: 4px; }
+  .ca-grid .hr { position: absolute; left: 0; right: 0; margin: 0; border-top: 1px solid #ececef; }
+  .ca-grid .hr span { position: relative; top: -6px; background: #fff; color: #86868b; font-size: 8px; padding-right: 4px; }
+  .ca-ev { position: absolute; border-left: 2.5px solid; border-radius: 3px; padding: 2px 5px; overflow: hidden; display: flex; flex-direction: column; }
+  .ca-ev b { font-size: 8.5px; } .ca-ev small { font-size: 7.5px; }
+  .ca-ev i { position: absolute; right: 4px; top: 2px; font-style: normal; font-size: 8px; opacity: .7; }
+  .ca-ev.orange { background: #fdebd3; border-color: #ff9500; color: #8a4b00; }
+  .ca-ev.blue { background: #e6f2fb; border-color: #78b8e8; color: #2c5d82; }
+  .ca-ev.pink { background: #fbe9f0; border-color: #e3789e; color: #8a3a58; }
+  .ca-ev.purple { background: #f3e8fb; border-color: #c644fc; color: #6b2a8a; }
+  .ca-ev.striped { background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, .55) 0 4px, transparent 4px 8px); }
+  .ca-now { position: absolute; left: 40px; right: 0; margin: 0; border-top: 1.5px solid #ff3b30; }
+  .ca-now span { position: absolute; left: -24px; top: -7px; background: #ff3b30; color: #fff; border-radius: 6px; padding: 0 3px; font-size: 7.5px; font-weight: 700; }
+  .ca-right { width: 22%; flex: none; background: #f7f7f9; padding: 6px 10px; display: flex; flex-direction: column; }
+  .ca-nav { display: flex; justify-content: flex-end; gap: 4px; margin: 0 0 8px; }
+  .ca-right .ca-mini { font-size: 8px; row-gap: 4px; }
+  .ca-none { flex: 1; display: flex; align-items: center; justify-content: center; margin: 0; color: #b0b0b5; font-size: 12px; }
+
+  /* Telegram: rounded panels over a green wallpaper */
+  .tgm { background: #b9d09a; color: #1d1d1f; border-color: rgba(0, 0, 0, .3); font-size: 9.5px; }
+  .tg-bar { flex: none; margin: 0; padding: 5px 10px 10px; background: #f5f5f7; }
+  .tg-body { flex: 1; display: flex; gap: 6px; padding: 6px; min-height: 0;
+    background: radial-gradient(circle at 30% 20%, #d6e4a6, transparent 60%), radial-gradient(circle at 70% 80%, #8fbf8a, transparent 60%), #b9d09a; }
+  .tg-list { width: 24%; flex: none; background: #fff; border-radius: 12px; padding: 6px; overflow: hidden; position: relative; }
+  .tg-list p { margin: 0; }
+  .tg-title { display: flex; align-items: center; font-size: 11px; margin-bottom: 4px !important; }
+  .tg-title i { font-style: normal; color: #3390ec; }
+  .tg-search { border: 1px solid #e4e4e4; border-radius: 12px; padding: 3px; text-align: center; color: #999; margin-bottom: 4px !important; }
+  .tg-row { display: flex; gap: 7px; padding: 4px; border-radius: 8px; }
+  .tg-row.on { background: #3e88f7; color: #fff; }
+  .tg-row .av, .tgm .av { width: 22px; height: 22px; border-radius: 50%; flex: none; color: #fff; font-size: 9px; display: flex; align-items: center; justify-content: center; }
+  .tg-row > div { flex: 1; min-width: 0; }
+  .tg-row p { display: flex; justify-content: space-between; white-space: nowrap; overflow: hidden; }
+  .tg-row small { color: #999; font-size: 8px; } .tg-row.on small, .tg-row.on .last { color: #fff; }
+  .tg-row .last { color: #777; overflow: hidden; text-overflow: ellipsis; }
+  .tg-row .badge { background: #3390ec; color: #fff; border-radius: 8px; padding: 0 5px; font-size: 8px; }
+  .tg-row .badge.muted { background: #b5b5b5; }
+  .tg-tabs { position: absolute; left: 8px; right: 8px; bottom: 6px; display: flex; justify-content: space-around; background: #fff; border-radius: 16px; padding: 4px; box-shadow: 0 2px 8px rgba(0, 0, 0, .15); }
+  .tg-tabs span { padding: 1px 8px; border-radius: 10px; position: relative; }
+  .tg-tabs span.on { background: #e8f1fd; }
+  .tg-tabs em { position: absolute; top: -4px; right: -4px; background: #e53935; color: #fff; border-radius: 6px; font-style: normal; font-size: 6.5px; padding: 0 3px; }
+  .tg-chat { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .tg-top { flex: none; display: flex; gap: 5px; }
+  .tg-top .pill { margin: 0; background: #fff; border-radius: 14px; padding: 3px 8px; display: flex; gap: 6px; align-items: center; white-space: nowrap; overflow: hidden; }
+  .tg-top .pill span { display: flex; flex-direction: column; min-width: 0; }
+  .tg-top .pill small { color: #888; font-size: 8px; overflow: hidden; text-overflow: ellipsis; }
+  .tg-top .pin { flex: 1; border-left: 2px solid #3390ec; }
+  .tg-msgs { flex: 1; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 5px; padding: 6px 4px; }
+  .tg-day { align-self: center; margin: 0; background: rgba(0, 0, 0, .18); color: #fff; border-radius: 10px; padding: 1px 8px; font-size: 8.5px; }
+  .tg-unread { margin: 0; text-align: center; background: rgba(255, 255, 255, .6); color: #777; border-radius: 8px; font-size: 8.5px; }
+  .tg-in { display: flex; gap: 6px; align-items: flex-end; max-width: 70%; }
+  .tg-in p, .tg-out { margin: 0; background: #fff; border-radius: 12px 12px 12px 3px; padding: 4px 8px; display: flex; flex-direction: column; }
+  .tg-in strong { color: #8e5bd6; font-size: 9px; }
+  .tg-out { align-self: flex-end; max-width: 70%; background: #e1fec6; border-radius: 12px 12px 3px 12px; }
+  .tg-out u { color: #2a7ab8; }
+  .tg-out code { font: 8.5px Menlo, monospace; background: none; color: #1d1d1f; padding: 0; }
+  .tgm small { align-self: flex-end; color: #5fa15a; font-size: 7.5px; }
+  .tg-in small { color: #999; }
+  .tgm .quote { display: flex; flex-direction: column; background: #f1eafb; border-left: 2px solid #8e5bd6; border-radius: 4px; padding: 2px 6px; margin: 2px 0; }
+  .tgm .quote b { color: #8e5bd6; }
+  .tg-input { flex: none; display: flex; gap: 5px; margin: 0; }
+  .tg-input .clip { width: 22px; height: 22px; border-radius: 50%; background: #fff; display: flex; align-items: center; justify-content: center; }
+  .tg-input .box { flex: 1; background: #fff; border-radius: 12px; padding: 4px 10px; color: #999; display: flex; justify-content: space-between; }
+  .tg-input i { font-style: normal; }
+  .tg-emoji { width: 20%; flex: none; background: #fff; border-radius: 12px; padding: 6px; overflow: hidden; display: flex; flex-direction: column; position: relative; }
+  .tg-emoji p { margin: 0; }
+  .tg-emoji .cats { font-size: 11px; letter-spacing: 3px; color: #888; }
+  .tg-emoji .srch { background: #f1f1f4; border-radius: 10px; padding: 2px 8px; color: #999; margin: 4px 0 !important; }
+  .tg-emoji .grid { font-size: 13px; line-height: 1.5; letter-spacing: 2px; word-break: break-all; overflow: hidden; flex: 1; }
+  .tg-emoji .foot { position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%); display: flex; gap: 2px; background: #fff; border-radius: 12px; padding: 2px; box-shadow: 0 1px 6px rgba(0, 0, 0, .15); white-space: nowrap; }
+  .tg-emoji .foot span { padding: 1px 6px; border-radius: 10px; } .tg-emoji .foot .on { background: #eee; }
+
+  /* Passwords: light, tiles, list and the selected item */
+  .pw { background: #fff; color: #1d1d1f; border-color: rgba(0, 0, 0, .3); flex-direction: row; font-size: 9.5px; }
+  .pw-btn { border: 1px solid #e3e3e8; border-radius: 10px; padding: 1px 7px; color: #444; white-space: nowrap; background: #fff; }
+  .pw-side { width: 18%; flex: none; background: #f2f1f6; padding: 6px 8px; overflow: hidden; }
+  .pw-side p { margin: 0; }
+  .pw-side .tl-row { justify-content: space-between; }
+  .pw-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 4px; }
+  .pw-tile { background: #e6e5eb; border-radius: 9px; padding: 5px 6px; }
+  .pw-tile.on { background: #2f6fe4; color: #fff; }
+  .pw-tile p { display: flex; justify-content: space-between; align-items: center; }
+  .pw-tile b { width: 14px; height: 14px; border-radius: 50%; color: #fff; font-size: 7px; display: inline-flex; align-items: center; justify-content: center; }
+  .pw-tile span { color: #86868b; font-size: 8px; } .pw-tile.on span { color: #fff; }
+  .pw-tile .n { margin-top: 4px; font-weight: 600; }
+  .pw-side .sec { color: #86868b; font-size: 8.5px; font-weight: 600; margin-top: 10px; }
+  .pw-side .grp { display: flex; justify-content: space-between; padding: 3px 2px; }
+  .pw-side .grp span { color: #86868b; }
+  .pw-list { width: 26%; flex: none; border-right: 1px solid #e3e3e8; padding: 0 6px; overflow: hidden; }
+  .pw-head { display: flex; justify-content: space-between; align-items: center; margin: 6px 2px; }
+  .pw-head > span:first-child { display: flex; flex-direction: column; }
+  .pw-head small { color: #86868b; font-size: 8px; }
+  .pw-row { display: flex; gap: 7px; align-items: center; padding: 5px 6px; border-radius: 7px; border-bottom: 1px solid #f0f0f2; }
+  .pw-row.sel { background: #e4e4e8; border-color: transparent; }
+  .pw-row > b { width: 20px; height: 20px; border-radius: 5px; color: #fff; font-size: 10px; display: flex; align-items: center; justify-content: center; flex: none; }
+  .pw-row > div { flex: 1; min-width: 0; }
+  .pw-row p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pw-row .u { color: #86868b; }
+  .pw-row > i { font-style: normal; font-weight: 700; width: 12px; height: 12px; border-radius: 50%; background: #eee; display: flex; align-items: center; justify-content: center; font-size: 8px; }
+  .pw-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .pw-tools { display: flex; gap: 6px; align-items: center; margin: 0; padding: 6px 8px; }
+  .pw-search { width: 32%; border: 1.5px solid #8bb4f5; border-radius: 10px; padding: 2px 8px; color: #86868b; }
+  .pw-card { margin: 6px auto; width: 78%; background: #f7f7f9; border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; align-items: center; }
+  .pw-logo { width: 34px; height: 34px; border-radius: 8px; background: #24292f; color: #fff; font-size: 16px; display: flex; align-items: center; justify-content: center; }
+  .pw-name { margin: 6px 0 8px; font-size: 15px; font-weight: 700; }
+  .pw-field { align-self: stretch; display: flex; justify-content: space-between; margin: 0; padding: 6px 0; border-top: 1px solid #e8e8ec; }
+  .pw-field .v { color: #6e6e73; }
+  .pw-field .dim { color: #a0a0a5; }
+
+  /* QuickTime Player: a still of the film; the film itself is on the page below the demo */
+  .qt { background: #000; border-color: #000; }
+  .qt-bar { flex: none; display: flex; align-items: center; margin: 0; padding: 5px 10px; background: #1e1e1e; color: #ccc; position: relative; }
+  /* The speaker of the player: the film starts muted. */
+  .qt-sound { all: unset; position: relative; z-index: 1; cursor: pointer; width: 20px; height: 16px; display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; color: #aaa; }
+  .qt-sound:hover { background: #333; color: #fff; }
+  .qt-sound:focus-visible { outline: 1px solid var(--acc); }
+  .qt-sound svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+  .qt-sound .spk { fill: currentColor; }
+  .qt-sound[aria-pressed='true'] { color: var(--acc); }
+  .qt-sound .on, .qt-sound[aria-pressed='true'] .off { display: none; }
+  .qt-sound[aria-pressed='true'] .on { display: inline; }
+  .qt-title { position: absolute; left: 0; right: 0; text-align: center; pointer-events: none; font-size: 10px; }
+  /* The film keeps 16:9 inside the window, whatever the window's shape. */
+  .qt-screen { flex: 1; min-height: 0; container-type: size; display: flex; align-items: center; justify-content: center; background: #000; }
+  /* The player is made by the script, so it does not carry the scoped style attribute. Hover and clicks
+     never reach it, so the keyboard stays with the demo. */
+  /* When the player does not come up (blocked or offline), a link to the film stands in its place. */
+  .qt-fallback { display: none; color: #ddd; font: 500 13px/1 -apple-system, sans-serif; padding: 10px 16px; border: 1px solid #444; border-radius: 8px; }
+  .qt-fallback:hover { border-color: var(--acc); color: #fff; }
+  .qt-screen.failed .qt-fallback { display: inline-block; }
+  .qt-screen :global(iframe) { width: min(100cqw, 100cqh * 16 / 9); height: min(100cqh, 100cqw * 9 / 16); border: 0; display: block; pointer-events: none; }
+
+  figcaption { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-top: 18px; color: var(--dim); font-size: 14px; }
+  /* The keyboard */
+  .vkb { container-type: inline-size; width: 100%; max-width: 860px; padding: 10px; border-radius: 14px; background: linear-gradient(#1b1b1b, #141414); border: 1px solid #2a2a2a;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .05); display: flex; flex-direction: column; gap: 5px; user-select: none; -webkit-user-select: none; }
+  .vrow { display: flex; gap: 5px; }
+  .vk { all: unset; box-sizing: border-box; flex: 1 1 0; min-width: 0; height: 42px; border-radius: 7px; background: #262626; border: 1px solid #303030; border-bottom: 2px solid #111;
+    display: flex; flex-direction: column; justify-content: space-between; padding: 5px 6px; color: #444; background: #1f1f1f; border-color: #282828; font: 600 12px/1 -apple-system, sans-serif; transition: transform .05s; }
+  .vk b { font-weight: 600; }
+  .vk small { font: 500 8.5px/1.1 -apple-system, sans-serif; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: clip; }
+  @container (max-width: 780px) { .vk small { font-size: 8px; } }
+  .vk.on { cursor: pointer; color: #eee; background: #2e2e2e; border-color: #444; }
+  .vk.mod { background: #262626; border-color: #333; }
+  /* Until the visitor presses a key, option and 2 glow: the first thing to try. */
+  .vkb.hint .vk.mod, .vkb.hint .vk[data-vk="Digit2"] { animation: hint 1.6s ease-in-out infinite; }
+  @keyframes hint { 50% { box-shadow: 0 0 0 1px var(--acc), 0 0 14px color-mix(in srgb, var(--acc) 55%, transparent); } }
+  @media (prefers-reduced-motion: reduce) { .vkb.hint .vk.mod, .vkb.hint .vk[data-vk="Digit2"] { animation: none; box-shadow: 0 0 0 1px var(--acc); } }
+  .vk.on small { color: var(--acc); }
+  .vk.on:hover { border-color: var(--acc); }
+  .vk.mod { color: #ccc; }
+  .vk.cur { background: color-mix(in srgb, var(--acc) 22%, #262626); border-color: var(--acc); }
+  .vk.down { transform: translateY(1.5px); border-bottom-width: 1px; background: var(--acc); color: #111; }
+  .vk.down small, .vkb .vk.down b { color: #111; }
+  .vkb.alt .vk.on { box-shadow: 0 0 0 1px var(--acc), 0 0 12px color-mix(in srgb, var(--acc) 40%, transparent); }
+  @media (max-width: 760px) { .vkb { padding: 5px; gap: 3px; } .vrow { gap: 3px; } .vk { height: 34px; padding: 3px; font-size: 10px; border-radius: 5px; } .vk small { display: none; } .vk.on b { color: var(--acc); } }
+  kbd { display: inline-flex; min-width: 22px; height: 22px; padding: 0 5px; align-items: center; justify-content: center; border-radius: 5px; border: 1px solid #333;
+    border-bottom-width: 2px; background: #1a1a1a; font: 600 12px/1 -apple-system, sans-serif; color: #eee; }
+  @media (max-width: 760px) { .win { font-size: 8px; } .code, .term { font-size: 8px; } .strip { display: none; } }
+</style>
+
+<script>
+  type Layout = 'tiles' | 'accordion' | 'full';
+  type Space = { key: string; label: string; layout: Layout; windows: string[]; floats?: string[]; focus: number; floatFocus?: string; desktop?: boolean; start: Layout };
+
+  const root = document.querySelector<HTMLElement>('[data-demo]');
+  if (root) {
+    const spaces: Record<string, Space> = {};
+    for (const s of JSON.parse(root.dataset.spaces!) as Space[]) spaces[s.key] = { ...s, focus: 0, start: s.layout };
+    const wins = new Map([...root.querySelectorAll<HTMLElement>('[data-win]')].map((w) => [w.dataset.win!, w]));
+    const indicator = root.querySelector<HTMLElement>('[data-ws-indicator]')!;
+    const layoutName = root.querySelector<HTMLElement>('[data-layout-name]')!;
+    let current = root.dataset.start!;
+    let previous = current;
+    let paused = false;
+
+    const G = 0.6; // gap, percent of the desktop
+    // Where the floating windows of workspace 2 sit when its desktop shows
+    const FLOAT_AT: Record<string, Record<string, string>> = {
+      editor: { left: '6%', width: '58%', top: '7%', bottom: '9%' },
+      calc: { left: '70%', width: '20%', top: '14%', bottom: '30%' },
+    };
+    const PEEK = 1.8; // how much of the accordion neighbours stays visible, percent of the width
+
+    // The full screen of macOS: the full-screen window has a desktop of its own. Pressing the key of the
+    // workspace again brings the desktop back, with the other windows; once more goes back to full screen.
+    const onDesktop = (ws: Space) => ws.layout === 'full' && !!ws.desktop;
+    // The tiled and floating windows that show now: floating windows hide behind a full-screen window.
+    const shownTiles = (ws: Space) => (onDesktop(ws) ? [] : ws.windows);
+    const shownFloats = (ws: Space) => (ws.layout === 'full' && !onDesktop(ws) ? [] : ws.floats || []);
+
+    // Where tiled window i sits, in percent of the desktop.
+    const tileBox = (ws: Space, i: number) => {
+      const n = ws.windows.length;
+      let left: number, width: number, top = G * 1.6, bottom = G * 1.6, z = 1;
+      if (ws.layout === 'full') {
+        left = 0; width = 100; top = 0; bottom = 0;
+      } else if (ws.layout === 'tiles' || n === 1) {
+        width = (100 - G * (n + 1)) / n;
+        left = G + i * (width + G);
+      } else {
+        width = 100 - 2 * G - 2 * PEEK;
+        left = G + PEEK + (i < ws.focus ? -PEEK : i > ws.focus ? PEEK : 0);
+        z = i === ws.focus ? 3 : 1;
+      }
+      return { left, width, top, bottom, z };
+    };
+    const floatCentre = (id: string) => {
+      const at = FLOAT_AT[id] || FLOAT_AT.calc;
+      return parseFloat(at.left) + parseFloat(at.width) / 2;
+    };
+
+    // The order alt-h and alt-l walk (UDSpace #182, v1.0.25): for the move, each floating window counts as a
+    // neighbour of the tiled window under its centre, or of the nearest one when its centre is over no tile or
+    // in a gap: after it when the centre is right of the tile's middle, before it when left; in an accordion at
+    // the end or the start. With no tile on the workspace, the floating windows go left to right.
+    const focusOrder = (ws: Space) => {
+      const tiles = shownTiles(ws);
+      const items = tiles.map((id, i) => ({ id, key: i * 3 + 1, x: 0 }));
+      // In an accordion the tile seen under a floating window is the one in front.
+      const near = ws.layout === 'accordion' && tiles.length > 1 ? [ws.focus] : tiles.map((_, i) => i);
+      const away = (x: number, i: number) => {
+        const b = tileBox(ws, i);
+        return Math.max(0, b.left - x, x - (b.left + b.width));
+      };
+      for (const id of shownFloats(ws)) {
+        const x = floatCentre(id);
+        // The tile under the centre, else the nearest; on an even split, the left one.
+        const under = near.reduce((best, i) => (best < 0 || away(x, i) < away(x, best) ? i : best), -1);
+        let key = -1;
+        if (under >= 0) {
+          const b = tileBox(ws, under);
+          const right = x >= b.left + b.width / 2;
+          key = ws.layout === 'accordion' && tiles.length > 1 ? (right ? tiles.length * 3 : 0) : under * 3 + (right ? 2 : 0);
+        }
+        items.push({ id, key, x });
+      }
+      return items.sort((a, b) => a.key - b.key || a.x - b.x).map((t) => t.id);
+    };
+    // The focused window: a floating one when it has the focus and shows, else the focused tile; with no tile
+    // shown, the floating window on top.
+    const focusedId = (ws: Space) => {
+      const floats = shownFloats(ws);
+      if (ws.floatFocus && floats.includes(ws.floatFocus)) return ws.floatFocus;
+      const tiles = shownTiles(ws);
+      return tiles.length ? tiles[ws.focus] : floats[floats.length - 1];
+    };
+    const moveFocus = (ws: Space, step: number) => {
+      const order = focusOrder(ws);
+      const to = order[Math.max(0, Math.min(order.length - 1, order.indexOf(focusedId(ws)) + step))];
+      if (!to) return;
+      if (ws.windows.includes(to) && !onDesktop(ws)) { ws.focus = ws.windows.indexOf(to); ws.floatFocus = undefined; }
+      else ws.floatFocus = to;
+    };
+
+    // The film plays while its window is on screen: the player is put in when workspace 3 shows and taken
+    // out when it leaves, so nothing loads before and a hidden film does not play on. It talks to the page
+    // through postMessage, without the YouTube script. It starts muted; when the visitor has already pressed
+    // a key or clicked on the page, the demo turns the sound on once the player is ready, and goes back to
+    // muted playback when the browser refuses the sound and pauses the film.
+    const YT = 'https://www.youtube-nocookie.com';
+    const film = root.querySelector<HTMLElement>('[data-film]')!;
+    const sound = root.querySelector<HTMLButtonElement>('[data-film-sound]')!;
+    let interacted = false;
+    const noteInteraction = (e: Event) => { if (e.isTrusted) interacted = true; };
+    window.addEventListener('pointerdown', noteInteraction, { capture: true });
+    window.addEventListener('keydown', noteInteraction, { capture: true });
+    const player = () => film.querySelector('iframe');
+    const command = (func: string, args: unknown[] = []) =>
+      player()?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), YT);
+    const unmute = () => { command('unMute'); command('setVolume', [100]); };
+    // The speaker shows what the player reports.
+    const showSound = (on: boolean) => sound.setAttribute('aria-pressed', String(on));
+    let ready = false;
+    let triedSound = false;
+    window.addEventListener('message', (e) => {
+      const frame = player();
+      if (e.origin !== YT || !frame || e.source !== frame.contentWindow) return;
+      let data: { event?: string; info?: { muted?: boolean; playerState?: number } };
+      try { data = JSON.parse(e.data); } catch { return; }
+      if (!ready && (data.event === 'onReady' || data.event === 'initialDelivery' || data.event === 'infoDelivery')) {
+        ready = true;
+        if (interacted || navigator.userActivation?.hasBeenActive) { triedSound = true; unmute(); }
+      }
+      const info = data.info;
+      if (!info) return;
+      if (typeof info.muted === 'boolean') showSound(!info.muted);
+      // Paused right after the sound went on: the browser refused it. Play on, muted.
+      if (info.playerState === 2 && triedSound) { triedSound = false; command('mute'); command('playVideo'); }
+    });
+    // A press on the speaker does not take the focus, so the keys stay with the demo.
+    sound.addEventListener('mousedown', (e) => e.preventDefault());
+    sound.addEventListener('click', () => {
+      const on = sound.getAttribute('aria-pressed') !== 'true';
+      if (on) unmute();
+      else command('mute');
+      showSound(on);
+    });
+    const syncFilm = () => {
+      const shown = film.closest('.win')!.classList.contains('on');
+      const frame = player();
+      if (!shown) film.classList.remove('failed');
+      if (shown && !frame && !film.classList.contains('failed')) {
+        const next = Object.assign(document.createElement('iframe'), {
+          src: film.dataset.film!,
+          title: film.dataset.filmTitle!,
+          allow: 'autoplay; encrypted-media',
+          referrerPolicy: 'strict-origin-when-cross-origin',
+          tabIndex: -1,
+        });
+        ready = false;
+        triedSound = false;
+        showSound(false);
+        // Ask the player to report its state; it answers once it is ready, so ask again until it does.
+        next.addEventListener('load', () => {
+          let tries = 0;
+          const ask = () => {
+            if (ready || player() !== next || tries++ > 40) return;
+            next.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 'udspace-demo' }), YT);
+            setTimeout(ask, 250);
+          };
+          ask();
+        });
+        film.append(next);
+        // No answer from the player in time: it is blocked or offline, so the link to the film shows instead.
+        setTimeout(() => {
+          if (!ready && player() === next) { next.remove(); film.classList.add('failed'); }
+        }, 8000);
+      } else if (!shown && frame) frame.remove();
+    };
+
+    const render = () => {
+      const ws = spaces[current];
+      wins.forEach((w) => w.classList.remove('on', 'focused', 'full'));
+      const focused = focusOrder(ws).length > 1 ? focusedId(ws) : undefined;
+      // The focused window gets the ring and comes to the front.
+      shownFloats(ws).forEach((id) => {
+        const w = wins.get(id)!;
+        Object.assign(w.style, { ...(FLOAT_AT[id] || FLOAT_AT.calc), zIndex: id === focused ? '6' : '5' });
+        w.classList.add('on');
+        if (id === focused) w.classList.add('focused');
+      });
+      shownTiles(ws).forEach((id, i) => {
+        const w = wins.get(id)!;
+        const b = tileBox(ws, i);
+        Object.assign(w.style, { left: `${b.left}%`, width: `${b.width}%`, top: `${b.top}%`, bottom: `${b.bottom}%`, zIndex: String(b.z) });
+        w.classList.add('on');
+        if (ws.layout === 'full') w.classList.add('full');
+        if (id === focused) w.classList.add('focused');
+      });
+      syncFilm();
+      indicator.textContent = paused ? '⏸' : current;
+      indicator.classList.toggle('paused', paused);
+      menu.querySelectorAll<HTMLElement>('[data-menu-ws]').forEach((l) => l.classList.toggle('cur', l.dataset.menuWs === current));
+      layoutName.textContent = ws.layout === 'full' ? (onDesktop(ws) ? 'desktop · floating' : 'full screen') : ws.windows.length > 1 ? ws.layout : '';
+      root.querySelectorAll<HTMLElement>('[data-key]').forEach((b) => b.classList.toggle('cur', b.dataset.key === current.toLowerCase()));
+    };
+
+    // The keyboard under the screen shows each key go down, and option while it is held.
+    const vkb = root.querySelector<HTMLElement>('[data-vkb]')!;
+    const press = (el: Element | null, ms = 160) => {
+      if (!el) return;
+      el.classList.add('down');
+      setTimeout(() => el.classList.remove('down'), ms);
+    };
+    const holdAlt = (on: boolean) => {
+      vkb.classList.toggle('alt', on);
+      vkb.querySelectorAll('.vk.mod').forEach((m) => m.classList.toggle('down', on));
+    };
+    window.addEventListener('keyup', (e) => { if (e.key === 'Alt') holdAlt(false); });
+    window.addEventListener('blur', () => holdAlt(false));
+
+    // Press keys one by one, with option, as a visitor would.
+    let timers: number[] = [];
+    const runKeys = (keys: string[], scroll: boolean) => {
+      timers.forEach(clearTimeout);
+      timers = [];
+      if (paused) start();
+      // A first key that names the workspace on screen would toggle it. When it only leads to the workspace for
+      // the keys after it (⌥1 before ⌥/), skip it. When the switch is the point (⌥S, or ⌥2 twice), go to another
+      // workspace first, as a visible key press, so a repeated card shows the switch every time.
+      const first = keys[0].toUpperCase();
+      let steps = [...keys];
+      let lead = 600;
+      if (spaces[first] && current === first) {
+        if (keys.length > 1 && keys[1].toUpperCase() !== first) steps = keys.slice(1);
+        else {
+          spaces[first].desktop = false;
+          steps.unshift(first === '1' ? 'a' : '1');
+          lead = 300;
+        }
+      }
+      if (scroll) root.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      steps.forEach((k, i) => timers.push(window.setTimeout(() => {
+        vkb.querySelectorAll('.vk.mod').forEach((m) => press(m, 300));
+        act(k);
+      }, lead + i * 900)));
+      return lead + (steps.length - 1) * 900;
+    };
+
+    // The demo stands still until the visitor acts. A click on a card plays that card again and again, until
+    // the next click, tap or key; it waits while the demo is off screen. The card being played is marked.
+    const cards = [...document.querySelectorAll<HTMLElement>('[data-try]')];
+    let playlist: HTMLElement[] = [];
+    let step = 0;
+    let tourTimer = 0;
+    const mark = (card?: HTMLElement) => cards.forEach((c) => c.classList.toggle('playing', c === card));
+    const tour = () => {
+      if (!playlist.length) return;
+      if (!visible) { tourTimer = window.setTimeout(tour, 800); return; }
+      const card = playlist[step % playlist.length];
+      const keys = card.dataset.try!.split(' ');
+      mark(card);
+      const took = runKeys(keys, false);
+      step++;
+      tourTimer = window.setTimeout(tour, took + 1500);
+    };
+    const play = (list: HTMLElement[], delay: number) => {
+      playlist = list;
+      step = 0;
+      clearTimeout(tourTimer);
+      tourTimer = window.setTimeout(tour, delay);
+    };
+    // The glow on option and 2 goes at the first key, click or tap.
+    const unhint = () => vkb.classList.remove('hint');
+    window.addEventListener('pointerdown', unhint, { capture: true, once: true });
+    window.addEventListener('keydown', unhint, { capture: true, once: true });
+    const stop = () => {
+      playlist = [];
+      clearTimeout(tourTimer);
+      timers.forEach(clearTimeout);
+      mark();
+    };
+    // Any click or key stops the playing; a click on a card then starts that card (below).
+    window.addEventListener('pointerdown', stop, { capture: true });
+    window.addEventListener('keydown', stop, { capture: true });
+    window.addEventListener('udspace:try', (e) => {
+      const card = cards.find((c) => c.dataset.try === (e as CustomEvent<string[]>).detail.join(' '));
+      root.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (card) play([card], 0);
+      else runKeys((e as CustomEvent<string[]>).detail, false);
+    });
+
+    // The menu of the menu-bar text, the message panel, pause and quit.
+    const menu = root.querySelector<HTMLElement>('[data-menu]')!;
+    const panel = root.querySelector<HTMLElement>('[data-panel]')!;
+    const startBtn = root.querySelector<HTMLElement>('[data-start-udspace]')!;
+    const status = root.querySelector<HTMLElement>('[data-menu-status]')!;
+    const pauseItem = root.querySelector<HTMLElement>('[data-menu-act="pause"]')!;
+    const statusBase = status.textContent!.replace(/ · .*$/, '');
+    let panelTimer = 0;
+    const say = (text: string) => {
+      panel.textContent = text;
+      panel.classList.add('on');
+      clearTimeout(panelTimer);
+      panelTimer = window.setTimeout(() => panel.classList.remove('on'), 1800);
+    };
+    const openMenu = (open: boolean) => {
+      menu.hidden = !open;
+      indicator.setAttribute('aria-expanded', String(open));
+    };
+    const setPaused = (on: boolean) => {
+      paused = on;
+      status.textContent = `${statusBase} · ${on ? 'paused' : 'arranging'}`;
+      pauseItem.textContent = on ? 'Resume' : 'Pause';
+      menu.classList.toggle('off', on);
+      render();
+    };
+    indicator.addEventListener('click', (e) => { e.stopPropagation(); openMenu(menu.hidden); });
+    document.addEventListener('click', (e) => { if (!menu.hidden && !menu.contains(e.target as Node)) openMenu(false); });
+    menu.querySelectorAll<HTMLElement>('[data-menu-ws]').forEach((l) => l.addEventListener('click', () => {
+      openMenu(false);
+      if (paused) start();
+      act(l.dataset.menuWs!.toLowerCase());
+    }));
+    menu.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => openMenu(false)));
+    menu.querySelector('[data-menu-act="pause"]')!.addEventListener('click', () => {
+      openMenu(false);
+      setPaused(!paused);
+      say(paused ? 'Paused' : 'Resumed');
+    });
+    menu.querySelector('[data-menu-act="reload"]')!.addEventListener('click', () => {
+      openMenu(false);
+      for (const sp of Object.values(spaces)) { sp.layout = sp.start; sp.focus = 0; sp.floatFocus = undefined; sp.desktop = false; }
+      render();
+      say('Config reloaded');
+    });
+    menu.querySelector('[data-menu-act="quit"]')!.addEventListener('click', () => {
+      openMenu(false);
+      setPaused(true);
+      indicator.hidden = true;
+      startBtn.hidden = false;
+    });
+    // Starts UDSpace again after Pause or Quit: the Start button, a card and the menu all come here.
+    const start = () => {
+      const quit = !startBtn.hidden;
+      startBtn.hidden = true;
+      indicator.hidden = false;
+      setPaused(false);
+      if (quit) say('UDSpace started');
+    };
+    startBtn.addEventListener('click', start);
+
+    const act = (key: string) => {
+      if (paused) return;
+      const ws = spaces[current];
+      const target = key.toUpperCase();
+      if (spaces[target]) {
+        if (target !== current) { previous = current; current = target; spaces[target].desktop = false; }
+        else if (ws.layout === 'full' && ws.floats?.length) ws.desktop = !ws.desktop;
+      }
+      else if (key === 'tab') { [current, previous] = [previous, current]; spaces[current].desktop = false; }
+      else if (key === 'h') moveFocus(ws, -1);
+      else if (key === 'l') moveFocus(ws, 1);
+      else if (key === '/' && ws.layout !== 'full') ws.layout = 'tiles';
+      else if (key === ',' && ws.layout !== 'full') ws.layout = 'accordion';
+      render();
+      root.querySelectorAll<HTMLElement>(`.vkb [data-key="${CSS.escape(key)}"]`).forEach((b) => press(b));
+    };
+
+    // Read the physical key, so alt-s works on a Mac where option-s types ß.
+    const codes: Record<string, string> = { Slash: '/', Comma: ',', Tab: 'tab' };
+    for (const s of Object.keys(spaces)) codes[/\d/.test(s) ? `Digit${s}` : `Key${s}`] = s.toLowerCase();
+    codes.KeyH = 'h';
+    codes.KeyL = 'l';
+    let visible = false;
+    new IntersectionObserver(([e]) => { visible = e.isIntersecting; }, { threshold: 0.3 }).observe(root);
+    const typing = (t: EventTarget | null) =>
+      t instanceof HTMLElement && (t.isContentEditable || t.matches('input, textarea, select'));
+    window.addEventListener('keydown', (e) => {
+      if (!visible || typing(e.target)) return;
+      if (e.key === 'Alt') { holdAlt(true); return; }
+      if (!e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      holdAlt(true);
+      const key = codes[e.code];
+      if (!key) return;
+      e.preventDefault();
+      act(key);
+    });
+    root.querySelectorAll<HTMLButtonElement>('button[data-key]').forEach((b) => b.addEventListener('click', () => {
+      // A tap on the keyboard is option plus the key: show option going down with it.
+      if (b.matches('.vk')) vkb.querySelectorAll('.vk.mod').forEach((m) => press(m, 200));
+      act(b.dataset.key!);
+    }));
+
+    // Project tabs of the IDE.
+    root.querySelectorAll<HTMLButtonElement>('[data-project]').forEach((b) => b.addEventListener('click', () => {
+      root.querySelectorAll('[data-project]').forEach((x) => x.classList.toggle('on', x === b));
+      root.querySelectorAll<HTMLElement>('[data-project-pane]').forEach((p) => p.classList.toggle('on', p.dataset.projectPane === b.dataset.project));
+    }));
+
+    if (!/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) root.querySelectorAll('[data-mod]').forEach((k) => (k.textContent = 'Alt'));
+    const clock = root.querySelector<HTMLElement>('[data-clock]')!;
+    const tick = () => (clock.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+    tick();
+    setInterval(tick, 30000);
+    render();
+  }
+</script>

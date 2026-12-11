@@ -1,0 +1,47 @@
+---
+// The start page: what UDSpace is, how to install it, and a demo to try it in the browser.
+import Home from '../layouts/Home.astro';
+import Install from '../components/Install.astro';
+import Demo from '../components/Demo.astro';
+import Try from '../components/Try.astro';
+
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+---
+<Home lang="en">
+  <section class="hero">
+    <h1 class="sr-only">UDSpace: every window one key away</h1>
+    <!-- On a phone the demo is too small to read, so what UDSpace is and how to install it stand above it. -->
+    <!-- Without JavaScript the demo cannot run: it goes, and what UDSpace is and how to install it stand on the page. -->
+    <noscript><style>.narrow { display: block !important; } .demo, .try-h, .claims, .claim { display: none !important; }</style></noscript>
+    <div class="narrow">
+      <p class="head">Every window, one key away.</p>
+      <p class="lead">A tiling window manager for macOS.</p>
+      <div class="cta"><Install lang="en" /></div>
+    </div>
+    <Demo lang="en">
+      <p class="tab-lead"><strong>Every window, one key away.</strong><span>A tiling window manager for macOS.</span></p>
+      <Install lang="en" />
+    </Demo>
+  </section>
+  <h2 class="center try-h">Four things to try</h2>
+  <Try lang="en" />
+  <p class="all center"><a href={`${base}roadmap/`}>All features →</a></p>
+</Home>
+
+<style>
+  .hero { text-align: center; padding-top: 0; }
+  /* The page keeps its h1 for search engines and screen readers, without showing it. */
+  .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .head { margin: 0 0 6px; font-size: 32px; line-height: 1.15; font-weight: 700; letter-spacing: -.02em; }
+  .lead { color: var(--dim); font-size: 18px; max-width: 720px; margin: 0 auto 24px; }
+  .cta { max-width: 680px; margin: 0 auto 32px; }
+  .tab-lead { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+  .tab-lead strong { color: #1d1d1f; font-size: clamp(18px, 5.2cqi, 40px); line-height: 1.1; font-weight: 700; letter-spacing: -.025em; }
+  .tab-lead span { color: #6e6e73; font-size: clamp(12px, 2.4cqi, 18px); }
+  /* The demo carries what UDSpace is and how to install it; on a phone they stand above it instead. */
+  .narrow { display: none; }
+  @media (max-width: 720px) { .narrow { display: block; } }
+  h2 { font-size: 13px; letter-spacing: .18em; text-transform: uppercase; color: var(--acc); margin: 72px 0 18px; }
+  .center { text-align: center; }
+  .all { margin: 14px 0 0; }
+</style>

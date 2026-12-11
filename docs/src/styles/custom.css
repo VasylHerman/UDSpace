@@ -1,11 +1,14 @@
-/* UDSpace colours: a teal accent on the default Starlight theme. */
+/* UDSpace colours: one orange accent on the default Starlight theme. */
 :root {
-	--sl-color-accent-low: #06363a;
-	--sl-color-accent: #0e9aa7;
-	--sl-color-accent-high: #b4eef2;
+	/* The orange of UDSpace; the demo on the start page uses it in both themes. */
+	--udspace-orange: #ff7a45;
+	--sl-color-accent-low: #3d1a0c;
+	--sl-color-accent: var(--udspace-orange);
+	--sl-color-accent-high: #ffd5c2;
 }
+/* On a light page a darker orange, so that links and buttons keep a readable contrast. */
 :root[data-theme='light'] {
-	--sl-color-accent-low: #c9f1f4;
-	--sl-color-accent: #0a7882;
-	--sl-color-accent-high: #063f45;
+	--sl-color-accent-low: #ffe2d6;
+	--sl-color-accent: #b23f0e;
+	--sl-color-accent-high: #5c1f06;
 }

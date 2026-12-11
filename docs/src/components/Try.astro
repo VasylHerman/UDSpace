@@ -1,0 +1,70 @@
+---
+// "Four things to try": each card plays its keys in the demo on the same page.
+interface Props {
+  /** The language of the page. */
+  lang?: 'en' | 'uk';
+}
+const { lang = 'en' } = Astro.props;
+type Card = { title: string; text: string; keys: string[]; caps: string[][]; times?: number };
+const CARDS: Record<'en' | 'uk', { idle: string; on: string; label: string; cards: Card[] }> = {
+  en: {
+    idle: 'Try it →', on: '● Playing', label: 'try it in the demo',
+    cards: [
+      { title: 'Instant', text: 'Every app on its own key, with no animation.', keys: ['s', 'c'], caps: [['⌥', 'S'], ['⌥', 'C']] },
+      { title: 'No overlap', text: 'Windows tile side by side or fold away.', keys: ['1', '/', ','], caps: [['⌥', '/'], ['⌥', ',']] },
+      { title: 'Focus by key', text: 'Move between windows without the mouse.', keys: ['1', 'l', 'l', 'h', 'h'], caps: [['⌥', 'H'], ['⌥', 'L']] },
+      { title: 'Full screen, tamed', text: "Press twice to see what's behind it.", keys: ['2', '2'], caps: [['⌥', '2']], times: 2 },
+    ],
+  },
+  uk: {
+    idle: 'Спробувати →', on: '● Грає', label: 'спробувати в демо',
+    cards: [
+      { title: 'Миттєво', text: 'Кожен застосунок на своїй клавіші, без анімації.', keys: ['s', 'c'], caps: [['⌥', 'S'], ['⌥', 'C']] },
+      { title: 'Без перекриттів', text: 'Вікна стають поруч або складаються стосом.', keys: ['1', '/', ','], caps: [['⌥', '/'], ['⌥', ',']] },
+      { title: 'Фокус клавішею', text: 'Переходьте між вікнами без миші.', keys: ['1', 'l', 'l', 'h', 'h'], caps: [['⌥', 'H'], ['⌥', 'L']] },
+      { title: 'Повний екран під контролем', text: 'Натисніть двічі, щоб побачити, що за ним.', keys: ['2', '2'], caps: [['⌥', '2']], times: 2 },
+    ],
+  },
+};
+const T = CARDS[lang];
+---
+<div class="claims not-content">
+  {T.cards.map((c) => (
+    <button type="button" class="claim" data-try={c.keys.join(' ')} aria-label={`${c.title}: ${T.label}`}>
+      <span class="title">{c.title}</span>
+      <span class="text">{c.text}</span>
+      <span class="keys">
+        {c.caps.map((pair) => <span class="combo">{pair.map((k) => <kbd>{k}</kbd>)}</span>)}
+        {c.times && <span class="times">×{c.times}</span>}
+        <span class="go"><span class="idle">{T.idle}</span><span class="on">{T.on}</span></span>
+      </span>
+    </button>
+  ))}
+</div>
+
+<script>
+  // A card runs its keys in the demo on the page.
+  document.querySelectorAll<HTMLButtonElement>('[data-try]').forEach((b) => b.addEventListener('click', () => {
+    window.dispatchEvent(new CustomEvent('udspace:try', { detail: b.dataset.try!.split(' ') }));
+  }));
+</script>
+
+<style>
+  .claims { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin: 1rem 0 2rem; }
+  .claim { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 6px; padding: 20px 22px; border-radius: 14px;
+    border: 1px solid var(--sl-color-gray-5); background: var(--sl-color-gray-6); color: var(--sl-color-white); transition: border-color .15s, transform .15s; }
+  .claim:hover, .claim:focus-visible, .claim.playing { border-color: var(--sl-color-accent); transform: translateY(-2px); }
+  .claim .title { font-size: var(--sl-text-lg); font-weight: 600; }
+  .claim .text { color: var(--sl-color-gray-2); font-size: var(--sl-text-sm); line-height: 1.45; }
+  .claim .keys { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: auto; padding-top: 12px; }
+  .claim .combo { display: inline-flex; gap: 3px; }
+  .claim kbd { min-width: 24px; height: 24px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px;
+    border: 1px solid var(--sl-color-gray-4); border-bottom-width: 2px; background: var(--sl-color-black); color: var(--sl-color-white); font: 600 12px/1 var(--sl-font); }
+  .claim .times { color: var(--sl-color-gray-3); font-size: var(--sl-text-xs); }
+  .claim .go { margin-left: auto; white-space: nowrap; color: var(--sl-color-gray-3); font-size: var(--sl-text-xs); transition: color .15s; }
+  .claim:hover .go, .claim:focus-visible .go, .claim.playing .go { color: var(--sl-color-text-accent); }
+  .claim .go .on, .claim.playing .go .idle { display: none; }
+  .claim.playing .go .on { display: inline; animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  @media (prefers-reduced-motion: reduce) { .claim.playing .go .on { animation: none; } .claim { transition: none; } }
+</style>
