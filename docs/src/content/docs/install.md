@@ -54,6 +54,32 @@ udspace --check-permission
 - UDSpace has no Dock icon. It shows the active workspace in the menu bar; see
   [Menu-bar icon](../menu-bar/).
 
+## Recommended macOS settings
+
+Two settings of macOS make it work better with UDSpace. Run this once:
+
+```sh
+defaults write com.apple.universalaccess reduceMotion -bool true
+defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
+defaults write com.apple.dock expose-group-apps -bool true
+killall Dock
+```
+
+| Setting | What you get |
+| --- | --- |
+| Reduce motion (the first two lines) | No sliding desktop when you switch to or from a window in the full screen of macOS: the screen changes with a short fade. |
+| `expose-group-apps` | Mission Control shows the windows of workspaces that are not shown at a readable size, grouped by application, and not as tiny thumbnails in a corner. |
+
+The same switches are in System Settings: **Accessibility → Display → Reduce motion** and
+**Desktop & Dock → Mission Control → Group windows by application**. To undo:
+
+```sh
+defaults delete com.apple.universalaccess reduceMotion
+defaults delete com.apple.Accessibility ReduceMotionEnabled
+defaults delete com.apple.dock expose-group-apps
+killall Dock
+```
+
 ## Stop UDSpace
 
 Choose **Quit UDSpace** in the menu of the menu-bar icon, or run:
