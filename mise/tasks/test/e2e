@@ -82,14 +82,6 @@ LIB
 # Copies a file or a folder into the work folder of the machine.
 copy_in() { ext_limit 60 limactl copy -r "$1" "$vm:$work/" </dev/null || die "could not copy $1 into $vm"; }
 
-# Was a session running? Then it is started again at the end, with the extension in the home
-# directory, as ext:session starts it.
-had_session=false
-if ext_vm_run "$vm" 20 <<'SCRIPT'
-[[ -s "$EXT_SESSION/bus" ]] && pgrep -f '^gnome-shell --headless' >/dev/null && ext_answers
-SCRIPT
-then had_session=true; fi
-
 finish() {
   local status=$?
   trap - EXIT
@@ -97,8 +89,12 @@ finish() {
   mkdir -p "$logs"
   ext_limit 60 limactl copy "$vm:$work/udspace.log" "$logs/udspace.log" </dev/null >/dev/null 2>&1 || true
   ext_limit 60 limactl copy "$vm:.cache/udspace-session/shell.log" "$logs/shell.log" </dev/null >/dev/null 2>&1 || true
+  # Whether a session ran before the run is kept in the backup, so the first of a run that was
+  # cut off and the run after it decide the same.
+  had_session="$(ext_vm_run "$vm" 20 "$uuid" "$helper_uuid" \
+    <<<"$E2E_VM_LIB"$'\n''cat "$BACKUP/session-was-running" 2>/dev/null || true')" || had_session=""
   ext_vm_run "$vm" 300 "$uuid" "$helper_uuid" <<<"$E2E_VM_LIB"$'\n'"restore" || status=1
-  if $had_session; then
+  if [[ "$had_session" == yes ]]; then
     say "starting the session that ran before"
     ext_session_start "$vm" "$uuid" || status=1
   fi
@@ -111,8 +107,20 @@ trap finish EXIT
 say "preparing $vm: saving what the run changes, installing $(basename "$deb")"
 ext_vm_run "$vm" 600 "$uuid" "$helper_uuid" <<SCRIPT
 $E2E_VM_LIB
-# A run that was cut off left its backup: put it back first.
+# Whether a session is running, to be started again at the end with the extension in the home
+# directory, as ext:session starts it. A run that was cut off left its backup and maybe its own
+# shell: then what that run recorded counts, and its backup is put back first.
+if [[ -e "\$BACKUP/session-was-running" ]]; then
+  session="\$(cat "\$BACKUP/session-was-running")"
+elif [[ -s "\$EXT_SESSION/bus" ]] && pgrep -f '^gnome-shell --headless' >/dev/null && ext_answers; then
+  session=yes
+else
+  session=no
+fi
 restore
+mkdir -p "\$BACKUP/files"
+: > "\$BACKUP/list"
+echo "\$session" > "\$BACKUP/session-was-running"
 if dpkg-query -W -f='\${Status}' udspace 2>/dev/null | grep -q 'ok installed'; then
   echo "error: a udspace package is installed in this machine; the run installs its own." >&2
   echo "Remove it first: limactl shell $vm sudo apt-get purge -y udspace" >&2
@@ -131,8 +139,6 @@ if ((\${#missing[@]})); then
   sudo apt-get update -q
   sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends "\${missing[@]}"
 fi
-mkdir -p "\$BACKUP/files"
-: > "\$BACKUP/list"
 while read -r path; do
   if [[ -e "\$HOME/\$path" || -L "\$HOME/\$path" ]]; then
     mkdir -p "\$(dirname "\$BACKUP/files/\$path")"

@@ -328,7 +328,8 @@ minute for each release.
   a session with the extension of the package and a test-only helper. At the end, also after a
   failure, it removes the package and the helper, puts the saved files back and starts again a
   session that was running before. A run that was cut off is put back by the next one before it
-  starts. Only the applications the scenarios open (`xterm`, `gnome-text-editor`) and the
+  starts; whether a session was running is then taken from what the cut-off run saved, not from
+  the shell it left behind. Only the applications the scenarios open (`xterm`, `gnome-text-editor`) and the
   GObject bindings of Python stay installed.
 - The scenarios are in `mise/e2e/run.py`, which runs inside the machine. They drive the shell
   through its `Eval` call, which needs the unsafe mode of the shell; the helper extension in
