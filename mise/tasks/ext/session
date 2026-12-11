@@ -13,9 +13,12 @@ say "starting GNOME Shell in $vm"
 # sound library does that only in a session reached over ssh, so the shell starts without the
 # ssh variables; an X11 client keeps Xwayland up, and a shell that does not answer is started
 # again.
-ext_vm_run "$vm" 120 "$(ext_uuid)" "${EXT_MONITORS[@]}" <<'SCRIPT'
+# The script keeps to a budget of 150 seconds and the call allows 200, so the script's own message
+# always prints and a shell that hangs is always stopped.
+ext_vm_run "$vm" 200 "$(ext_uuid)" "${EXT_MONITORS[@]}" <<'SCRIPT'
 uuid="$1"; shift
 attempts=3
+budget_end=$((SECONDS + 150))
 mkdir -p "$EXT_SESSION"
 rm -f "$EXT_SESSION"/shell-attempt-*.log
 
@@ -43,10 +46,12 @@ start_shell() {
   ' bash "$@" > "$EXT_SESSION/shell.log" 2>&1 < /dev/null &
 }
 
-# Waits up to twenty seconds for the shell to answer and to decide on the extension, and prints
-# the state of the extension, or "no answer".
+# Waits for the shell to answer and to decide on the extension, at most a number of seconds and
+# never past the budget, and prints the state of the extension, or "no answer": wait_for_shell
+# <seconds>.
 wait_for_shell() {
-  local deadline=$((SECONDS + 20)) state="no answer"
+  local deadline=$((SECONDS + $1)) state="no answer"
+  ((deadline <= budget_end)) || deadline=$budget_end
   while ((SECONDS < deadline)); do
     if ext_answers; then
       state="$(ext_state "$uuid")"
@@ -71,10 +76,17 @@ keep_x11() {
   pgrep -f '^xprop -root -spy' >/dev/null
 }
 
+# A shell that hangs never answers, but a shell can also be slow: the first start after the
+# machine was created or started reads everything from a cold disk. So the first start gets a
+# minute and the next ones, on a warm machine, twenty seconds.
 for attempt in $(seq "$attempts"); do
+  if ((attempt > 1 && budget_end - SECONDS < 20)); then
+    attempts=$((attempt - 1))
+    break
+  fi
   stop_session
   start_shell "$@"
-  state="$(wait_for_shell)"
+  if ((attempt == 1)); then state="$(wait_for_shell 60)"; else state="$(wait_for_shell 20)"; fi
   if [[ "$state" == "no answer" ]]; then
     reason="the shell did not answer on D-Bus"
   elif ! keep_x11; then
@@ -87,11 +99,11 @@ for attempt in $(seq "$attempts"); do
   state="no answer"
   # The log of the attempt that failed stays next to the new one.
   cp "$EXT_SESSION/shell.log" "$EXT_SESSION/shell-attempt-$attempt.log"
-  ((attempt == attempts)) || echo "==> $reason (attempt $attempt of $attempts); starting it again" >&2
+  ((attempt == attempts)) || echo "==> $reason (start $attempt of $attempts); starting it again" >&2
 done
 if [[ "$state" == "no answer" ]]; then
   stop_session
-  echo "error: GNOME Shell did not start and answer after $attempts tries ($reason); the end of its log:" >&2
+  echo "error: GNOME Shell did not start and answer in $attempts starts ($reason); the end of its log:" >&2
   tail -n 40 "$EXT_SESSION/shell.log" >&2
   exit 1
 fi

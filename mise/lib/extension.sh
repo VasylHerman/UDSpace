@@ -144,15 +144,20 @@ ext_vm_up() {
   local release="$1" vm status
   vm="$(ext_vm "$release")"
   command -v limactl >/dev/null 2>&1 || die "the session runs in a Lima virtual machine; install Lima first (brew install lima)"
-  status="$(limactl list --format '{{.Status}}' "$vm" 2>/dev/null || true)"
+  # Lima itself has time limits too: a first create downloads an image of Ubuntu.
+  status="$(ext_limit 30 limactl list --format '{{.Status}}' "$vm" 2>/dev/null </dev/null)" || {
+    (($? != 124)) || die "limactl list did not answer within 30 seconds"
+    status=""
+  }
   if [[ -z "$status" ]]; then
     say "creating the virtual machine $vm (Ubuntu $release); the first time takes a few minutes"
-    limactl create --name="$vm" --tty=false --plain --cpus=4 --memory=4 --disk=20 "template:ubuntu-$release"
+    ext_limit 1800 limactl create --name="$vm" --tty=false --plain --cpus=4 --memory=4 --disk=20 \
+      "template:ubuntu-$release" </dev/null || die "could not create $vm within 30 minutes"
     status=Stopped
   fi
   if [[ "$status" != Running ]]; then
     say "starting the virtual machine $vm"
-    limactl start --tty=false "$vm"
+    ext_limit 600 limactl start --tty=false "$vm" </dev/null || die "could not start $vm within 10 minutes"
   fi
   # GNOME Shell and what a headless session needs, without the rest of the desktop, and xprop,
   # the X11 client that keeps Xwayland running.

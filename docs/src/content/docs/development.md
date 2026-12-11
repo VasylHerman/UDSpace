@@ -279,11 +279,13 @@ mise run ext:cycle            # disable and enable it ten times, then check the 
   sound library does that only when `SSH_CONNECTION` is set, and every command reaches the
   virtual machine over ssh, so the shell starts without the ssh variables. `xprop -root -spy`
   stays connected to the X11 display for the life of the session, so Xwayland is never stopped
-  and started again. And `ext:session` checks that the shell answers on D-Bus; when it does not,
-  it starts the shell again, up to three times, then fails with the end of the shell log. The
+  and started again. And `ext:session` checks that the shell answers on D-Bus: it gives the shell
+  up to three starts, a minute for the first and twenty seconds for each next one, then stops it
+  and fails with the end of the shell log. The
   log of an attempt that failed is kept as `shell-attempt-<n>.log` next to `shell.log`.
-- Every call into the virtual machine has a time limit, in the machine and on the Mac, so no task
-  waits for ever on a machine or a session that does not answer.
+- Every call into the virtual machine, and every `limactl` command, has a time limit (in the
+  machine as well as on the Mac for the calls that run a script there), so no task waits for ever
+  on a machine or a session that does not answer.
 - GNOME on Wayland loads a new version of an extension only when the shell starts, so run
   `ext:session` again after every change.
 - The shell log is `~/.cache/udspace-session/shell.log` in the virtual machine. The session has
