@@ -30,7 +30,7 @@ Each release has a `.deb` package for each architecture on the
 machine (`dpkg --print-architecture` tells which) and install it:
 
 ```sh
-sudo apt install ./udspace_<version>_amd64.deb
+sudo apt install ./udspace_<version>_"$(dpkg --print-architecture)".deb
 ```
 
 The package installs the `udspace` command and the GNOME Shell extension. [Install](../install/#ubuntu-deb)

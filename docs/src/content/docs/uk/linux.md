@@ -30,7 +30,7 @@ UDSpace працює на Ubuntu Desktop, у стандартному сеанс
 машини (`dpkg --print-architecture` підкаже, який) і встановіть його:
 
 ```sh
-sudo apt install ./udspace_<version>_amd64.deb
+sudo apt install ./udspace_<version>_"$(dpkg --print-architecture)".deb
 ```
 
 Пакет встановлює команду `udspace` і розширення GNOME Shell. Сторінка
