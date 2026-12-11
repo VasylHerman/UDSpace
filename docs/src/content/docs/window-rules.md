@@ -135,7 +135,7 @@ UDSpace decides how to treat a window from what its application says about it.
 | Treatment | Windows |
 | --- | --- |
 | Tiled | Ordinary windows that can be resized. |
-| Floating | Dialogs, panels such as the one for opening a file, and windows of a fixed size such as a calculator. |
+| Floating | Dialogs, panels such as the one for opening a file, windows of a fixed size such as a calculator, and the small picture-in-picture window a browser opens for a call or a video. |
 | Left alone | Lists of suggestions, tooltips and other popups an application draws as windows. They are not listed by `udspace list-windows`. |
 
 To change the treatment of a window, add a rule:
