@@ -163,6 +163,7 @@ fn menu_action(action: &Action) -> MenuAction {
         Action::ReloadConfig => MenuAction::ReloadConfig {},
         Action::OpenConfig => MenuAction::OpenConfig {},
         Action::OpenDocs => MenuAction::OpenDocs {},
+        Action::ReportProblem => MenuAction::ReportProblem {},
         Action::Quit => MenuAction::Quit {},
     }
 }

@@ -22,6 +22,7 @@ use udspace_core::command::Command;
 use udspace_core::config::Config;
 use udspace_core::engine::Event;
 use udspace_core::menu::{self, Action, DOCS, Entry, Status, Title};
+use udspace_core::report::{self, System};
 use udspace_core::tree::WindowId;
 
 use crate::manager::Handle;
@@ -267,9 +268,18 @@ fn chosen(tag: isize, mtm: MainThreadMarker) {
     let picked = BAR.with_borrow(|bar| {
         let bar = bar.as_ref()?;
         let action = bar.actions.get(usize::try_from(tag).ok()?)?.clone();
-        Some((action, bar.handle.clone(), bar.config_path.clone()))
+        let messages = bar
+            .shown
+            .as_ref()
+            .map_or_default(|status| status.problems.clone());
+        Some((
+            action,
+            bar.handle.clone(),
+            bar.config_path.clone(),
+            messages,
+        ))
     });
-    let Some((action, handle, config_path)) = picked else {
+    let Some((action, handle, config_path, messages)) = picked else {
         return;
     };
     let command = |text: &str| {
@@ -298,6 +308,11 @@ fn chosen(tag: isize, mtm: MainThreadMarker) {
         Action::OpenDocs => {
             let _ = Process::new("open").arg(DOCS).spawn();
         }
+        Action::ReportProblem => {
+            if let Some(handle) = &handle {
+                report_problem(handle, messages);
+            }
+        }
         // Windows that are out of sight come back before UDSpace ends: see `app`.
         Action::Quit => NSApplication::sharedApplication(mtm).terminate(None::<&AnyObject>),
     }
@@ -309,6 +324,39 @@ fn focus_window(handle: &Handle, window: WindowId) {
     let _ = handle.ask(Duration::ZERO, move |engine| {
         ((), menu::focus_window(engine, &window))
     });
+}
+
+/// Opens a new issue in the browser, filled in by [`report::issue_url`] with the `messages` of
+/// the menu. The version of macOS is read on a thread of its own and nothing waits for the
+/// window manager: the main thread must not stop.
+fn report_problem(handle: &Handle, messages: Vec<String>) {
+    let handle = handle.clone();
+    let _ = std::thread::Builder::new()
+        .name("udspace-report".to_owned())
+        .spawn(move || {
+            let system = System {
+                name: macos_version(),
+                home: std::env::var("HOME").ok(),
+            };
+            let _ = handle.ask(Duration::ZERO, move |engine| {
+                let url = report::issue_url(engine, &messages, &system);
+                let _ = Process::new("open").arg(url).spawn();
+                ((), Vec::new())
+            });
+        });
+}
+
+/// The version of macOS, such as `macOS 15.1`.
+fn macos_version() -> String {
+    Process::new("sw_vers")
+        .arg("-productVersion")
+        .output()
+        .ok()
+        .and_then(|output| String::from_utf8(output.stdout).ok())
+        .map_or_else(
+            || "macOS".to_owned(),
+            |version| format!("macOS {}", version.trim()),
+        )
 }
 
 /// Opens the config file in the text editor of the user. A file that does not exist yet is
