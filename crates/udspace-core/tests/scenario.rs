@@ -480,78 +480,120 @@ fn when_a_floating_window_out_of_sight_is_shown_again_then_it_is_centred_on_its_
     assert_eq!(sim.frames(), "mail 633,279 230x408\n");
 }
 
+/// Presses each key in turn and lists the window focused after each.
+fn walk(sim: &mut Sim, keys: &[&str]) -> Vec<String> {
+    keys.iter()
+        .map(|key| {
+            sim.press(key);
+            sim.focused().to_owned()
+        })
+        .collect()
+}
+
 #[test]
-fn when_a_floating_window_is_focused_then_focus_right_goes_to_the_neighbour_of_the_tiled_window_under_it()
- {
+fn when_a_floating_window_is_over_the_right_half_of_a_tile_then_focus_counts_it_after_that_tile() {
     let mut sim = three_windows();
-    // Its centre, 550,450, is over b.
-    sim.open_dialog_at("calculator", Rect::new(400, 300, 300, 300));
+    // Its centre, 650,450, is in the right half of b.
+    sim.open_dialog_at("calculator", Rect::new(500, 300, 300, 300));
     assert_eq!(sim.focused(), "calculator");
 
-    sim.press("alt-l");
-
-    assert_eq!(sim.focused(), "c");
-    // From a tiled window, focus never lands on a floating one.
-    sim.press("alt-h");
-    assert_eq!(sim.focused(), "b");
+    assert_eq!(walk(&mut sim, &["alt-l"]), ["c"]);
+    assert_eq!(
+        walk(&mut sim, &["alt-h", "alt-h", "alt-h"]),
+        ["calculator", "b", "a"]
+    );
+    assert_eq!(
+        walk(&mut sim, &["alt-l", "alt-l", "alt-l"]),
+        ["b", "calculator", "c"]
+    );
 }
 
 #[test]
-fn when_a_floating_window_is_focused_then_focus_left_goes_to_the_neighbour_of_the_tiled_window_under_it()
- {
+fn when_a_floating_window_is_over_the_left_half_of_a_tile_then_focus_counts_it_before_that_tile() {
     let mut sim = three_windows();
+    // Its centre, 550,450, is in the left half of b.
     sim.open_dialog_at("calculator", Rect::new(400, 300, 300, 300));
 
-    sim.press("alt-h");
-
-    assert_eq!(sim.focused(), "a");
+    assert_eq!(walk(&mut sim, &["alt-h"]), ["a"]);
+    assert_eq!(
+        walk(&mut sim, &["alt-l", "alt-l", "alt-l"]),
+        ["calculator", "b", "c"]
+    );
 }
 
 #[test]
-fn when_a_floating_window_is_over_an_accordion_then_focus_starts_from_the_window_on_top() {
-    let accordion = || {
+fn when_focus_moves_past_a_floating_window_then_the_layout_stays_as_it_was() {
+    let mut sim = three_windows();
+    let frames = sim.frames();
+    sim.open_dialog_at("calculator", Rect::new(500, 300, 300, 300));
+    sim.click("a");
+
+    assert_eq!(
+        walk(&mut sim, &["alt-l", "alt-l", "alt-l", "alt-l"]),
+        ["b", "calculator", "c", "c"]
+    );
+
+    assert_eq!(
+        sim.frames(),
+        format!("{frames}calculator 500,300 300x300\n")
+    );
+    assert_eq!(
+        sim.tree(),
+        "workspace 1\n  tiles horizontal\n    window a\n    window b\n    window c\n  \
+         floating: calculator\n"
+    );
+}
+
+#[test]
+fn when_a_floating_window_is_over_an_accordion_then_focus_counts_it_at_the_start_or_the_end() {
+    let accordion = |frame: Rect| {
         let mut sim = three_windows();
         sim.command("layout accordion horizontal");
         assert_eq!(
             sim.frames(),
             "a 0,0 1170x900\nb 30,0 1140x900\nc 30,0 1170x900\n"
         );
-        // Its centre, 550,450, is over the frames of a, b and c; c is on top.
-        sim.open_dialog_at("calculator", Rect::new(400, 300, 300, 300));
+        sim.open_dialog_at("calculator", frame);
         assert_eq!(sim.focused(), "calculator");
         sim
     };
 
-    let mut sim = accordion();
-    sim.press("alt-l");
-    assert_eq!(sim.focused(), "c");
+    // Its centre, 550,450, is in the left half of c, on top: the start of the accordion.
+    let mut sim = accordion(Rect::new(400, 300, 300, 300));
+    assert_eq!(walk(&mut sim, &["alt-l"]), ["a"]);
+    assert_eq!(walk(&mut sim, &["alt-h"]), ["calculator"]);
 
-    let mut sim = accordion();
-    sim.press("alt-h");
-    assert_eq!(sim.focused(), "b");
+    // Its centre, 950,450, is in the right half of c: the end of the accordion.
+    let mut sim = accordion(Rect::new(800, 300, 300, 300));
+    assert_eq!(walk(&mut sim, &["alt-h"]), ["c"]);
+    assert_eq!(walk(&mut sim, &["alt-l"]), ["calculator"]);
 }
 
 #[test]
-fn when_the_tiled_window_under_a_floating_one_has_no_neighbour_then_it_gets_the_focus() {
+fn when_a_floating_window_is_over_no_tiled_one_then_focus_counts_it_first_in_the_workspace() {
     let mut sim = three_windows();
-    // Its centre, 150,450, is over a, at the left edge.
-    sim.open_dialog_at("calculator", Rect::new(0, 300, 300, 300));
-
-    sim.press("alt-h");
-
-    assert_eq!(sim.focused(), "a");
-}
-
-#[test]
-fn when_a_floating_window_is_over_no_tiled_one_then_focus_starts_from_the_nearest() {
-    let mut sim = three_windows();
-    // Its centre, 1300,450, is right of the monitor, nearest to c.
+    // Its centre, 1300,450, is right of the monitor, over no tiled window.
     sim.open_dialog_at("calculator", Rect::new(1100, 300, 400, 300));
     assert_eq!(sim.focused(), "calculator");
 
-    sim.press("alt-h");
+    assert_eq!(sim.command_line("focus left"), Err(Refusal::NothingThere));
+    assert_eq!(walk(&mut sim, &["alt-l", "alt-h"]), ["a", "calculator"]);
+}
 
-    assert_eq!(sim.focused(), "b");
+#[test]
+fn when_several_floating_windows_are_over_one_tile_then_focus_counts_them_in_the_order_of_their_centres()
+ {
+    let mut sim = three_windows();
+    // Centres 450, 650 and 750: one in the left half of b, two in the right half.
+    sim.open_dialog_at("notes", Rect::new(650, 300, 200, 300));
+    sim.open_dialog_at("calculator", Rect::new(550, 300, 200, 300));
+    sim.open_dialog_at("clock", Rect::new(350, 300, 200, 300));
+    sim.click("a");
+
+    assert_eq!(
+        walk(&mut sim, &["alt-l", "alt-l", "alt-l", "alt-l", "alt-l"]),
+        ["clock", "b", "calculator", "notes", "c"]
+    );
 }
 
 #[test]
@@ -1161,4 +1203,20 @@ fn when_a_command_text_runs_from_outside_then_its_result_is_that_of_the_whole_te
 
     assert_eq!(sim.command_line("focus right ; focus left"), Ok(()));
     assert_eq!(sim.messages().len(), 2);
+}
+
+#[test]
+fn when_focus_enters_a_column_with_a_floating_window_then_it_reaches_the_tile_used_last() {
+    let mut sim = three_windows();
+    sim.command("join-with left");
+    assert_eq!(
+        sim.frames(),
+        "a 0,0 600x900\nb 600,0 600x450\nc 600,450 600x450\n"
+    );
+    // Its centre, 900,825, is in the lower half of c: after c in its column.
+    sim.open_dialog_at("calculator", Rect::new(750, 750, 300, 150));
+    sim.click("c");
+    sim.click("a");
+
+    assert_eq!(walk(&mut sim, &["alt-l"]), ["c"]);
 }

@@ -864,6 +864,23 @@ impl Tree {
         Ok(())
     }
 
+    /// Marks a node as the least recently used in its container. Containers above it keep
+    /// their order.
+    ///
+    /// # Errors
+    ///
+    /// Refuses a node that does not exist.
+    pub fn make_least_recent(&mut self, node: NodeId) -> Result<(), TreeError> {
+        let location = self.location(node).ok_or(TreeError::UnknownNode)?;
+        if let Location::Container(parent) = location
+            && let Some(container) = self.container_mut(parent)
+            && let Some(position) = container.recent.iter().position(|c| *c == node)
+        {
+            container.recent[position..].rotate_left(1);
+        }
+        Ok(())
+    }
+
     // Showing.
 
     fn write_node(&self, f: &mut fmt::Formatter<'_>, id: NodeId, depth: usize) -> fmt::Result {
