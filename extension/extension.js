@@ -15,6 +15,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { Actions } from './actions.js';
 import { Bindings } from './bindings.js';
 import { Connection, socketPath } from './connection.js';
+import { PointerFollow } from './follow.js';
 import { Hidden } from './hidden.js';
 import { Indicator } from './indicator.js';
 import { encode } from './protocol.js';
@@ -32,6 +33,8 @@ export default class UDSpaceExtension extends Extension {
     _actions = null;
     /** @type {Bindings | null} */
     _bindings = null;
+    /** @type {PointerFollow | null} */
+    _follow = null;
     /** The last refusal the user was told about, so that a retry does not tell it again. */
     _toldRefusal = '';
 
@@ -47,6 +50,8 @@ export default class UDSpaceExtension extends Extension {
         this._actions = actions;
         const bindings = new Bindings(keys => this._connection?.send(encode('key_pressed', { keys })));
         this._bindings = bindings;
+        const follow = new PointerFollow(line => this._connection?.send(line));
+        this._follow = follow;
 
         const connection = new Connection({
             path: socketPath(),
@@ -55,12 +60,14 @@ export default class UDSpaceExtension extends Extension {
             handlers: {
                 onState: (state, detail) => {
                     indicator.showState(state, detail);
-                    // Without UDSpace no window may stay hidden and no key combination taken: it
-                    // shows the windows and gives back the combinations, and UDSpace hides and
-                    // binds them again once it is connected.
+                    // Without UDSpace no window may stay hidden, no key combination taken and no
+                    // pointer followed: it shows the windows, gives back the combinations and stops
+                    // reading the pointer, and UDSpace asks for all of it again once it is
+                    // connected.
                     if (state !== 'connected') {
                         actions.showAll();
                         bindings.releaseAll();
+                        follow.stop();
                     }
                     if (state === 'refused' && detail !== this._toldRefusal) {
                         this._toldRefusal = detail;
@@ -74,6 +81,8 @@ export default class UDSpaceExtension extends Extension {
                         reporter.sendSnapshot();
                     else if (name === 'bind_keys')
                         bindings.bind(body);
+                    else if (name === 'follow_pointer')
+                        follow.set(body);
                     else
                         actions.handle(name, body);
                 },
@@ -91,6 +100,8 @@ export default class UDSpaceExtension extends Extension {
         this._actions = null;
         this._bindings?.destroy();
         this._bindings = null;
+        this._follow?.stop();
+        this._follow = null;
         this._reporter?.stop();
         this._reporter = null;
         this._indicator?.destroy();

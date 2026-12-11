@@ -11,6 +11,7 @@ import Shell from 'gi://Shell';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import { minimize } from './actions.js';
+import { RELEASE_LIMIT_MS, isPointerGrab, releasePause } from './pointer.js';
 import { Reports, appIdOf, enumName, monitorNames, windowState } from './reports.js';
 
 /** @typedef {import('./reports.js').Window} Window */
@@ -74,6 +75,14 @@ class Tracked {
     settleTimer = 0;
     /** The timer that hides the window again when it was shown by someone else and got no focus. */
     focusTimer = 0;
+    /** The user holds the window with the pointer. */
+    held = false;
+    /** The timer that reports the window let go once its frame stopped changing. */
+    releaseTimer = 0;
+    /** Where the pointer was when the window was let go. */
+    pointer = { x: 0, y: 0 };
+    /** When the window let go is reported at the latest, in milliseconds of the monotonic clock. */
+    releaseBy = 0;
 }
 
 /**
@@ -115,6 +124,8 @@ export class Reporter {
         this.#connect(display, 'window-created', (_display, window) => this.#track(window, true));
         this.#connect(display, 'notify::focus-window', () => this.#reportFocus());
         this.#connect(display, 'workareas-changed', () => this.#reportMonitors());
+        this.#connect(display, 'grab-op-begin', (_display, window, op) => this.#grabbed(window, op));
+        this.#connect(display, 'grab-op-end', (_display, window) => this.#letGo(window));
         this.#connect(Main.layoutManager, 'monitors-changed', () => {
             this.#monitors.refresh();
             this.#reportMonitors();
@@ -156,6 +167,10 @@ export class Reporter {
         const windows = [...this.#tracked.values()].map(tracked => {
             this.#clearTimer(tracked, 'openTimer');
             this.#clearTimer(tracked, 'settleTimer');
+            // UDSpace starts again from the snapshot and holds no window: a window held now is
+            // taken again only by the next grab.
+            this.#clearTimer(tracked, 'releaseTimer');
+            tracked.held = false;
             return this.#describe(tracked.window);
         });
         const focus = global.display.focus_window;
@@ -283,6 +298,71 @@ export class Reporter {
         });
     }
 
+    /**
+     * The shell started a grab of a window. One the user makes with the pointer is reported; a
+     * window let go a moment ago is reported as let go first.
+     *
+     * @param {Meta.Window | null} window
+     * @param {number} op - a `Meta.GrabOp`
+     */
+    #grabbed(window, op) {
+        const tracked = window ? this.#tracked.get(window) : undefined;
+        if (tracked === undefined || !isPointerGrab(op))
+            return;
+        for (const other of this.#tracked.values()) {
+            if (other.releaseTimer !== 0) {
+                this.#clearTimer(other, 'releaseTimer');
+                this.#reportReleased(other);
+            }
+        }
+        const lines = this.#reports.grabbed(windowId(tracked.window));
+        tracked.held = lines.length > 0;
+        this.#sendAll(lines);
+    }
+
+    /**
+     * The shell ended a grab of a window. A window the user held is reported as let go once its
+     * frame stopped changing: an application takes its last size a moment after the button is
+     * up. The place of the pointer is the one at the end of the grab.
+     *
+     * @param {Meta.Window | null} window
+     */
+    #letGo(window) {
+        const tracked = window ? this.#tracked.get(window) : undefined;
+        if (tracked === undefined || !tracked.held)
+            return;
+        tracked.held = false;
+        const [x, y] = global.get_pointer();
+        tracked.pointer = { x, y };
+        tracked.releaseBy = now() + RELEASE_LIMIT_MS;
+        this.#clearTimer(tracked, 'settleTimer');
+        this.#waitForRelease(tracked);
+    }
+
+    /**
+     * Reports the window let go when its frame has not changed for {@link SETTLE_MS}, and at
+     * the latest {@link RELEASE_LIMIT_MS} after the button went up, with the frame it has then:
+     * until then UDSpace leaves the window where it is.
+     *
+     * @param {Tracked} tracked
+     */
+    #waitForRelease(tracked) {
+        this.#clearTimer(tracked, 'releaseTimer');
+        const pause = releasePause(now(), tracked.releaseBy, SETTLE_MS);
+        tracked.releaseTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, pause, () => {
+            tracked.releaseTimer = 0;
+            this.#reportReleased(tracked);
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    /** @param {Tracked} tracked */
+    #reportReleased(tracked) {
+        this.#clearTimer(tracked, 'settleTimer');
+        const { x, y } = tracked.pointer;
+        this.#sendAll(this.#reports.released(windowId(tracked.window), frameOf(tracked.window), x, y));
+    }
+
     /** @param {Meta.Window} window */
     #describe(window) {
         return describe(window, this.#tracker, this.#hidden);
@@ -316,6 +396,12 @@ export class Reporter {
      */
     #settle(tracked, pause = SETTLE_MS) {
         this.#clearTimer(tracked, 'settleTimer');
+        // The frame of a window let go a moment ago is reported with it, once it stopped
+        // changing.
+        if (tracked.releaseTimer !== 0) {
+            this.#waitForRelease(tracked);
+            return;
+        }
         tracked.settleTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, pause, () => {
             tracked.settleTimer = 0;
             this.#sendAll(this.#reports.frame(windowId(tracked.window), frameOf(tracked.window)));
@@ -331,11 +417,12 @@ export class Reporter {
         this.#clearTimer(tracked, 'openTimer');
         this.#clearTimer(tracked, 'settleTimer');
         this.#clearTimer(tracked, 'focusTimer');
+        this.#clearTimer(tracked, 'releaseTimer');
     }
 
     /**
      * @param {Tracked} tracked
-     * @param {'openTimer' | 'settleTimer' | 'focusTimer'} timer
+     * @param {'openTimer' | 'settleTimer' | 'focusTimer' | 'releaseTimer'} timer
      */
     #clearTimer(tracked, timer) {
         if (tracked[timer] !== 0) {
@@ -393,6 +480,11 @@ export class Reporter {
         for (const line of lines)
             this.#send(line);
     }
+}
+
+/** Milliseconds of the monotonic clock. */
+function now() {
+    return Math.floor(GLib.get_monotonic_time() / 1000);
 }
 
 /**

@@ -251,6 +251,37 @@ export class Reports {
     }
 
     /**
+     * The user took a window with the pointer, to move it or to pull one of its edges. Nothing
+     * is reported for a window that was not reported.
+     *
+     * @param {string} id
+     * @returns {string[]}
+     */
+    grabbed(id) {
+        if (!this.#windows.has(id))
+            return [];
+        return [encode('window_grabbed', { window: id })];
+    }
+
+    /**
+     * The user let go of a window taken with the pointer: where the window and the pointer were
+     * left. The frame is reported with it, and is not reported again.
+     *
+     * @param {string} id
+     * @param {Frame} frame
+     * @param {number} x
+     * @param {number} y
+     * @returns {string[]}
+     */
+    released(id, frame, x, y) {
+        const known = this.#windows.get(id);
+        if (known === undefined)
+            return [];
+        known.frame = { ...frame };
+        return [encode('window_released', { window: id, frame, x, y })];
+    }
+
+    /**
      * The state of a window.
      *
      * @param {string} id

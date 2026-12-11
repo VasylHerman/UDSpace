@@ -15,7 +15,7 @@ import {
 test('the hello line is the agreed one, on one line', () => {
     assert.equal(
         helloLine('50.1', '1'),
-        '{"hello":{"protocol":2,"shell":"50.1","extension":"1"}}\n');
+        '{"hello":{"protocol":3,"shell":"50.1","extension":"1"}}\n');
 });
 
 test('a message is one object with one key and ends the line', () => {
@@ -48,10 +48,10 @@ test('a line is read as a message only when it is one object with one key', () =
 
 test('the hello of UDSpace gives its version', () => {
     assert.deepEqual(
-        readHelloAnswer('{"hello":{"protocol":2,"udspace":"1.0.1"}}'),
+        readHelloAnswer('{"hello":{"protocol":3,"udspace":"1.0.1"}}'),
         { kind: 'hello', udspace: '1.0.1' });
     assert.deepEqual(
-        readHelloAnswer('{"hello":{"protocol":2}}'),
+        readHelloAnswer('{"hello":{"protocol":3}}'),
         { kind: 'hello', udspace: 'unknown' });
 });
 

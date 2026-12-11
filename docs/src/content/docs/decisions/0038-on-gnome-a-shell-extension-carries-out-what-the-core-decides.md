@@ -36,7 +36,14 @@ A proof of concept tried the first way on Ubuntu 26.04 with GNOME Shell 50, in a
 - GNOME's own workspaces are not used. UDSpace keeps every window on the GNOME workspace it is on.
 - The extension reports the frame a window really took, when it has stopped changing. It asks for the position and the size in two calls: first both, then the position alone. Checking the placement of windows later showed that a terminal on Wayland given less than its smallest size also ignores the position asked for with the size.
 - A key combination the shell refuses is reported to the user with the name of the GNOME shortcut that holds it. The combinations of the settings service are looked up in the settings, because the shell does not refuse them.
-- When the connection ends, the extension shows every window it had hidden and gives back every key combination.
+- The extension reports the start and the end of a move or a resize the user makes with the
+  pointer, as the shell announces them, and the end with the frame the window was left at and
+  the place of the pointer. The core decides what the drag means, as on macOS.
+- While `focus-follows-mouse` is on, UDSpace asks the extension to read the pointer. The
+  extension reports where it came to rest, with the topmost window there, only in the normal
+  mode of the shell and with no button held. UDSpace focuses the window the core names only when
+  it is that window, so a menu or another window in front keeps the focus where it is.
+- When the connection ends, the extension shows every window it had hidden, gives back every key combination and stops reading the pointer.
 - Supported: the current and the previous Ubuntu LTS with their default GNOME session on Wayland. Each release of GNOME may change the calls of the shell, so the extension names the versions it was tried on and is checked on each of them.
 
 ## Consequences

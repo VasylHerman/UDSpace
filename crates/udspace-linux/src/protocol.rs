@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use udspace_core::layout::Rect;
 
 /// The version of the protocol this build speaks.
-pub const PROTOCOL: u32 = 2;
+pub const PROTOCOL: u32 = 3;
 
 /// The longest line either side sends. A snapshot of hundreds of windows is far below it.
 pub const LONGEST_LINE: usize = 4 << 20;
@@ -202,6 +202,35 @@ pub enum FromShell {
         /// The combination, written as in [`ToShell::BindKeys`].
         keys: String,
     },
+    /// The user took a window with the pointer, to move it or to pull one of its edges. Until
+    /// [`FromShell::WindowReleased`] the window stays where the user puts it.
+    WindowGrabbed {
+        /// Its number.
+        window: String,
+    },
+    /// The user let go of a window taken with the pointer.
+    WindowReleased {
+        /// Its number.
+        window: String,
+        /// Where the window is when it was let go.
+        frame: Frame,
+        /// Where the pointer was when it was let go: x.
+        x: i32,
+        /// Where the pointer was when it was let go: y.
+        y: i32,
+    },
+    /// The pointer moved and came to rest, with no button held and nothing of the shell, such
+    /// as a menu of the top bar or the overview, in front. Sent only while
+    /// [`ToShell::FollowPointer`] asks for it.
+    PointerRested {
+        /// Where the pointer is: x.
+        x: i32,
+        /// Where the pointer is: y.
+        y: i32,
+        /// The topmost window shown at that place, of any kind, or none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        window: Option<String>,
+    },
 }
 
 /// A message to the extension.
@@ -279,6 +308,12 @@ pub enum ToShell {
         window: String,
         /// The usable part of the monitor.
         to: Frame,
+    },
+    /// Report where the pointer comes to rest with [`FromShell::PointerRested`], or stop: the
+    /// setting `focus-follows-mouse` is on or off.
+    FollowPointer {
+        /// Whether to report.
+        enabled: bool,
     },
     /// Tell the user something.
     Message {
@@ -364,22 +399,22 @@ mod tests {
 
     #[test]
     fn when_the_hello_lines_agreed_with_the_extension_are_read_then_they_decode() {
-        let hello = r#"{"hello":{"protocol":2,"shell":"50.1","extension":"1"}}"#;
+        let hello = r#"{"hello":{"protocol":3,"shell":"50.1","extension":"1"}}"#;
         assert_eq!(
             FromShell::decode(hello),
             Ok(FromShell::Hello {
-                protocol: 2,
+                protocol: 3,
                 shell: "50.1".to_owned(),
                 extension: "1".to_owned()
             })
         );
         let answer = ToShell::Hello {
-            protocol: 2,
+            protocol: 3,
             udspace: "1.0.1".to_owned(),
         };
         assert_eq!(
             answer.encode(),
-            r#"{"hello":{"protocol":2,"udspace":"1.0.1"}}"#
+            r#"{"hello":{"protocol":3,"udspace":"1.0.1"}}"#
         );
         let refuse = ToShell::Refuse {
             reason: "no".to_owned(),
@@ -435,6 +470,36 @@ mod tests {
         assert_eq!(window.app_id, None);
         assert_eq!(window.state, State::Normal);
         assert_eq!(window.title, "");
+    }
+
+    #[test]
+    fn when_the_pointer_messages_agreed_with_the_extension_are_read_then_they_decode() {
+        let released = r#"{"window_released":{"window":"3","frame":{"x":1,"y":2,"width":3,"height":4},"x":5,"y":6}}"#;
+        assert_eq!(
+            FromShell::decode(released),
+            Ok(FromShell::WindowReleased {
+                window: "3".to_owned(),
+                frame: Frame {
+                    x: 1,
+                    y: 2,
+                    width: 3,
+                    height: 4
+                },
+                x: 5,
+                y: 6
+            })
+        );
+        assert_eq!(
+            FromShell::decode(r#"{"pointer_rested":{"x":5,"y":6}}"#),
+            Ok(FromShell::PointerRested {
+                x: 5,
+                y: 6,
+                window: None
+            })
+        );
+        let follow = ToShell::FollowPointer { enabled: true };
+        assert_eq!(follow.encode(), r#"{"follow_pointer":{"enabled":true}}"#);
+        assert!(!follow.is_order());
     }
 
     #[test]
