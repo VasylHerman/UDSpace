@@ -1133,7 +1133,8 @@ impl Engine {
         .then_some(node)
     }
 
-    /// The tiled window under the centre of a floating window, or the one nearest to it.
+    /// The tiled window under the centre of a floating window, or the one nearest to it. Where
+    /// frames overlap, as in an accordion, the most recently used of them: the one on top.
     fn tiled_at_centre_of(&self, node: NodeId) -> Option<NodeId> {
         let workspace = self.tree.workspace_of(node)?;
         let frame = self.windows.get(self.tree.window(node)?)?.frame;
@@ -1146,6 +1147,13 @@ impl Engine {
                 .max(0)
         };
         let input = self.input_for(workspace)?;
+        let recency = self.focus.windows_by_recency(&self.tree, workspace);
+        let rank = |node: NodeId| {
+            recency
+                .iter()
+                .position(|n| *n == node)
+                .unwrap_or(usize::MAX)
+        };
         layout(&self.tree, workspace, &input)
             .into_iter()
             .filter(|placement| self.tree.parent(placement.node).is_some())
@@ -1153,7 +1161,7 @@ impl Engine {
                 let rect = placement.rect;
                 let dx = off(x, rect.x, rect.right() - 1);
                 let dy = off(y, rect.y, rect.bottom() - 1);
-                dx * dx + dy * dy
+                (dx * dx + dy * dy, rank(placement.node))
             })
             .map(|placement| placement.node)
     }

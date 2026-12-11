@@ -75,7 +75,8 @@ pub const COMMANDS: &[CommandSpec] = &[
          window under its centre, or the nearest one: focus its neighbour in that direction, or \
          that window itself when it has none. Focus from a tiled window never goes to a floating \
          one.",
-        "No window or monitor is in that direction.",
+        "The focused window is in the fullscreen of the system, or no window or monitor is in \
+         that direction.",
     ),
     spec(
         Group::FocusAndMovement,

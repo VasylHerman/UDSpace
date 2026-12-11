@@ -508,6 +508,30 @@ fn when_a_floating_window_is_focused_then_focus_left_goes_to_the_neighbour_of_th
 }
 
 #[test]
+fn when_a_floating_window_is_over_an_accordion_then_focus_starts_from_the_window_on_top() {
+    let accordion = || {
+        let mut sim = three_windows();
+        sim.command("layout accordion horizontal");
+        assert_eq!(
+            sim.frames(),
+            "a 0,0 1170x900\nb 30,0 1140x900\nc 30,0 1170x900\n"
+        );
+        // Its centre, 550,450, is over the frames of a, b and c; c is on top.
+        sim.open_dialog_at("calculator", Rect::new(400, 300, 300, 300));
+        assert_eq!(sim.focused(), "calculator");
+        sim
+    };
+
+    let mut sim = accordion();
+    sim.press("alt-l");
+    assert_eq!(sim.focused(), "c");
+
+    let mut sim = accordion();
+    sim.press("alt-h");
+    assert_eq!(sim.focused(), "b");
+}
+
+#[test]
 fn when_the_tiled_window_under_a_floating_one_has_no_neighbour_then_it_gets_the_focus() {
     let mut sim = three_windows();
     // Its centre, 150,450, is over a, at the left edge.

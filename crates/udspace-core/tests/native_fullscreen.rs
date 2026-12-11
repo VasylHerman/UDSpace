@@ -5,6 +5,7 @@ use udspace_core::engine::{Effect, WindowKind, WindowState};
 use udspace_core::query::{self, Query};
 use udspace_core::sim::{Sim, monitor};
 use udspace_core::tree::WindowId;
+use udspace_core::workspaces::Refusal;
 
 const CONFIG: &str = "
 [[on-window-detected]]
@@ -444,4 +445,19 @@ fn when_another_workspace_is_asked_for_then_its_window_focused_last_gets_focus_a
     sim.command("workspace 1");
     assert_eq!(sim.focused(), "mail");
     assert_eq!(sim.screen(), "fullscreen mail");
+}
+
+#[test]
+fn when_a_window_in_the_fullscreen_of_the_system_is_focused_then_focus_says_so() {
+    let mut sim = mail_in_fullscreen();
+
+    assert_eq!(
+        sim.command_line("focus left"),
+        Err(Refusal::SystemFullscreen { command: "focus" })
+    );
+    assert_eq!(
+        Refusal::SystemFullscreen { command: "focus" }.to_string(),
+        "'focus' works on tiled windows, and the focused window is in the fullscreen of the system"
+    );
+    assert_eq!(sim.focused(), "mail");
 }

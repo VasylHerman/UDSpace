@@ -24,6 +24,12 @@ pub enum Refusal {
         /// Name of the command.
         command: &'static str,
     },
+    /// The focused window is in the system's own fullscreen, and the command works on tiled
+    /// windows only.
+    SystemFullscreen {
+        /// Name of the command.
+        command: &'static str,
+    },
     /// There is no window in that direction.
     NothingThere,
     /// The window is at the edge of its workspace and cannot move further.
@@ -56,6 +62,11 @@ impl fmt::Display for Refusal {
                 f,
                 "'{command}' works on tiled windows, and the focused window is floating"
             ),
+            Self::SystemFullscreen { command } => write!(
+                f,
+                "'{command}' works on tiled windows, and the focused window is in the \
+                 fullscreen of the system"
+            ),
             Self::NothingThere => f.write_str("there is no window in that direction"),
             Self::Edge => f.write_str("the window is at the edge of its workspace"),
             Self::SplitFlattens => f.write_str(
@@ -87,6 +98,7 @@ impl Refusal {
         matches!(
             self,
             Self::Floating { .. }
+                | Self::SystemFullscreen { .. }
                 | Self::SplitFlattens
                 | Self::OrientationFixed
                 | Self::Pinned { .. }

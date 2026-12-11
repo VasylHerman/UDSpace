@@ -9,7 +9,7 @@ use crate::command::{Direction, MonitorTarget, SplitOrientation};
 use crate::config::{Config, Layout};
 use crate::focus::Focus;
 use crate::monitors::Monitors;
-use crate::tree::{Location, NodeId, Normalization, Orientation, Target, Tree};
+use crate::tree::{Location, NodeId, Normalization, Orientation, Slot, Target, Tree};
 use crate::workspaces::Refusal;
 
 /// The state the directional commands work on, borrowed for one command.
@@ -147,11 +147,20 @@ impl Directional<'_> {
     ///
     /// # Errors
     ///
-    /// Refuses when the focused window floats, or nothing is in that direction.
+    /// Refuses when the focused window floats or is in the system's own fullscreen, or nothing
+    /// is in that direction.
     pub fn focus(&mut self, direction: Direction) -> Result<(), Refusal> {
         let found = match self.focus.window(self.tree) {
             Some(node) if self.tree.parent(node).is_some() => neighbour(self.tree, node, direction),
-            Some(_) => return Err(Refusal::Floating { command: "focus" }),
+            Some(node) => {
+                let command = "focus";
+                return Err(match self.tree.location(node) {
+                    Some(Location::Slot(_, Slot::NativeFullscreen)) => {
+                        Refusal::SystemFullscreen { command }
+                    }
+                    _ => Refusal::Floating { command },
+                });
+            }
             None => None,
         };
         if let Some(window) = found.and_then(|node| enter(self.tree, node, direction)) {
