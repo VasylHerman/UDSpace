@@ -55,7 +55,8 @@ Click the text to open the menu.
   floats or is in the full screen of macOS. Window titles are left out: they hold file names and
   other private text, and your home folder is written as `~`. Add what happened under **Steps**,
   **Expected** and **Actual**, read the rest, and press **Submit**: nothing is sent before that.
-  When there are too many windows for one address, the list is cut and says so.
+  When it does not all fit in one address, the list of windows is cut first, then the messages
+  are shortened, and the issue says so.
 - **Quit UDSpace** brings every window back into sight and ends UDSpace.
 
 ## The message panel

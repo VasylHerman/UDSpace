@@ -22,6 +22,10 @@ const MAX_URL: usize = 8000;
 /// The most characters of a message in the menu that are kept.
 const MAX_MESSAGE: usize = 300;
 
+/// The lengths the messages are cut to, one after the other, when the address does not fit
+/// without any window; 0 leaves them out.
+const SHORTER_MESSAGES: [usize; 5] = [200, 100, 50, 20, 0];
+
 /// What a row of the windows table says about a yes-or-no property.
 fn yes_no(value: bool) -> &'static str {
     if value { "yes" } else { "no" }
@@ -38,24 +42,38 @@ pub struct System {
 }
 
 /// The address of a new issue of UDSpace, filled in with the version, the system, the
-/// monitors, the `messages` of the menu and the windows of the shown workspaces. When the
-/// windows do not fit in an address browsers accept, the list is cut and says so.
+/// monitors, the `messages` of the menu and the windows of the shown workspaces. The address
+/// always fits in what browsers accept: first the list of windows is cut, then the messages
+/// are shortened and left out, and the body says so.
 #[must_use]
 pub fn issue_url(engine: &Engine, messages: &[String], system: &System) -> String {
-    let head = head(engine, messages, system);
+    let top = top(engine, system);
+    let messages: Vec<String> = messages
+        .iter()
+        .map(|message| clean(message, system))
+        .collect();
     let rows = window_rows(engine);
-    let mut kept = rows.len();
-    loop {
-        let url = address(&body(&head, &rows[..kept], rows.len() - kept));
-        if url.len() <= MAX_URL || kept == 0 {
+    let all_messages = messages_section(&messages, MAX_MESSAGE);
+    for kept in (0..=rows.len()).rev() {
+        let text = body(&top, &all_messages, &rows[..kept], rows.len() - kept);
+        if let Some(url) = address(&text) {
             return url;
         }
-        kept -= 1;
     }
+    let mut last = String::new();
+    for limit in SHORTER_MESSAGES {
+        last = body(&top, &messages_section(&messages, limit), &[], rows.len());
+        if let Some(url) = address(&last) {
+            return url;
+        }
+    }
+    // Only a monitor list too long for an address is left: the body is cut at the end.
+    cut_address(&last)
 }
 
-/// Everything in the body before the windows.
-fn head(engine: &Engine, messages: &[String], system: &System) -> String {
+/// Everything in the body before the messages: the headings to fill, the system and the
+/// monitors.
+fn top(engine: &Engine, system: &System) -> String {
     let tree = engine.tree();
     let monitors = engine.monitors();
     let mut text = String::from(
@@ -87,19 +105,55 @@ fn head(engine: &Engine, messages: &[String], system: &System) -> String {
             cell(workspace)
         );
     }
-    text.push_str("\n### Messages in the menu\n\n");
+    text
+}
+
+/// A message of the menu on one line, with the home folder written as `~`.
+fn clean(message: &str, system: &System) -> String {
+    let message = match system.home.as_deref() {
+        Some(home) if !home.is_empty() => message.replace(home, "~"),
+        _ => message.to_owned(),
+    };
+    message.replace('\n', " ")
+}
+
+/// The section of the messages, each cut to `limit` characters; with a `limit` of 0 they are
+/// left out. Says so when a message was shortened or left out.
+fn messages_section(messages: &[String], limit: usize) -> String {
+    let mut text = String::from("\n### Messages in the menu\n\n");
     if messages.is_empty() {
         text.push_str("None.\n");
+        return text;
     }
+    if limit == 0 {
+        let count = messages.len();
+        let _ = writeln!(
+            text,
+            "{count} {} not listed: the address would be too long.",
+            if count == 1 { "message" } else { "messages" }
+        );
+        return text;
+    }
+    let mut shortened = false;
     for message in messages {
-        let message = match system.home.as_deref() {
-            Some(home) if !home.is_empty() => message.replace(home, "~"),
-            _ => message.clone(),
-        };
-        let message: String = message.chars().take(MAX_MESSAGE).collect();
-        let _ = writeln!(text, "- {}", message.replace('\n', " "));
+        let kept = cut(message, limit);
+        shortened |= kept != *message;
+        let _ = writeln!(text, "- {kept}");
+    }
+    if shortened {
+        text.push_str("\nMessages shortened: the address would be too long.\n");
     }
     text
+}
+
+/// `text`, cut to at most `max` characters with an ellipsis at the end when it is longer.
+fn cut(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        return text.to_owned();
+    }
+    let mut kept: String = text.chars().take(max.saturating_sub(1)).collect();
+    kept.push('…');
+    kept
 }
 
 /// A row of the windows table for each window of the shown workspaces: the tiled ones in the
@@ -156,9 +210,10 @@ fn window_rows(engine: &Engine) -> Vec<String> {
     rows
 }
 
-/// The whole body: the head, then the `rows` of the windows kept and a line for the `left` out.
-fn body(head: &str, rows: &[String], left: usize) -> String {
-    let mut text = format!("{head}\n### Windows of the shown workspaces\n\n");
+/// The whole body: the `top`, the `messages`, then the `rows` of the windows kept and a line
+/// for the `left` out.
+fn body(top: &str, messages: &str, rows: &[String], left: usize) -> String {
+    let mut text = format!("{top}{messages}\n### Windows of the shown workspaces\n\n");
     if rows.is_empty() && left == 0 {
         text.push_str("None.\n");
         return text;
@@ -180,9 +235,24 @@ fn body(head: &str, rows: &[String], left: usize) -> String {
     text
 }
 
-/// The address of a new issue with this body.
-fn address(body: &str) -> String {
-    format!("{NEW_ISSUE}?body={}", encode(body))
+/// The address of a new issue with this body, or `None` when it is longer than [`MAX_URL`].
+fn address(body: &str) -> Option<String> {
+    let url = format!("{NEW_ISSUE}?body={}", encode(body));
+    (url.len() <= MAX_URL).then_some(url)
+}
+
+/// The address of a new issue with as much of this body as fits in [`MAX_URL`]. A character
+/// is never split.
+fn cut_address(body: &str) -> String {
+    let mut url = format!("{NEW_ISSUE}?body=");
+    for character in body.chars() {
+        let encoded = encode(character.encode_utf8(&mut [0; 4]));
+        if url.len() + encoded.len() > MAX_URL {
+            break;
+        }
+        url.push_str(&encoded);
+    }
+    url
 }
 
 /// Text that is safe in a cell of a Markdown table.
@@ -357,6 +427,47 @@ mod tests {
             body.contains("more windows not listed: the address would be too long."),
             "{body}"
         );
+    }
+
+    #[test]
+    fn when_the_messages_do_not_fit_after_the_windows_then_they_are_shortened_and_it_says_so() {
+        let mut sim = Sim::single("");
+        sim.open_window("a", "com.apple.Safari", "x", WindowKind::Normal);
+        let messages: Vec<String> = (0..5).map(|n| format!("{n} {}", "ж".repeat(298))).collect();
+
+        let url = issue_url(&sim.engine, &messages, &system());
+        let body = body_of(&url);
+
+        assert!(url.len() <= MAX_URL, "{}", url.len());
+        assert!(
+            body.contains("Messages shortened: the address would be too long."),
+            "{body}"
+        );
+        assert!(
+            body.contains("1 more window not listed: the address would be too long."),
+            "{body}"
+        );
+        for n in 0..5 {
+            assert!(body.contains(&format!("- {n} жжж")), "{body}");
+        }
+        assert!(body.contains("### Actual"), "{body}");
+    }
+
+    #[test]
+    fn when_even_the_monitors_do_not_fit_then_the_body_is_cut_without_splitting_a_character() {
+        let monitors = (0..40)
+            .map(|n| {
+                let mut monitor = monitor(&format!("m{n}"), n * 1000, 1000, 800);
+                monitor.name = "ж".repeat(300);
+                monitor
+            })
+            .collect();
+        let sim = Sim::new("", monitors);
+
+        let url = issue_url(&sim.engine, &["a message".to_owned()], &system());
+
+        assert!(url.len() <= MAX_URL, "{}", url.len());
+        assert!(body_of(&url).contains("### Steps"));
     }
 
     #[test]

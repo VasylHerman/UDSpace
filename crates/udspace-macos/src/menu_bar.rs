@@ -327,17 +327,23 @@ fn focus_window(handle: &Handle, window: WindowId) {
 }
 
 /// Opens a new issue in the browser, filled in by [`report::issue_url`] with the `messages` of
-/// the menu. Nothing waits for the window manager: the main thread must not stop.
+/// the menu. The version of macOS is read on a thread of its own and nothing waits for the
+/// window manager: the main thread must not stop.
 fn report_problem(handle: &Handle, messages: Vec<String>) {
-    let system = System {
-        name: macos_version(),
-        home: std::env::var("HOME").ok(),
-    };
-    let _ = handle.ask(Duration::ZERO, move |engine| {
-        let url = report::issue_url(engine, &messages, &system);
-        let _ = Process::new("open").arg(url).spawn();
-        ((), Vec::new())
-    });
+    let handle = handle.clone();
+    let _ = std::thread::Builder::new()
+        .name("udspace-report".to_owned())
+        .spawn(move || {
+            let system = System {
+                name: macos_version(),
+                home: std::env::var("HOME").ok(),
+            };
+            let _ = handle.ask(Duration::ZERO, move |engine| {
+                let url = report::issue_url(engine, &messages, &system);
+                let _ = Process::new("open").arg(url).spawn();
+                ((), Vec::new())
+            });
+        });
 }
 
 /// The version of macOS, such as `macOS 15.1`.
