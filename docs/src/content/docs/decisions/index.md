@@ -55,3 +55,4 @@ When one is settled it becomes a page here and the issue is closed with a link t
 | [41](0041-gnome-shortcuts-in-the-way-are-turned-off-only-while-udspace-binds-them/) | GNOME shortcuts in the way are turned off only while UDSpace binds them | Accepted |
 | [42](0042-on-linux-udspace-is-a-user-service-and-the-extension-stays-through-the-lock-screen/) | On Linux UDSpace is a user service and the extension stays through the lock screen | Accepted |
 | [43](0043-focus-in-a-direction-counts-a-floating-window-beside-the-tile-under-it/) | Focus in a direction counts a floating window beside the tile under it | Accepted |
+| [44](0044-the-start-page-is-a-product-page-outside-the-docs-layout/) | The start page is a product page outside the docs layout | Accepted |

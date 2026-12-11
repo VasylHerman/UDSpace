@@ -3,8 +3,9 @@
 . "$(dirname "$0")/../../lib/common.sh"
 
 en="$ROOT/docs/src/content/docs"
-# Pages that every language must have. Other pages fall back to English on the site.
-guide=(index.mdx install.md getting-started.md configuration.md commands.md cli.md menu-bar.md window-rules.md monitors.md files.md troubleshooting.md linux.md)
+# Pages that every language must have. Other pages fall back to English on the site. The start page is
+# not here: it is an Astro page in every language (docs/src/pages/index.astro, docs/src/pages/uk/index.astro).
+guide=(install.md getting-started.md configuration.md commands.md cli.md menu-bar.md window-rules.md monitors.md files.md troubleshooting.md linux.md)
 languages=(uk)
 status=0
 shape() { # headings, code fences, table rows, callouts

@@ -26,15 +26,31 @@ const SPACES: Space[] = [
 ];
 const START = '1';
 import { version } from '../version';
+import preset from '../../public/preset.toml?raw';
+
+// The preset, as `udspace preset` writes it, highlighted for the editor in workspace 2.
+const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const highlightToml = (line: string) => {
+  const comment = line.search(/(^|\s)#/);
+  const body = comment < 0 ? line : line.slice(0, comment);
+  const rest = comment < 0 ? '' : `<span class="c">${escapeHtml(line.slice(comment))}</span>`;
+  if (/^\s*\[/.test(body)) return `<span class="k">${escapeHtml(body)}</span>${rest}`;
+  return escapeHtml(body)
+    .replace(/('[^']*'|"[^"]*")/g, '<span class="s">$1</span>')
+    .replace(/^(\s*)([\w.-]+)(\s*=)/, '$1<span class="f">$2</span>$3') + rest;
+};
+const presetHtml = preset.trimEnd().split('\n').map(highlightToml).join('\n');
 
 interface Props {
   /** The language of the page: the keyboard hints and the labels around the screen follow it. */
   lang?: 'en' | 'uk';
 }
 const { lang = 'en' } = Astro.props;
+// The page can put its own content (what UDSpace is, how to install it) on the New Tab page of workspace 1.
+const hasHero = Astro.slots.has('default');
 const T = {
-  en: { screen: 'A desktop you can control with the keyboard, like UDSpace', focusLeft: 'focus ←', focusRight: 'focus →', tiles: 'tiles', accordion: 'accordion', back: 'back', twice: 'IDEA ×2', option: 'option', film: 'The UDSpace film', sound: 'Sound' },
-  uk: { screen: 'Робочий стіл, яким можна керувати з клавіатури, як в UDSpace', focusLeft: 'фокус ←', focusRight: 'фокус →', tiles: 'tiles', accordion: 'accordion', back: 'назад', twice: 'IDEA ×2', option: 'option', film: 'Фільм про UDSpace', sound: 'Звук' },
+  en: { screen: 'A desktop you can control with the keyboard, like UDSpace', focusLeft: 'focus ←', focusRight: 'focus →', tiles: 'tiles', accordion: 'accordion', back: 'back', twice: 'IDEA ×2', option: 'option', film: 'The UDSpace film', sound: 'Sound', hint: ['Press', 'to switch workspace'] },
+  uk: { screen: 'Робочий стіл, яким можна керувати з клавіатури, як в UDSpace', focusLeft: 'фокус ←', focusRight: 'фокус →', tiles: 'tiles', accordion: 'accordion', back: 'назад', twice: 'IDEA ×2', option: 'option', film: 'Фільм про UDSpace', sound: 'Звук', hint: ['Натисніть', ', щоб перемкнути робочий простір'] },
 }[lang];
 // The film on workspace 3: the same YouTube film as on the page, muted and looping, with no controls.
 // Nothing loads from YouTube until workspace 3 is shown.
@@ -107,15 +123,8 @@ const projects = [
 }`,
   },
   {
-    id: 'site', name: 'vasylherman.github.io', file: 'Demo.astro', tree: ['public', 'src', '  components', '    Demo.astro', '    Install.astro', '  pages', '    index.astro', 'astro.config.mjs'],
-    code: `<span class="c">// Workspaces and their windows, from udspace.toml</span>
-<span class="k">const</span> SPACES = [
-  { key: <span class="s">'1'</span>, label: <span class="s">'Chrome'</span>, windows: [<span class="s">'work'</span>, <span class="s">'personal'</span>, <span class="s">'side'</span>] },
-  { key: <span class="s">'2'</span>, label: <span class="s">'IntelliJ IDEA'</span>, layout: <span class="s">'full'</span> },
-  { key: <span class="s">'C'</span>, label: <span class="s">'Calendar + Claude'</span>, windows: [<span class="s">'calendar'</span>, <span class="s">'claude'</span>] },
-  { key: <span class="s">'I'</span>, label: <span class="s">'iTerm'</span> },
-  <span class="c">// …one key for every app</span>
-];`,
+    id: 'site', name: 'dotfiles', file: 'udspace.toml', tree: ['.config', '  udspace', '    udspace.toml', '.zshrc', '.gitconfig'],
+    code: presetHtml,
   },
   {
     id: 'break', name: 'break-reminder', file: 'README.md', tree: ['Sources', '  App', '  Timer', 'Tests', 'README.md'],
@@ -178,9 +187,19 @@ const AM_ROWS: string[][] = [['kernel_task', '23.0', '44:39:28.69', '867', '1,47
           <div class:list={['body', 'page', p.page]}>
             {p.page !== 'site' && (
               <div class="ntp">
-                <div class="search">Search or type a URL</div>
-                {p.page === 'ntp' && <div class="chips"><span>Create images</span><span>Ask about files</span><span>Brainstorm</span></div>}
-                <div class="sc">{p.shortcuts.map(([n, c]) => <span><b style={`background:${c}`}>{n[0]}</b>{n}</span>)}</div>
+                {p.page === 'ntp' && hasHero && (
+                  <div class="hero-tab">
+                    <slot />
+                    <p class="hero-hint">{T.hint[0]} <kbd>⌥ 2</kbd>{T.hint[1].startsWith(',') ? '' : ' '}{T.hint[1]}</p>
+                  </div>
+                )}
+                {
+                  <div class:list={['plain', { 'has-hero': p.page === 'ntp' && hasHero }]}>
+                    <div class="search">Search or type a URL</div>
+                    {p.page === 'ntp' && <div class="chips"><span>Create images</span><span>Ask about files</span><span>Brainstorm</span></div>}
+                    <div class="sc">{p.shortcuts.map(([n, c]) => <span><b style={`background:${c}`}>{n[0]}</b>{n}</span>)}</div>
+                  </div>
+                }
                 {p.page === 'continue' && (
                   <div class="cont">
                     <p class="ch">Continue with these tabs</p>
@@ -205,10 +224,10 @@ const AM_ROWS: string[][] = [['kernel_task', '23.0', '44:39:28.69', '867', '1,47
       <div class="win" data-win="ide">
         <div class="bar"><span class="tl"><i></i><i></i><i></i></span><span class="title">IntelliJ IDEA</span><span class="grow"></span><span class="branch">main</span></div>
         <div class="ptabs">
-          {projects.map((p, i) => <button type="button" class:list={['ptab', { on: i === 0 }]} data-project={p.id}>{p.name} – {p.file}</button>)}
+          {projects.map((p) => <button type="button" class:list={['ptab', { on: p.id === 'site' }]} data-project={p.id}>{p.name} – {p.file}</button>)}
         </div>
-        {projects.map((p, i) => (
-          <div class:list={['ide', { on: i === 0 }]} data-project-pane={p.id}>
+        {projects.map((p) => (
+          <div class:list={['ide', { on: p.id === 'site' }]} data-project-pane={p.id}>
             <div class="tree">{p.tree.map((t) => <p class:list={[{ sel: t.trim() === p.file }]}>{t.replace(/^ +/, (m) => ' '.repeat(m.length * 2))}</p>)}</div>
             <div class="editor"><div class="etabs"><span class="on">{p.file}</span></div><pre class="code" set:html={p.code} /></div>
           </div>
@@ -786,6 +805,15 @@ const AM_ROWS: string[][] = [['kernel_task', '23.0', '44:39:28.69', '867', '1,47
   .ntp { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 10px; }
   .search { width: min(78%, 420px); height: 28px; border-radius: 14px; background: #fff; box-shadow: 0 1px 6px rgba(32, 33, 36, .18); color: #80868b; display: flex; align-items: center; padding: 0 14px; font-size: 11px; }
   .chips { display: flex; gap: 6px; }
+  /* On a phone the page shows the install box above the demo, and this New Tab page is a plain one again. */
+  .plain { display: contents; }
+  .plain.has-hero { display: none; }
+  @media (max-width: 720px) { .hero-tab { display: none !important; } .plain.has-hero { display: contents; } }
+  /* The New Tab page sizes its heading by its own width, so it reads in a tiled window too. */
+  .ntp:has(.hero-tab) { container-type: inline-size; width: 100%; }
+  .hero-tab { width: min(94%, 700px); white-space: normal; display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center; }
+  .hero-hint { margin: 0; color: #5f6368; font-size: 12px; }
+  .hero-hint kbd { padding: 1px 6px; border-radius: 4px; border: 1px solid #dadce0; border-bottom-width: 2px; background: #fff; color: #202124; font: 600 11px/1.3 -apple-system, sans-serif; }
   .chips span { background: var(--chip); border-radius: 10px; padding: 3px 9px; font-size: 9.5px; color: #3c4043; }
   .sc { display: flex; gap: 14px; }
   .sc span { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 9px; color: #3c4043; max-width: 52px; text-align: center; }
@@ -820,6 +848,7 @@ const AM_ROWS: string[][] = [['kernel_task', '23.0', '44:39:28.69', '867', '1,47
   .etabs { flex: none; display: flex; background: #1b1b1b; border-bottom: 1px solid #262626; }
   .etabs span { padding: 5px 12px; color: #ddd; box-shadow: inset 0 -2px 0 #4f8cff; }
   .code, .term { font: 11px/1.6 Menlo, monospace; color: #cfcfcf; white-space: pre; background: #131313; margin: 0; padding: 10px 12px; flex: 1; overflow: hidden; }
+  .code { overflow: auto; scrollbar-width: thin; scrollbar-color: #333 transparent; }
   .code :global(.c) { color: #6b6b6b; } .code :global(.k) { color: #ff9b6e; } .code :global(.s) { color: #9fd38a; } .code :global(.f) { color: #7fb4ff; }
   .term { background: #0e0e0e; }
   .term .p { color: var(--acc); } .term .o { color: #8a8a8a; }
@@ -1525,33 +1554,73 @@ const AM_ROWS: string[][] = [['kernel_task', '23.0', '44:39:28.69', '867', '1,47
     };
 
     // The film plays while its window is on screen: the player is put in when workspace 3 shows and taken
-    // out when it leaves, so nothing loads before and a hidden film does not play on.
+    // out when it leaves, so nothing loads before and a hidden film does not play on. It talks to the page
+    // through postMessage, without the YouTube script. It starts muted; when the visitor has already pressed
+    // a key or clicked on the page, the demo turns the sound on once the player is ready, and goes back to
+    // muted playback when the browser refuses the sound and pauses the film.
+    const YT = 'https://www.youtube-nocookie.com';
     const film = root.querySelector<HTMLElement>('[data-film]')!;
     const sound = root.querySelector<HTMLButtonElement>('[data-film-sound]')!;
-    // The speaker sends commands to the player through postMessage, without the YouTube script.
+    let interacted = false;
+    const noteInteraction = (e: Event) => { if (e.isTrusted) interacted = true; };
+    window.addEventListener('pointerdown', noteInteraction, { capture: true });
+    window.addEventListener('keydown', noteInteraction, { capture: true });
+    const player = () => film.querySelector('iframe');
     const command = (func: string, args: unknown[] = []) =>
-      film.querySelector('iframe')?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), 'https://www.youtube-nocookie.com');
+      player()?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), YT);
+    const unmute = () => { command('unMute'); command('setVolume', [100]); };
+    // The speaker shows what the player reports.
+    const showSound = (on: boolean) => sound.setAttribute('aria-pressed', String(on));
+    let ready = false;
+    let triedSound = false;
+    window.addEventListener('message', (e) => {
+      const frame = player();
+      if (e.origin !== YT || !frame || e.source !== frame.contentWindow) return;
+      let data: { event?: string; info?: { muted?: boolean; playerState?: number } };
+      try { data = JSON.parse(e.data); } catch { return; }
+      if (!ready && (data.event === 'onReady' || data.event === 'initialDelivery' || data.event === 'infoDelivery')) {
+        ready = true;
+        if (interacted || navigator.userActivation?.hasBeenActive) { triedSound = true; unmute(); }
+      }
+      const info = data.info;
+      if (!info) return;
+      if (typeof info.muted === 'boolean') showSound(!info.muted);
+      // Paused right after the sound went on: the browser refused it. Play on, muted.
+      if (info.playerState === 2 && triedSound) { triedSound = false; command('mute'); command('playVideo'); }
+    });
     // A press on the speaker does not take the focus, so the keys stay with the demo.
     sound.addEventListener('mousedown', (e) => e.preventDefault());
     sound.addEventListener('click', () => {
       const on = sound.getAttribute('aria-pressed') !== 'true';
-      if (on) { command('unMute'); command('setVolume', [100]); }
+      if (on) unmute();
       else command('mute');
-      sound.setAttribute('aria-pressed', String(on));
+      showSound(on);
     });
     const syncFilm = () => {
       const shown = film.closest('.win')!.classList.contains('on');
-      const frame = film.querySelector('iframe');
+      const frame = player();
       if (shown && !frame) {
-        film.append(Object.assign(document.createElement('iframe'), {
+        const next = Object.assign(document.createElement('iframe'), {
           src: film.dataset.film!,
           title: film.dataset.filmTitle!,
           allow: 'autoplay; encrypted-media',
           referrerPolicy: 'strict-origin-when-cross-origin',
           tabIndex: -1,
-        }));
-        // A new player starts muted.
-        sound.setAttribute('aria-pressed', 'false');
+        });
+        ready = false;
+        triedSound = false;
+        showSound(false);
+        // Ask the player to report its state; it answers once it is ready, so ask again until it does.
+        next.addEventListener('load', () => {
+          let tries = 0;
+          const ask = () => {
+            if (ready || player() !== next || tries++ > 40) return;
+            next.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 'udspace-demo' }), YT);
+            setTimeout(ask, 250);
+          };
+          ask();
+        });
+        film.append(next);
       } else if (!shown && frame) frame.remove();
     };
 
@@ -1624,9 +1693,8 @@ const AM_ROWS: string[][] = [['kernel_task', '23.0', '44:39:28.69', '867', '1,47
       return lead + (steps.length - 1) * 900;
     };
 
-    // The demo plays by itself, in a loop, until the visitor clicks, taps or presses a key. At first it plays
-    // every card of the page; after a click on a card it plays that card again and again. It waits while the
-    // demo is off screen, and only a click on a card scrolls the page. The card being played is marked.
+    // The demo stands still until the visitor acts. A click on a card plays that card again and again, until
+    // the next click, tap or key; it waits while the demo is off screen. The card being played is marked.
     const cards = [...document.querySelectorAll<HTMLElement>('[data-try]')];
     let playlist: HTMLElement[] = [];
     let step = 0;
@@ -1663,7 +1731,6 @@ const AM_ROWS: string[][] = [['kernel_task', '23.0', '44:39:28.69', '867', '1,47
       if (card) play([card], 0);
       else runKeys((e as CustomEvent<string[]>).detail, false);
     });
-    if (cards.length) play(cards, 1500);
 
     // The menu of the menu-bar text, the message panel, pause and quit.
     const menu = root.querySelector<HTMLElement>('[data-menu]')!;

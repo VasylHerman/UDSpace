@@ -15,6 +15,7 @@ UDSpace has reached version 1 on macOS. This page is the source of truth for wha
 | Area | State |
 | --- | --- |
 | Project scaffold, tasks, docs site | ✅ |
+| Start page: install commands and a demo to try UDSpace in the browser | ✅ |
 | Iteration pipeline: merge, tag, GitHub release, docs, Homebrew | ✅ |
 | Config file location | ✅ |
 | Config parsing with error messages, `udspace --check-config` | ✅ |

@@ -1,0 +1,109 @@
+---
+// The start page of the site: a product page in the dark look of the UDSpace film, outside the
+// docs layout. The components it shows (install box, demo, cards) are written for the docs and read
+// the docs colour variables, so this layout sets those variables to the same dark look.
+import { version } from '../version';
+
+interface Props {
+  /** The language of the page. */
+  lang: 'en' | 'uk';
+}
+const { lang } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const docs = lang === 'uk' ? `${base}uk/` : base;
+const T = {
+  en: {
+    title: 'UDSpace: a tiling window manager for macOS',
+    description: 'Every window one key away. A keyboard-driven tiling window manager for macOS, written in Rust.',
+    docs: 'Docs',
+    install: 'Install',
+    changelog: 'Changelog',
+    other: { href: `${base}uk/`, label: 'Українська', lang: 'uk' },
+  },
+  uk: {
+    title: 'UDSpace: плитковий менеджер вікон для macOS',
+    description: 'Кожне вікно — за одну клавішу. Плитковий менеджер вікон для macOS на Rust, яким керують з клавіатури.',
+    docs: 'Документація',
+    install: 'Встановлення',
+    changelog: 'Зміни',
+    other: { href: base, label: 'English', lang: 'en' },
+  },
+}[lang];
+const repo = 'https://github.com/VasylHerman/UDSpace';
+const canonical = new URL(Astro.url.pathname, Astro.site);
+---
+<!DOCTYPE html>
+<html lang={lang === 'uk' ? 'uk' : 'en'}>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{T.title}</title>
+  <meta name="description" content={T.description}>
+  <link rel="canonical" href={canonical}>
+  <link rel="alternate" hreflang="en" href={new URL(base, Astro.site)}>
+  <link rel="alternate" hreflang="uk" href={new URL(`${base}uk/`, Astro.site)}>
+  <link rel="sitemap" href={`${base}sitemap-index.xml`}>
+  <meta name="theme-color" content="#0b0b0b">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content={T.title}>
+  <meta property="og:description" content={T.description}>
+  <meta property="og:url" content={canonical}>
+  <style is:global>
+    :root {
+      --bg: #0b0b0b; --card: #121212; --fg: #f2f2f2; --dim: #9a9a9a; --acc: #ff7a45; --line: #232323;
+      /* The docs colour variables, in the same dark look, for the shared components. */
+      --udspace-orange: #ff7a45;
+      --sl-color-accent-low: #3a1a0c; --sl-color-accent: #ff7a45; --sl-color-accent-high: #ffd2bf;
+      --sl-color-text-accent: #ff9a70;
+      --sl-color-white: #ffffff; --sl-color-gray-1: #eceef2; --sl-color-gray-2: #c0c2c7; --sl-color-gray-3: #888b96;
+      --sl-color-gray-4: #545861; --sl-color-gray-5: #353841; --sl-color-gray-6: #1d1d1d; --sl-color-black: #121212;
+      --sl-color-hairline-light: #2a2a2a; --sl-color-green: #a8eec1;
+      --sl-font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --sl-font-mono: Menlo, 'SF Mono', monospace;
+      --sl-text-xs: .8125rem; --sl-text-sm: .875rem; --sl-text-lg: 1.125rem;
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.6 var(--sl-font); }
+    a { color: var(--acc); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    header.top { max-width: 1040px; margin: 0 auto; padding: 20px 24px 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+    header.top .brand-row { display: flex; align-items: center; gap: 10px; }
+    header.top .brand { color: var(--fg); font-weight: 800; font-size: 19px; letter-spacing: -.01em; }
+    header.top .brand b { color: var(--acc); }
+    header.top .brand:hover { text-decoration: none; }
+    header.top .ver { font-size: 12px; color: var(--dim); border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; }
+    header.top .ver:hover { color: var(--fg); border-color: var(--acc); text-decoration: none; }
+    header.top nav { display: flex; gap: 22px; font-size: 15px; align-items: center; }
+    header.top nav a { color: var(--dim); white-space: nowrap; }
+    header.top nav a:hover { color: var(--fg); text-decoration: none; }
+    header.top nav .gh { color: var(--fg); border: 1px solid var(--line); padding: 6px 12px; border-radius: 8px; }
+    header.top nav .gh:hover { border-color: var(--acc); }
+    @media (max-width: 560px) { header.top nav { gap: 8px 14px; font-size: 14px; flex-wrap: wrap; } }
+    main { max-width: 1040px; margin: 0 auto; padding: 28px 24px 32px; }
+    footer { max-width: 1040px; margin: 0 auto; padding: 16px 24px 24px; color: #666; font-size: 13px; border-top: 1px solid var(--line); display: flex; gap: 4px 16px; flex-wrap: wrap; justify-content: center; }
+    footer a { color: #888; }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <span class="brand-row">
+      <a class="brand" href={docs}><b>UD</b>Space</a>
+      <a class="ver" href={`${repo}/releases/tag/v${version}`} title={T.changelog}>v{version}</a>
+    </span>
+    <nav>
+      <a href={`${docs}install/`}>{T.install}</a>
+      <a href={`${docs}getting-started/`}>{T.docs}</a>
+      <a href={`${repo}/releases`}>{T.changelog}</a>
+      <a href={T.other.href} hreflang={T.other.lang} lang={T.other.lang}>{T.other.label}</a>
+      <a class="gh" href={repo}>GitHub</a>
+    </nav>
+  </header>
+  <main>
+    <slot />
+  </main>
+  <footer>
+    <span>UDSpace · MIT · <a href={repo}>github.com/VasylHerman/UDSpace</a></span>
+  </footer>
+</body>
+</html>
