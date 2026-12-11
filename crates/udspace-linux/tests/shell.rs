@@ -88,7 +88,10 @@ impl FakeShell {
     /// What the extension reports is what is true in the shell.
     fn sent(&mut self, message: &FromShell) {
         match message {
-            FromShell::Hello { .. } | FromShell::KeyPressed { .. } => {}
+            FromShell::Hello { .. }
+            | FromShell::KeyPressed { .. }
+            | FromShell::WindowGrabbed { .. }
+            | FromShell::PointerRested { .. } => {}
             FromShell::Snapshot {
                 monitors,
                 windows,
@@ -134,7 +137,8 @@ impl FakeShell {
             FromShell::WindowClosed { window } => {
                 self.windows.remove(window);
             }
-            FromShell::WindowFrame { window, frame } => {
+            FromShell::WindowFrame { window, frame }
+            | FromShell::WindowReleased { window, frame, .. } => {
                 if let Some(known) = self.windows.get_mut(window) {
                     known.window.frame = *frame;
                 }
@@ -199,6 +203,7 @@ impl FakeShell {
             ToShell::Refuse { reason } => self.refused = Some(reason.clone()),
             ToShell::Hello { .. }
             | ToShell::SendSnapshot {}
+            | ToShell::FollowPointer { .. }
             | ToShell::MovePointer { .. }
             | ToShell::MoveFullscreen { .. } => {}
         }
@@ -571,6 +576,41 @@ fn when_a_workspace_is_switched_on_one_monitor_then_the_other_monitor_is_left_al
     assert!(!shell.windows[SKETCH].hidden);
     assert_eq!(shell.windows[SKETCH].window.frame, sketch_frame);
     assert_eq!(workspaces(&listed.stdout)[SKETCH], before[SKETCH]);
+}
+
+#[test]
+fn when_a_window_is_dragged_to_the_other_monitor_then_it_moves_to_the_workspace_there() {
+    let (mut session, mut shell, before) = two_monitors();
+    let target = shell
+        .monitors
+        .iter()
+        .find(|monitor| {
+            let at = shell.windows[SKETCH].window.frame;
+            monitor.frame.x <= at.x && at.x < monitor.frame.x + monitor.frame.width
+        })
+        .expect("the monitor of Sketch")
+        .frame;
+    let grabbed = FromShell::WindowGrabbed {
+        window: NOTES.to_owned(),
+    };
+    play(&mut session, &mut shell, &grabbed);
+    let mut frame = shell.windows[NOTES].window.frame;
+    frame.x = target.x + 40;
+    frame.y = target.y + 40;
+    let (x, y) = (target.x + 60, target.y + 60);
+    play(
+        &mut session,
+        &mut shell,
+        &FromShell::WindowReleased {
+            window: NOTES.to_owned(),
+            frame,
+            x,
+            y,
+        },
+    );
+    let (listed, _) = session.command(&list_windows());
+    assert_eq!(workspaces(&listed.stdout)[NOTES], before[SKETCH]);
+    assert_eq!(disagreements(&listed.stdout, &shell), Vec::<String>::new());
 }
 
 #[test]

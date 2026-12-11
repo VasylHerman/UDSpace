@@ -53,6 +53,11 @@ pub struct Session {
     shell: Option<Shell>,
     /// The windows the core manages, by the reports of the extension.
     managed: BTreeSet<WindowId>,
+    /// Whether the extension was told to report where the pointer comes to rest, or `None`
+    /// when it was not told yet on this connection.
+    following: Option<bool>,
+    /// The window the user holds with the pointer, by the reports of the extension.
+    held: Option<WindowId>,
 }
 
 impl Session {
@@ -65,6 +70,8 @@ impl Session {
             read_config,
             shell: None,
             managed: BTreeSet::new(),
+            following: None,
+            held: None,
         }
     }
 
@@ -163,6 +170,7 @@ impl Session {
                     connection,
                     ready: false,
                 });
+                self.following = None;
                 outputs.extend([
                     Output::Send(
                         connection,
@@ -235,6 +243,9 @@ impl Session {
             FromShell::MonitorsChanged { monitors } => vec![Event::MonitorsChanged(
                 monitors.iter().map(translate::monitor).collect(),
             )],
+            message @ (FromShell::WindowGrabbed { .. }
+            | FromShell::WindowReleased { .. }
+            | FromShell::PointerRested { .. }) => self.pointer(message),
             FromShell::KeyPressed { keys } => match KeyCombo::parse(&keys) {
                 Ok(combo) => vec![Event::HotkeyPressed(combo)],
                 Err(problem) => {
@@ -251,6 +262,53 @@ impl Session {
             outputs.extend(self.carry_out(effects));
         }
         outputs
+    }
+
+    /// The events of what the user did with the pointer.
+    fn pointer(&mut self, message: FromShell) -> Vec<Event> {
+        match message {
+            FromShell::WindowGrabbed { window } => {
+                self.held = self.known(window);
+                self.held
+                    .clone()
+                    .map(Event::WindowGrabbed)
+                    .into_iter()
+                    .collect()
+            }
+            // The frame the window was left at comes first: what the drag means is read from it.
+            FromShell::WindowReleased {
+                window,
+                frame,
+                x,
+                y,
+            } => {
+                let Some(window) = self.known(window) else {
+                    return Vec::new();
+                };
+                if self.held.as_ref() == Some(&window) {
+                    self.held = None;
+                }
+                vec![
+                    Event::WindowMoved {
+                        window: window.clone(),
+                        frame: frame.into(),
+                    },
+                    Event::WindowReleased {
+                        window,
+                        pointer: (x, y),
+                    },
+                ]
+            }
+            // The window the core names gets focus only when it is the one in front there.
+            FromShell::PointerRested { x, y, window } => self
+                .engine
+                .window_under((x, y))
+                .filter(|under| window.as_deref() == Some(under.as_str()))
+                .map(Event::PointerOver)
+                .into_iter()
+                .collect(),
+            _ => Vec::new(),
+        }
     }
 
     /// A window the core manages, by its number.
@@ -308,9 +366,17 @@ impl Session {
             return Vec::new();
         };
         shell.ready = true;
+        let mut effects = Vec::new();
+        // A window held when the last extension went away is never reported as let go: it is let
+        // go now, with the pointer nowhere, so it changes nothing unless an edge was pulled.
+        if let Some(window) = self.held.take() {
+            effects.extend(self.engine.handle(Event::WindowReleased {
+                window,
+                pointer: (i32::MIN, i32::MIN),
+            }));
+        }
         let infos: Vec<_> = windows.iter().filter_map(translate::window_info).collect();
         self.managed = infos.iter().map(|info| info.id.clone()).collect();
-        let mut effects = Vec::new();
         // What the system did to each window comes before the scan; a window that is normal
         // again is said to be, in case it was not while the extension was away.
         for window in windows {
@@ -434,12 +500,25 @@ impl Session {
             messages.push(ToShell::Orders { orders });
         }
         match self.shell.filter(|shell| shell.ready) {
-            Some(shell) => messages
+            Some(shell) => self
+                .follow_pointer()
                 .into_iter()
+                .chain(messages)
                 .map(|message| Output::Send(shell.connection, message))
                 .collect(),
             None => Vec::new(),
         }
+    }
+
+    /// The message that tells the extension whether to report where the pointer comes to rest,
+    /// when `focus-follows-mouse` is not what it was told last.
+    fn follow_pointer(&mut self) -> Option<ToShell> {
+        let enabled = self.engine.config().focus_follows_mouse;
+        if self.following == Some(enabled) {
+            return None;
+        }
+        self.following = Some(enabled);
+        Some(ToShell::FollowPointer { enabled })
     }
 }
 
@@ -772,6 +851,269 @@ mod tests {
             "workspace 2 hides the window of workspace 1: {outputs:?}"
         );
         assert_eq!(press(&mut session, "alt-nothing"), Vec::new());
+    }
+
+    /// A session with windows 1 and 2 side by side on a monitor of 1920 by 1048 usable points,
+    /// and the config `config`.
+    fn two_windows(config: &str) -> Session {
+        let config = Config::parse(config).expect("the config of the test is valid");
+        let reread = config.clone();
+        let mut session = Session::new(config, Box::new(move || Ok(reread.clone())));
+        session.line(1, &hello(PROTOCOL));
+        let snapshot = FromShell::Snapshot {
+            monitors: vec![protocol::ShellMonitor {
+                id: "DP-1".to_owned(),
+                name: "Monitor".to_owned(),
+                frame: frame(0, 0, 1920, 1080),
+                usable: frame(0, 32, 1920, 1048),
+                scale: 1.0,
+                primary: true,
+                built_in: false,
+            }],
+            windows: vec![
+                shell_window("1", "normal", "One"),
+                shell_window("2", "normal", "Two"),
+            ],
+            focused: Some("1".to_owned()),
+        };
+        session.line(1, &snapshot.encode());
+        assert!(session.is_ready());
+        session
+    }
+
+    fn frame(x: i32, y: i32, width: i32, height: i32) -> protocol::Frame {
+        protocol::Frame {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
+    /// The frames the outputs ask for, by window.
+    fn frames(outputs: &[Output]) -> std::collections::BTreeMap<String, protocol::Frame> {
+        outputs
+            .iter()
+            .filter_map(|output| match output {
+                Output::Send(_, ToShell::Orders { orders }) => Some(orders),
+                _ => None,
+            })
+            .flatten()
+            .filter_map(|order| match order {
+                ToShell::SetFrame { window, frame } => Some((window.clone(), *frame)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn grab(session: &mut Session, window: &str) -> Vec<Output> {
+        session.line(
+            1,
+            &FromShell::WindowGrabbed {
+                window: window.to_owned(),
+            }
+            .encode(),
+        )
+    }
+
+    fn release(
+        session: &mut Session,
+        window: &str,
+        frame: protocol::Frame,
+        (x, y): (i32, i32),
+    ) -> Vec<Output> {
+        session.line(
+            1,
+            &FromShell::WindowReleased {
+                window: window.to_owned(),
+                frame,
+                x,
+                y,
+            }
+            .encode(),
+        )
+    }
+
+    #[test]
+    fn when_a_tiled_window_is_dropped_on_another_then_the_two_change_places() {
+        let mut session = two_windows("");
+        assert_eq!(grab(&mut session, "1"), Vec::new());
+        // While it is held, a new frame of the window is left alone.
+        let moved = session.line(
+            1,
+            &FromShell::WindowFrame {
+                window: "1".to_owned(),
+                frame: frame(700, 100, 960, 1048),
+            }
+            .encode(),
+        );
+        assert!(!frames(&moved).contains_key("1"), "{moved:?}");
+        let outputs = release(&mut session, "1", frame(900, 100, 960, 1048), (1500, 500));
+        let frames = frames(&outputs);
+        assert_eq!(
+            frames.get("1"),
+            Some(&frame(960, 32, 960, 1048)),
+            "{outputs:?}"
+        );
+        assert_eq!(
+            frames.get("2"),
+            Some(&frame(0, 32, 960, 1048)),
+            "{outputs:?}"
+        );
+    }
+
+    #[test]
+    fn when_the_edge_of_a_tiled_window_is_pulled_then_its_neighbour_gives_the_room() {
+        let mut session = two_windows("");
+        grab(&mut session, "1");
+        let outputs = release(&mut session, "1", frame(0, 32, 1160, 1048), (1160, 500));
+        let frames = frames(&outputs);
+        // The window keeps the frame it was left at; its neighbour gives the room.
+        assert_eq!(
+            frames.get("2"),
+            Some(&frame(1160, 32, 760, 1048)),
+            "{outputs:?}"
+        );
+        assert_eq!(frames.get("1"), None, "{outputs:?}");
+    }
+
+    #[test]
+    fn when_the_extension_goes_away_while_a_window_is_held_then_it_is_let_go_at_the_snapshot() {
+        let mut session = two_windows("");
+        grab(&mut session, "1");
+        session.closed(1);
+        session.line(1, &hello(PROTOCOL));
+        let mut moved = shell_window("1", "normal", "One");
+        moved.frame = frame(700, 100, 960, 1048);
+        let snapshot = FromShell::Snapshot {
+            monitors: vec![protocol::ShellMonitor {
+                id: "DP-1".to_owned(),
+                name: "Monitor".to_owned(),
+                frame: frame(0, 0, 1920, 1080),
+                usable: frame(0, 32, 1920, 1048),
+                scale: 1.0,
+                primary: true,
+                built_in: false,
+            }],
+            windows: vec![moved, shell_window("2", "normal", "Two")],
+            focused: Some("1".to_owned()),
+        };
+        let outputs = session.line(1, &snapshot.encode());
+        // It goes back into its place, and the next grab is taken.
+        assert_eq!(
+            frames(&outputs).get("1"),
+            Some(&frame(0, 32, 960, 1048)),
+            "{outputs:?}"
+        );
+        grab(&mut session, "1");
+        let outputs = release(&mut session, "1", frame(900, 100, 960, 1048), (1500, 500));
+        assert_eq!(
+            frames(&outputs).get("1"),
+            Some(&frame(960, 32, 960, 1048)),
+            "{outputs:?}"
+        );
+    }
+
+    #[test]
+    fn when_a_window_that_was_not_grabbed_is_released_then_it_goes_back() {
+        let mut session = two_windows("");
+        let outputs = release(&mut session, "1", frame(900, 100, 960, 1048), (1500, 500));
+        assert_eq!(frames(&outputs).get("2"), None, "{outputs:?}");
+        assert_eq!(
+            release(&mut session, "9", frame(0, 0, 1, 1), (0, 0)),
+            Vec::new()
+        );
+    }
+
+    fn rested(session: &mut Session, (x, y): (i32, i32), window: Option<&str>) -> Vec<Output> {
+        session.line(
+            1,
+            &FromShell::PointerRested {
+                x,
+                y,
+                window: window.map(str::to_owned),
+            }
+            .encode(),
+        )
+    }
+
+    fn focused(outputs: &[Output]) -> Option<&str> {
+        outputs
+            .iter()
+            .filter_map(|output| match output {
+                Output::Send(_, ToShell::Orders { orders }) => Some(orders),
+                _ => None,
+            })
+            .flatten()
+            .find_map(|order| match order {
+                ToShell::Focus { window } => Some(window.as_str()),
+                _ => None,
+            })
+    }
+
+    const FOLLOW: &str = "[focus-follows-mouse]\nenabled = true\n";
+
+    #[test]
+    fn when_the_pointer_rests_on_a_window_with_focus_follows_mouse_then_it_gets_focus() {
+        let mut session = two_windows(FOLLOW);
+        let outputs = rested(&mut session, (1500, 500), Some("2"));
+        assert_eq!(focused(&outputs), Some("2"), "{outputs:?}");
+    }
+
+    #[test]
+    fn when_another_window_is_in_front_where_the_pointer_rests_then_focus_stays() {
+        let mut session = two_windows(FOLLOW);
+        assert_eq!(rested(&mut session, (1500, 500), Some("7")), Vec::new());
+        assert_eq!(rested(&mut session, (1500, 500), None), Vec::new());
+        // Over the window that has focus already, nothing changes.
+        assert_eq!(rested(&mut session, (100, 500), Some("1")), Vec::new());
+    }
+
+    #[test]
+    fn when_focus_follows_mouse_is_off_then_a_resting_pointer_changes_nothing() {
+        let mut session = two_windows("");
+        assert_eq!(rested(&mut session, (1500, 500), Some("2")), Vec::new());
+    }
+
+    #[test]
+    fn when_a_window_is_held_then_a_resting_pointer_changes_nothing() {
+        let mut session = two_windows(FOLLOW);
+        grab(&mut session, "1");
+        assert_eq!(rested(&mut session, (1500, 500), Some("2")), Vec::new());
+    }
+
+    #[test]
+    fn when_the_extension_is_ready_then_it_is_told_whether_to_follow_the_pointer() {
+        let follow = |outputs: &[Output]| {
+            outputs
+                .iter()
+                .filter_map(|output| match output {
+                    Output::Send(_, ToShell::FollowPointer { enabled }) => Some(*enabled),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let mut session = session();
+        session.line(1, &hello(PROTOCOL));
+        let snapshot = FromShell::Snapshot {
+            monitors: Vec::new(),
+            windows: Vec::new(),
+            focused: None,
+        };
+        assert_eq!(follow(&session.line(1, &snapshot.encode())), vec![false]);
+        // Said once on a connection, and again on the next one.
+        assert_eq!(follow(&session.config_file_changed()), Vec::<bool>::new());
+        session.line(2, &hello(PROTOCOL));
+        assert_eq!(follow(&session.line(2, &snapshot.encode())), vec![false]);
+
+        // The config turns it on.
+        let mut session = Session::new(
+            Config::built_in(),
+            Box::new(|| Config::parse(FOLLOW).map_err(|error| format!("{error:?}"))),
+        );
+        session.line(1, &hello(PROTOCOL));
+        session.line(1, &snapshot.encode());
+        assert_eq!(follow(&session.config_file_changed()), vec![true]);
     }
 
     #[test]

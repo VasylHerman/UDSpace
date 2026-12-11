@@ -4,7 +4,7 @@
 // tests as well as inside GNOME Shell.
 
 /** The version of the protocol this extension speaks. */
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 
 /** The first pause before a new attempt to connect, in milliseconds. */
 export const FIRST_PAUSE_MS = 500;

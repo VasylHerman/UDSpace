@@ -248,6 +248,9 @@ From the extension:
 | `window_focused` | `window` | A window got keyboard focus. |
 | `monitors_changed` | `monitors` | Monitors were connected, disconnected or rearranged: all of them now. |
 | `key_pressed` | `keys` | A combination of `bind_keys` was pressed, written the same way. |
+| `window_grabbed` | `window` | The user took a window with the pointer, to move it or to pull one of its edges. UDSpace leaves it where the user puts it until it is let go. |
+| `window_released` | `window`, `frame`, `x`, `y` | The user let go of the window: the frame it was left at and where the pointer was. |
+| `pointer_rested` | `x`, `y`, `window` | The pointer moved and came to rest, with no button held and the shell in its normal mode. `window` is the topmost window shown there, of any kind, and is left out when there is none. Sent only while `follow_pointer` asks for it. |
 
 A monitor is `{"id","name","frame","usable","scale","primary","built_in"}`: `id` is the name of
 the connector, such as `DP-1`, `usable` is the frame without the top bar, and `scale` is how many
@@ -277,6 +280,16 @@ since its last report, and on `send_snapshot` it starts again from the snapshot.
 for a window that gets or loses its parent after it was shown, so the extension looks at the
 parents of the windows once a second and reports the ones that changed.
 
+The shell announces the start and the end of a move or a resize of a window (`grab-op-begin`
+and `grab-op-end`). The extension reports one the user makes with the pointer; one started from
+the keyboard menu of the window is not, because the pointer says nothing about where that window
+was left. The end is reported once the frame has not changed for 100 milliseconds, with the place
+of the pointer when the button went up, because an application takes its last size a moment
+after. What the drag means is decided by the core, as on macOS: see
+[decision 33](../decisions/0033-a-drag-is-read-when-the-button-is-let-go/). When the extension
+connects again while a window is held, its end is never reported, and UDSpace lets go of the
+window at the snapshot, with the pointer nowhere.
+
 To the extension:
 
 | Message | Fields | Meaning |
@@ -293,6 +306,7 @@ To the extension:
 | `move_pointer` | `x`, `y`, `unless_within` | Move the pointer, unless it is inside the frame `unless_within` when that is given. |
 | `bind_keys` | `keys` | Take exactly these key combinations and give back every other. A combination is modifiers and a key joined by dashes, such as `alt-shift-h`; `cmd` is the Super key. |
 | `move_fullscreen` | `window`, `to` | Have a window in full screen on the monitor whose usable frame is `to`. |
+| `follow_pointer` | `enabled` | Report where the pointer comes to rest, or stop: the setting `focus-follows-mouse`. Sent after the snapshot and whenever the setting changes. |
 | `message` | `text` | Tell the user something. |
 
 How the extension carries out the orders that place windows:
@@ -344,6 +358,13 @@ How the extension carries out the orders that place windows:
   [decision 41](../decisions/0041-gnome-shortcuts-in-the-way-are-turned-off-only-while-udspace-binds-them/).
   When the connection ends the extension gives back every combination and every shortcut it
   turned off.
+- **`follow_pointer`** with `enabled` true starts a timer that reads the place of the pointer
+  every forty milliseconds; when the pointer moved and was then at the same place twice in a row,
+  with no button held and no menu of the top bar, overview or dialog of the shell in front, the
+  extension sends `pointer_rested` with the topmost window shown there. UDSpace asks the core
+  which window is laid out there and focuses it only when that is the window in front: a menu or
+  another window in front keeps the focus where it is. The timer stops when the connection ends.
+  See [decision 34](../decisions/0034-focus-follows-a-pointer-that-came-to-rest/).
 - An order that is not as the protocol says is logged by the extension and left out.
 
 The types of every message are in `crates/udspace-linux/src/protocol.rs`, which the tests use to

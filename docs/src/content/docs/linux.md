@@ -93,3 +93,23 @@ keyboard settings show it, and offers to turn the shortcuts off:
 
 A combination GNOME Shell keeps that no setting names, such as one bound by another extension,
 is reported as taken; choose another combination for it in a `[platform.linux]` table.
+
+## The pointer on GNOME
+
+Tiled windows follow the pointer as on macOS:
+
+- **Drag a tiled window onto another** and let go: the two change places. Let go on another
+  monitor and the window moves to the workspace shown there. Let go anywhere else and it goes
+  back to its place.
+- **Pull an edge of a tiled window**: its neighbour on that side gives or takes the room when you
+  let go of the button. The neighbour does not follow the edge while you pull it.
+- While you hold a window, UDSpace leaves it where you put it.
+
+This works however GNOME lets you take a window: by its title bar, by an edge, or anywhere with
+Super held. A move or a resize started from the window menu with the keyboard is not read: the
+window goes back to its place.
+
+With `[focus-follows-mouse] enabled = true`, the window under the pointer gets focus once the
+pointer comes to rest on it, about a tenth of a second later. Focus stays where it is while a
+button is held, while a menu of the top bar, the overview or a dialog of GNOME Shell is open, and
+when a menu or another window is in front of the window under the pointer.

@@ -249,3 +249,17 @@ test('a parent is told apart from the one reported', () => {
     assert.equal(reports.parentDiffers('7', '1'), false);
     assert.equal(reports.parentDiffers('7', undefined), true);
 });
+
+test('a window taken with the pointer and let go is reported with where it was left', () => {
+    const reports = new Reports();
+    assert.deepEqual(reports.grabbed('7'), [], 'a window not reported is not');
+    reports.snapshot([], [window()], null);
+    assert.deepEqual(names(reports.grabbed('7')), ['window_grabbed']);
+    const frame = { x: 900, y: 100, width: 800, height: 600 };
+    const lines = reports.released('7', frame, 1500, 400);
+    assert.deepEqual(lines.map(line => JSON.parse(line)), [
+        { window_released: { window: '7', frame, x: 1500, y: 400 } },
+    ]);
+    assert.deepEqual(reports.frame('7', frame), [], 'the frame was reported with it');
+    assert.deepEqual(reports.released('8', frame, 0, 0), []);
+});
