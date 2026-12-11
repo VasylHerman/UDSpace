@@ -129,8 +129,12 @@ fn reason(ran: &Ran) -> String {
     }
 }
 
+/// Whether `defaults` said that the setting or its domain is not there. The wording differs
+/// between versions of macOS; all three were seen.
 fn is_missing(ran: &Ran) -> bool {
-    ran.stderr.contains("does not exist") || ran.stderr.contains("not found")
+    ["does not exist", "not found", "Could not find key"]
+        .iter()
+        .any(|said| ran.stderr.contains(said))
 }
 
 /// What the setting holds now.
@@ -213,8 +217,9 @@ fn restart_dock(runner: &mut dyn Runner, report: &mut Report) {
     if ran.ok {
         report.done("restarted the Dock");
     } else {
-        report.problem(format!(
-            "could not restart the Dock: {}; log out and in again to see the Dock settings",
+        // Not a failure of the preset: the settings are written, the Dock only has not read them.
+        report.done(format!(
+            "could not restart the Dock ({}); log out and in again to see the Dock settings",
             reason(&ran)
         ));
     }
@@ -870,5 +875,27 @@ mod tests {
         assert_eq!(fake.get("com.apple.dock", "tilesize").unwrap().1, "a\nb");
         assert!(!undo(&mut fake, &paths).failed());
         assert_eq!(fake.get("com.apple.dock", "tilesize").unwrap().1, "a\nb");
+    }
+
+    #[test]
+    fn when_defaults_cannot_find_a_key_then_the_setting_is_missing() {
+        for said in [
+            "Error: Could not find key 'autohide' in domain 'com.apple.dock'.\n",
+            "Error: Domain 'no.such.domain' not found.\n",
+            "The domain/default pair of (com.apple.dock, autohide) does not exist\n",
+        ] {
+            let ran = Ran {
+                ok: false,
+                stdout: String::new(),
+                stderr: said.to_owned(),
+            };
+            assert!(is_missing(&ran), "{said}");
+        }
+        let refused = Ran {
+            ok: false,
+            stdout: String::new(),
+            stderr: "Operation not permitted".to_owned(),
+        };
+        assert!(!is_missing(&refused));
     }
 }
