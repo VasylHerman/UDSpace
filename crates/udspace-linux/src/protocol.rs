@@ -266,6 +266,8 @@ pub enum MenuAction {
     OpenConfig {},
     /// Open the documentation in a browser.
     OpenDocs {},
+    /// Open the release notes of the running version in a browser.
+    OpenReleaseNotes {},
     /// Open a new issue in a browser, filled in with what is needed to reproduce a problem.
     ReportProblem {},
     /// End UDSpace.

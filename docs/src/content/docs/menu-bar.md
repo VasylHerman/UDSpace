@@ -18,7 +18,8 @@ Click the text to open the menu.
 
 - **The status line** at the top shows the version and what UDSpace is doing:
   `UDSpace 0.0.44 · arranging`, `· paused` while it is paused, or `· mode resize` while a
-  binding mode other than `main` is active. It cannot be chosen.
+  binding mode other than `main` is active. Choose it to open the release of that version on
+  GitHub in your browser, where its changes are listed.
 - **Messages**, when there are any, follow it: a config that could not be reloaded,
   key bindings macOS refused, an application that has locked keyboard input, or a start at
   login that macOS wants you to allow first. See
@@ -88,6 +89,7 @@ differences:
   **Resume** restores the layout and the key bindings.
 - **Open config** opens the config file in the application GNOME opens text files with, and
   **Open documentation** opens this site in your browser.
+- The status line opens the release of the version in your browser as well.
 - **Report a problem…** names the distribution of Linux instead of macOS.
 - **Quit UDSpace** ends UDSpace; every window it hid is shown again.
 - The messages are a config that could not be loaded or reloaded. Key combinations GNOME keeps
