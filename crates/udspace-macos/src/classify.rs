@@ -38,6 +38,8 @@ pub struct Attributes {
     pub width: i32,
     /// Height in points.
     pub height: i32,
+    /// The application has no icon in the Dock: a menu-bar app or a helper.
+    pub no_dock_icon: bool,
 }
 
 /// How UDSpace treats a window.
@@ -62,6 +64,15 @@ pub fn classify(window: &Attributes) -> Class {
         || window.minimize_button
         || window.zoom_button
         || window.fullscreen_button;
+    if window.no_dock_icon {
+        // An app without a Dock icon shows mostly popups and panels from the menu bar. Only a
+        // real window, with title bar buttons, is managed, and it floats.
+        return if window.subrole == "AXStandardWindow" && has_title_bar_button {
+            Class::Float
+        } else {
+            Class::Ignore
+        };
+    }
     if is_picture_in_picture(window) {
         return Class::Float;
     }
@@ -158,6 +169,37 @@ mod tests {
             resizable: true,
             ..Attributes::default()
         }
+    }
+
+    #[test]
+    fn when_an_app_without_a_dock_icon_shows_an_ordinary_window_then_it_floats() {
+        let window = Attributes {
+            no_dock_icon: true,
+            ..standard()
+        };
+        assert_eq!(classify(&window), Class::Float);
+    }
+
+    #[test]
+    fn when_an_app_without_a_dock_icon_shows_a_panel_or_a_popup_then_it_is_left_alone() {
+        let panel = Attributes {
+            no_dock_icon: true,
+            close_button: false,
+            ..standard()
+        };
+        assert_eq!(classify(&panel), Class::Ignore);
+        let floating = Attributes {
+            no_dock_icon: true,
+            subrole: "AXFloatingWindow".to_owned(),
+            ..standard()
+        };
+        assert_eq!(classify(&floating), Class::Ignore);
+        let dialog = Attributes {
+            no_dock_icon: true,
+            subrole: "AXDialog".to_owned(),
+            ..standard()
+        };
+        assert_eq!(classify(&dialog), Class::Ignore);
     }
 
     #[test]
