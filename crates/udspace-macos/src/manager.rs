@@ -648,13 +648,15 @@ impl Manager {
     /// are now, lets every application look at its windows, and says again where every
     /// window belongs.
     fn look_again(&mut self) {
+        // The workers first, so that they do not drop the change of monitors as one made
+        // while away, and park their windows for the monitors as they are now.
+        for worker in self.workers.values() {
+            worker.away(false);
+        }
         if let Some(monitors) = self.late_monitors.take() {
             self.monitors_changed(monitors);
         }
         self.sync_apps();
-        for worker in self.workers.values() {
-            worker.away(false);
-        }
         if self.enabled && self.first_look.is_none() {
             for effect in self.engine.resync() {
                 self.carry_out(effect);

@@ -105,7 +105,9 @@ A binding for each command. The keys are only examples.
 
 `run-callback` confirms in the [message panel](../menu-bar/#the-message-panel) how many windows
 a rule moved or changed, for example `Window rules applied: 3 windows changed`. Run from the
-command line, it prints the same line in the terminal and shows no panel.
+command line, it prints the same line in the terminal and shows no panel. A window rule whose
+`run` holds `run-callback` does not start the rules again from inside themselves; the message
+panel says so.
 
 ## Joining commands
 

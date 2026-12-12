@@ -1,6 +1,8 @@
 //! Scenarios for keeping the layout across a restart of UDSpace.
 
+use udspace_core::engine::{Event, WindowState};
 use udspace_core::sim::{Sim, monitor};
+use udspace_core::tree::WindowId;
 
 const CONFIG: &str = r#"
 [mode.main.binding]
@@ -123,4 +125,26 @@ fn when_the_layout_is_given_after_the_start_then_it_is_not_used() {
     after.engine.restore(saved);
     after.scan();
     assert_eq!(after.tree(), tree);
+}
+
+#[test]
+fn when_a_window_is_minimized_while_its_neighbours_are_resized_then_it_is_saved_with_its_share() {
+    let mut before = Sim::single(CONFIG);
+    for name in ["a", "b", "c"] {
+        before.open(name);
+    }
+    before.send(Event::WindowState {
+        window: WindowId::new("b"),
+        state: WindowState::Minimized,
+    });
+    before.click("a");
+    before.command("resize width +100");
+
+    let after = before.restart(CONFIG, Some(before.engine.saved()), same);
+    // b takes the third it had; a and c share the rest as they did.
+    assert!(
+        after.frames().contains("b 467,0 400x900\n"),
+        "{}",
+        after.frames()
+    );
 }

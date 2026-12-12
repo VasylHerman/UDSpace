@@ -72,11 +72,12 @@ impl Engine {
                         Some(Home::Tiled { parent, .. })
                             if self.home_is_there(*parent, workspace) => {}
                         _ => {
+                            let weight = self
+                                .tree
+                                .root(workspace)
+                                .map_or(1.0, |root| self.tree.mean_child_weight(root));
                             if let saved::Node::Container { children, .. } = &mut tiled {
-                                children.push(saved::Node::Window {
-                                    weight: 1.0,
-                                    window,
-                                });
+                                children.push(saved::Node::Window { weight, window });
                             }
                         }
                     }
@@ -138,7 +139,7 @@ impl Engine {
                 let Home::Tiled {
                     parent,
                     index,
-                    weight,
+                    share,
                 } = *home
                 else {
                     return None;
@@ -150,7 +151,9 @@ impl Engine {
                 Some((
                     index,
                     saved::Node::Window {
-                        weight: weight.unwrap_or(1.0),
+                        weight: share
+                            .and_then(|share| self.tree.weight_for_share(container, node, share))
+                            .unwrap_or_else(|| self.tree.mean_child_weight(container)),
                         window: self.saved_window(node)?,
                     },
                 ))
