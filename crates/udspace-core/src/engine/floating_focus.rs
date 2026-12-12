@@ -1,21 +1,34 @@
 //! `focus <direction>` with floating windows: for the move only, every floating window of the
-//! workspace counts as a neighbour of the tiled window under its centre, or the nearest one.
+//! workspace counts as beside the tiled window under its centre, or the nearest one, in the
+//! direction pressed.
 
 use super::Engine;
+use crate::command::Direction;
 use crate::config::Layout;
 use crate::layout::{Rect, layout};
 use crate::tree::{NodeId, Orientation, Slot, Target, Tree};
+
+/// What a floating window goes beside in the layout used for one move.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Beside {
+    /// A tiled window, in a container of their own with the orientation of the direction.
+    Tile(NodeId),
+    /// The windows of an accordion that is laid out along the direction: every window of it
+    /// is under the floating window in turn, so it goes at the start or the end.
+    Accordion(NodeId),
+    /// Nothing: the workspace has no tiled window.
+    Nothing,
+}
 
 /// Where a floating window goes in the layout used for one move.
 struct Place {
     /// The floating window.
     node: NodeId,
-    /// The tiled node it goes next to; `None` when the workspace has no tiled window.
-    anchor: Option<NodeId>,
-    /// Whether it goes after the anchor rather than before it.
+    /// What it goes beside.
+    beside: Beside,
+    /// Whether it goes after rather than before.
     after: bool,
-    /// Its centre along the orientation of the container it goes into, to order several
-    /// floating windows at one place.
+    /// Its centre along the direction, to order several floating windows at one place.
     key: i64,
 }
 
@@ -40,15 +53,34 @@ fn along((x, y): (i64, i64), orientation: Orientation) -> i64 {
 }
 
 impl Engine {
+    /// What a floating window over a tile goes beside when moving in this orientation.
+    fn beside(&self, tile: NodeId, orientation: Orientation) -> Beside {
+        let parent = self.tree.parent(tile);
+        match parent.and_then(|p| self.tree.layout(p)) {
+            Some((Layout::Accordion, along)) if along == orientation => {
+                parent.map_or(Beside::Tile(tile), Beside::Accordion)
+            }
+            _ => Beside::Tile(tile),
+        }
+    }
+
     /// The tree that `focus <direction>` moves in: the window tree with every floating window
-    /// of the focused workspace put in the tiled layout, next to the tiled window under its
-    /// centre, or the nearest one when the centre is in a gap or off the tiles, in the same
-    /// container: after it when the centre is in its right (or lower) half or beyond it,
-    /// before it otherwise. In an accordion it goes to the start or the end of the container.
+    /// of the focused workspace beside the tiled window under its centre, or the nearest one
+    /// when the centre is in a gap or off the tiles, in the direction pressed: for left and
+    /// right after it when the centre is in its right half or beyond it, before it otherwise;
+    /// for up and down the same with the lower half. The tiled window and its floating windows
+    /// share a container of that orientation, whatever the layout and orientation around them,
+    /// so one press reaches the floating window and the next goes on as from the tiled window.
+    /// In an accordion laid out along the direction the floating window goes at its start or
+    /// its end instead, so it is passed once on the way through.
     /// On a workspace with no tiled window the floating windows make the layout alone. The
     /// floating windows are the least recently used in their containers, so entering a
     /// container across its orientation reaches the same window as without them.
-    pub(super) fn focus_layout(&self) -> Tree {
+    pub(super) fn focus_layout(&self, direction: Direction) -> Tree {
+        let orientation = match direction {
+            Direction::Left | Direction::Right => Orientation::Horizontal,
+            Direction::Up | Direction::Down => Orientation::Vertical,
+        };
         let mut tree = self.tree.clone();
         let workspace = self.focus.workspace();
         let Some(root) = self.tree.root(workspace) else {
@@ -75,67 +107,72 @@ impl Engine {
                 i64::from(frame.x) + i64::from(frame.width) / 2,
                 i64::from(frame.y) + i64::from(frame.height) / 2,
             );
+            let key = along(centre, orientation);
             // The nearest tile; where frames overlap, as in an accordion, the one on top: the
             // most recently used.
             let under = placements
                 .iter()
                 .filter(|p| self.tree.parent(p.node).is_some())
                 .min_by_key(|p| (distance(p.rect, centre), rank(p.node)));
-            let place = under.and_then(|tile| {
-                let parent = self.tree.parent(tile.node)?;
-                let (kind, orientation) = self.tree.layout(parent)?;
-                let key = along(centre, orientation);
-                let (start, length) = tile.rect.span(orientation);
-                let after = 2 * (key - i64::from(start)) >= i64::from(length);
-                let children = self.tree.children(parent);
-                let anchor = match kind {
-                    Layout::Tiles => Some(tile.node),
-                    Layout::Accordion if after => children.last().copied(),
-                    Layout::Accordion => children.first().copied(),
-                };
-                Some(Place {
-                    node,
-                    anchor,
-                    after,
-                    key,
-                })
-            });
-            let place = place.unwrap_or_else(|| {
-                let orientation = self
-                    .tree
-                    .layout(root)
-                    .map_or(Orientation::Horizontal, |(_, o)| o);
-                Place {
-                    node,
-                    anchor: None,
-                    after: false,
-                    key: along(centre, orientation),
+            let place = match under {
+                Some(tile) => {
+                    let (start, length) = tile.rect.span(orientation);
+                    Place {
+                        node,
+                        beside: self.beside(tile.node, orientation),
+                        after: 2 * (key - i64::from(start)) >= i64::from(length),
+                        key,
+                    }
                 }
-            });
+                None => Place {
+                    node,
+                    beside: Beside::Nothing,
+                    after: true,
+                    key,
+                },
+            };
             places.push(place);
+        }
+        if places.is_empty() {
+            return tree;
         }
         places.sort_by_key(|place| place.key);
 
-        // Before an anchor in the order of the centres; after it in reverse, each right after
-        // the anchor, so both sides end up in the order of the centres.
-        let before = places.iter().filter(|place| !place.after);
-        let after = places.iter().rev().filter(|place| place.after);
+        // Each tile with floating windows beside it goes into a container of its own with the
+        // orientation of the direction; a workspace with no tile lays its root out that way.
+        let mut boxes: Vec<(Beside, NodeId)> = Vec::new();
+        for place in &places {
+            if boxes.iter().any(|(beside, _)| *beside == place.beside) {
+                continue;
+            }
+            let container = match place.beside {
+                Beside::Tile(tile) => tree.wrap(tile, Layout::Tiles, orientation).ok(),
+                Beside::Accordion(accordion) => Some(accordion),
+                Beside::Nothing => tree
+                    .set_layout(root, Layout::Tiles, orientation)
+                    .ok()
+                    .map(|()| root),
+            };
+            if let Some(container) = container {
+                boxes.push((place.beside, container));
+            }
+        }
+        // Before the tile in the order of the centres, each at the start in reverse; after it
+        // in the order of the centres, each at the end.
+        let before = places.iter().rev().filter(|place| !place.after);
+        let after = places.iter().filter(|place| place.after);
         for place in before.chain(after) {
-            let target = match place.anchor {
-                Some(anchor) => {
-                    let Some(parent) = tree.parent(anchor) else {
-                        continue;
-                    };
-                    let Some(index) = tree.children(parent).iter().position(|c| *c == anchor)
-                    else {
-                        continue;
-                    };
-                    Target::Container {
-                        parent,
-                        index: index + usize::from(place.after),
-                    }
+            let Some(&(_, container)) = boxes.iter().find(|(beside, _)| *beside == place.beside)
+            else {
+                continue;
+            };
+            let target = if place.after {
+                Target::end_of(container)
+            } else {
+                Target::Container {
+                    parent: container,
+                    index: 0,
                 }
-                None => Target::end_of(root),
             };
             if tree.move_node(place.node, target).is_ok() {
                 let _ = tree.make_least_recent(place.node);
