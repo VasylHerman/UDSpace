@@ -12,7 +12,7 @@ run after it.
 
 | Command | What it does | Fails when |
 | --- | --- | --- |
-| `focus (left\|down\|up\|right)` | Focus the nearest window in that direction. Floating windows count too: for the move, each stands next to the tiled window under its centre, or the nearest one when the centre is in a gap or off the tiles: after it when the centre is in its right or lower half or beyond it, before it otherwise, and at the start or the end of an accordion. | The focused window is in the fullscreen of the system, or no window or monitor is in that direction. |
+| `focus (left\|down\|up\|right)` | Focus the nearest window in that direction. Floating windows count too: for the move, each stands beside the tiled window under its centre, or the nearest one when the centre is in a gap or off the tiles, in the direction pressed: to its right when the centre is in its right half, to its left otherwise; below it when the centre is in its lower half, above it otherwise. Along an accordion it stands at the accordion's start or end instead. | The focused window is in the fullscreen of the system, or no window or monitor is in that direction. |
 | `move (left\|down\|up\|right)` | Move the focused window in that direction. | No window is focused, the focused window floats, or it is at the edge of its workspace. |
 | `swap (left\|down\|up\|right)` | Swap the focused window with its neighbour. | No window is focused, the focused window floats, or no window is in that direction. |
 | `join-with (left\|down\|up\|right)` | Put the focused window and its neighbour in a new container. | No window is focused, the focused window floats, or no window is in that direction. |
@@ -26,7 +26,7 @@ run after it.
 | --- | --- | --- |
 | `resize (smart\|width\|height) (+N\|-N\|N)` | Grow, shrink or set the size of the focused window, in pixels. | No window is focused, the focused window floats, no monitor shows the focused workspace, or no neighbour can give or take space in that direction. |
 | `balance-sizes` | Give all windows in the workspace equal size. | Never. |
-| `layout (tiles\|accordion\|horizontal\|vertical\|floating\|tiling)...` | Set the layout. With several names, switch to the one after the current. | No window is focused, a container layout is asked for a floating window, or the orientation of a nested container is fixed by the config. |
+| `layout (tiles\|accordion\|horizontal\|vertical\|floating\|tiling)...` | Set the layout. With several names, switch to the one after the current. | No window is focused, a container layout is asked for a floating window on a workspace with no tiled window, or the orientation of a nested container is fixed by the config. |
 | `fullscreen` | Toggle fullscreen for the focused window inside its workspace. | No window is focused. |
 | `flatten-workspace-tree` | Reset the workspace to a single flat container. | Never. |
 
@@ -165,7 +165,8 @@ These commands work on tiled windows. On a floating window they change nothing a
 - **`layout`** takes one or more names and applies the first one that does not describe the
   focused window yet. Repeating `layout tiles horizontal vertical` therefore switches to tiles
   and then turns the container each time; `layout floating tiling` takes a window out of the
-  tiles and puts it back.
+  tiles and puts it back. With a floating window focused, `tiles`, `accordion`, `horizontal`
+  and `vertical` change the container of the tiled window under it.
 - **`fullscreen`** makes the focused window cover its monitor, without gaps, and ends that when
   repeated. One window per workspace can be fullscreen. The window stays on the desktop with the
   others, and switching workspaces is instant.
