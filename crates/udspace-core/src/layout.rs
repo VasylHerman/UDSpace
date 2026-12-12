@@ -185,12 +185,9 @@ pub fn tiled_rects(tree: &Tree, workspace: WorkspaceId, input: &LayoutInput) -> 
     };
     let gaps = input.gaps;
     let area = input.area;
-    let inside = Rect::new(
-        area.x.saturating_add(gaps.outer_left.max(0)),
-        area.y.saturating_add(gaps.outer_top.max(0)),
-        area.width - gaps.outer_left.max(0) - gaps.outer_right.max(0),
-        area.height - gaps.outer_top.max(0) - gaps.outer_bottom.max(0),
-    );
+    let (x, width) = inset(area.x, area.width, gaps.outer_left, gaps.outer_right);
+    let (y, height) = inset(area.y, area.height, gaps.outer_top, gaps.outer_bottom);
+    let inside = Rect::new(x, y, width, height);
     let mut placements = Vec::new();
     // The stack replaces recursion; the budget stops a damaged tree from looping.
     let mut stack = vec![(root, inside)];
@@ -300,6 +297,19 @@ fn accordion(count: usize, rect: Rect, orientation: Orientation, input: &LayoutI
             rect.with_span(orientation, start + before, length - before - after)
         })
         .collect()
+}
+
+/// A span pulled in by a gap on each side. When the span is too small for the gaps, the gaps
+/// go first, as between tiles.
+fn inset(start: i32, length: i32, before: i32, after: i32) -> (i32, i32) {
+    let (before, after) = (before.max(0), after.max(0));
+    match length
+        .checked_sub(before)
+        .and_then(|rest| rest.checked_sub(after))
+    {
+        Some(rest) if rest > 0 => (start.saturating_add(before), rest),
+        _ => (start, length.max(0)),
+    }
 }
 
 /// Rounds to the nearest whole point.

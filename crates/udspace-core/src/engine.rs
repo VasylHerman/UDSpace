@@ -63,12 +63,22 @@ pub enum WindowState {
 enum Home {
     /// Among the floating windows.
     Floating,
-    /// In a container, at this position and with this share of the space.
+    /// In a container, at this position and with this part of its space. The part, not the
+    /// weight, is kept: the weights of the other children can change in the meantime.
     Tiled {
         parent: NodeId,
         index: usize,
-        weight: Option<f64>,
+        share: Option<f64>,
     },
+}
+
+/// The commands that run on their own and are running now.
+#[derive(Debug, Clone, Copy, Default)]
+struct Running {
+    /// `on-mode-changed`.
+    mode_callback: bool,
+    /// The commands of window rules.
+    window_rules: bool,
 }
 
 /// What a backend knows about a window.
@@ -295,8 +305,9 @@ pub struct Engine {
     to_restore: Option<crate::saved::Saved>,
     /// The monitor that showed the focused workspace after the last event.
     focused_monitor: Option<MonitorId>,
-    /// Set while `on-mode-changed` runs, so it cannot start itself again.
-    in_mode_callback: bool,
+    /// The commands that run on their own that are running now, so they cannot start
+    /// themselves again.
+    running: Running,
     effects: Vec<Effect>,
 }
 
@@ -341,7 +352,7 @@ impl Engine {
             to_restore: None,
             held: None,
             focused_monitor: None,
-            in_mode_callback: false,
+            running: Running::default(),
             effects: Vec::new(),
         }
     }
@@ -603,15 +614,15 @@ impl Engine {
         }
         name.clone_into(&mut self.mode);
         self.register_hotkeys();
-        if self.in_mode_callback {
+        if self.running.mode_callback {
             self.effects.push(Effect::ShowMessage(format!(
                 "on-mode-changed changed the mode to '{name}'; it was not run again for that change"
             )));
             return Ok(());
         }
-        self.in_mode_callback = true;
+        self.running.mode_callback = true;
         let _ = self.run_and_report(&self.config.on_mode_changed.clone(), false);
-        self.in_mode_callback = false;
+        self.running.mode_callback = false;
         Ok(())
     }
 
@@ -782,7 +793,9 @@ impl Engine {
         if commands.is_empty() || !self.focus.focus_window(&mut self.tree, window) {
             return;
         }
+        let outer = std::mem::replace(&mut self.running.window_rules, true);
         let _ = self.run_and_report(commands, false);
+        self.running.window_rules = outer;
     }
 
     /// New facts about a window the core knows. See [`Event::WindowChanged`].
@@ -921,7 +934,7 @@ impl Engine {
                         .iter()
                         .position(|child| *child == node)
                         .unwrap_or(usize::MAX),
-                    weight: self.tree.weight(node),
+                    share: self.tree.share(node),
                 },
                 _ => Home::Floating,
             };
@@ -953,12 +966,12 @@ impl Engine {
         if self.tree.move_node(node, target).is_ok()
             && let (
                 Some(Home::Tiled {
-                    weight: Some(weight),
-                    ..
+                    share: Some(share), ..
                 }),
-                Target::Container { index, .. },
+                Target::Container { parent, index },
             ) = (home, target)
             && index != usize::MAX
+            && let Some(weight) = self.tree.weight_for_share(parent, node, share)
         {
             let _ = self.tree.set_weight(node, weight);
         }
@@ -1097,6 +1110,14 @@ impl Engine {
     }
 
     fn run_window_rules(&mut self, for_every_window: bool) -> Result<(), Refusal> {
+        if self.running.window_rules {
+            self.effects.push(Effect::ShowMessage(
+                "a window rule ran 'run-callback'; the rules were not run again from inside \
+                 themselves"
+                    .to_owned(),
+            ));
+            return Ok(());
+        }
         let before = self.focus.focused(&self.tree);
         let windows: Vec<WindowId> = if for_every_window {
             self.windows.keys().cloned().collect()
@@ -1218,9 +1239,9 @@ impl Engine {
         let come_into_sight = self.show_and_hide(&visible);
 
         let placed: BTreeSet<WindowId> = frames.iter().map(|(window, ..)| window.clone()).collect();
-        for window in come_into_sight {
+        for (window, appeared) in come_into_sight {
             if !placed.contains(&window) {
-                self.bring_into_sight(window);
+                self.bring_into_sight(window, appeared);
             }
         }
         let held = self.held_window().cloned();
@@ -1295,7 +1316,7 @@ impl Engine {
 
     /// Shows the managed windows in `visible` and hides the others. Returns the windows that
     /// came into sight: the ones that appeared or were shown again.
-    fn show_and_hide(&mut self, visible: &BTreeSet<WindowId>) -> Vec<WindowId> {
+    fn show_and_hide(&mut self, visible: &BTreeSet<WindowId>) -> Vec<(WindowId, bool)> {
         let managed: Vec<WindowId> = self
             .tree
             .workspaces()
@@ -1310,7 +1331,7 @@ impl Engine {
                     self.effects.push(Effect::Show(window.clone()));
                 }
                 if appeared || shown_again {
-                    come_into_sight.push(window.clone());
+                    come_into_sight.push((window.clone(), appeared));
                 }
             } else if self.hidden.insert(window.clone()) {
                 self.effects.push(Effect::Hide(window.clone()));
@@ -1321,8 +1342,10 @@ impl Engine {
 
     /// Puts a floating window that is out of sight on every monitor at the centre of the monitor
     /// of its workspace, at its own size. An application that quit while its window was hidden
-    /// opens it again where it was hidden.
-    fn bring_into_sight(&mut self, window: WindowId) {
+    /// opens it again where it was hidden. A window that just `appeared` is put there too when
+    /// its centre is on another monitor: an application opens it where it was last, which can
+    /// be the monitor of another workspace.
+    fn bring_into_sight(&mut self, window: WindowId, appeared: bool) {
         let Some(node) = self.tree.node_of(&window) else {
             return;
         };
@@ -1332,20 +1355,24 @@ impl Engine {
         if !self.tree.slot(workspace, Slot::Floating).contains(&node) {
             return;
         }
-        let Some(area) = self
-            .monitors
-            .showing(workspace)
-            .map(|monitor| monitor.visible)
-        else {
+        let Some(own) = self.monitors.showing(workspace) else {
             return;
         };
-        let Some(info) = self.windows.get_mut(&window) else {
+        let (own, area) = (own.id.clone(), own.visible);
+        let Some(frame) = self.windows.get(&window).map(|info| info.frame) else {
             return;
         };
         let monitors: Vec<Rect> = self.monitors.list().iter().map(|m| m.frame).collect();
-        if !out_of_sight(&monitors, info.frame) {
+        let elsewhere = appeared
+            && self
+                .monitor_at(frame)
+                .is_some_and(|monitor| monitor.id != own);
+        if !out_of_sight(&monitors, frame) && !elsewhere {
             return;
         }
+        let Some(info) = self.windows.get_mut(&window) else {
+            return;
+        };
         let frame = Rect::new(
             area.x.saturating_add((area.width - info.frame.width) / 2),
             area.y.saturating_add((area.height - info.frame.height) / 2),

@@ -116,7 +116,8 @@ change them with the `layout` command.
 ```
 
 `inner` gaps are between windows; `outer` gaps are between windows and the monitor edge. All values
-are in pixels. A gap can also be a list that gives one value per monitor; see
+are in pixels. When the outer gaps of two opposite sides do not fit on a monitor, both are left out
+there. A gap can also be a list that gives one value per monitor; see
 [Multiple monitors](../monitors/).
 
 ## Key mapping

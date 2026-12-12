@@ -553,8 +553,38 @@ impl Tree {
         }
     }
 
+    /// The part of its container that a tiled node takes: its weight over the sum of the
+    /// weights of every child of the container.
+    #[must_use]
+    pub fn share(&self, node: NodeId) -> Option<f64> {
+        let parent = self.parent(node)?;
+        let total: f64 = self
+            .children(parent)
+            .iter()
+            .filter_map(|child| self.weight(*child))
+            .sum();
+        let share = self.weight(node)? / total;
+        (share.is_finite() && share > 0.0).then_some(share)
+    }
+
+    /// The weight that makes a child take `share` of `parent`, next to the children the
+    /// container has now other than `except`. `None` when there are no such children, or the
+    /// share is not between zero and one.
+    #[must_use]
+    pub fn weight_for_share(&self, parent: NodeId, except: NodeId, share: f64) -> Option<f64> {
+        let others: f64 = self
+            .children(parent)
+            .iter()
+            .filter(|child| **child != except)
+            .filter_map(|child| self.weight(*child))
+            .sum();
+        let weight = share * others / (1.0 - share);
+        (share > 0.0 && share < 1.0 && weight.is_finite() && weight > 0.0).then_some(weight)
+    }
+
     /// The weight a new child gets: the mean of its siblings, so it takes an equal share.
-    fn mean_child_weight(&self, parent: NodeId) -> f64 {
+    #[must_use]
+    pub fn mean_child_weight(&self, parent: NodeId) -> f64 {
         let mut sum = 0.0;
         let mut count = 0.0;
         for child in self.children(parent) {

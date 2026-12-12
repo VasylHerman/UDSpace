@@ -470,6 +470,28 @@ fn when_a_floating_window_appears_partly_in_sight_then_it_keeps_its_frame() {
 }
 
 #[test]
+fn when_a_floating_window_opens_on_another_monitor_than_its_workspace_then_it_is_centred_on_its_own()
+ {
+    let mut sim = Sim::new(
+        CONFIG,
+        vec![
+            monitor("built-in", 0, 1496, 967),
+            monitor("external", 1496, 1920, 1080),
+        ],
+    );
+    sim.open("code");
+    sim.command("focus-monitor right");
+    // The application opens it where it was last: on the built-in monitor.
+    sim.open_dialog_at("calculator", Rect::new(693, 248, 230, 408));
+
+    assert_eq!(
+        sim.frames(),
+        "calculator 2341,336 230x408\ncode 0,0 1496x967\n"
+    );
+    assert_eq!(sim.focused(), "calculator");
+}
+
+#[test]
 fn when_a_floating_window_out_of_sight_is_shown_again_then_it_is_centred_on_its_monitor() {
     let mut sim = Sim::new(CONFIG, vec![monitor("built-in", 0, 1496, 967)]);
     sim.open("code");
@@ -1354,4 +1376,116 @@ fn when_focus_enters_a_column_with_a_floating_window_then_it_reaches_the_tile_us
     sim.click("a");
 
     assert_eq!(walk(&mut sim, &["alt-l"]), ["c"]);
+}
+
+#[test]
+fn when_a_window_rule_runs_the_rules_again_then_they_are_not_run_from_inside_themselves() {
+    let mut sim = Sim::single("[[on-window-detected]]\nrun = 'run-callback on-window-detected'\n");
+    sim.open("a");
+
+    assert_eq!(sim.frames(), "a 0,0 1200x900\n");
+    assert!(
+        sim.messages().iter().any(|m| m.contains("not run again")),
+        "{:?}",
+        sim.messages()
+    );
+    // From a key press, the rules run once more, and stop there again.
+    sim.command("run-callback on-window-detected");
+    assert_eq!(sim.focused(), "a");
+}
+
+#[test]
+fn when_the_neighbours_are_resized_while_a_window_is_minimized_then_it_returns_with_its_share() {
+    let mut sim = three_windows();
+    sim.send(state("b", WindowState::Minimized));
+    sim.click("a");
+    sim.command("resize width +100");
+    assert_eq!(
+        sim.frames(),
+        "a 0,0 700x900\nb 400,0 400x900\nc 700,0 500x900\n"
+    );
+
+    sim.send(state("b", WindowState::Normal));
+    // b takes the third it had; a and c share the rest as they did.
+    assert!(
+        sim.frames().contains("b 467,0 400x900\n"),
+        "{}",
+        sim.frames()
+    );
+}
+
+#[test]
+fn when_the_outer_gaps_do_not_fit_on_the_monitor_then_they_are_left_out() {
+    let mut sim = Sim::single(&format!(
+        "[gaps]\nouter.left = 2000000000\nouter.right = 2000000000\nouter.top = 10\n{CONFIG}"
+    ));
+    sim.open("a");
+    assert_eq!(sim.frames(), "a 0,10 1200x890\n");
+}
+
+#[test]
+fn when_a_floating_window_is_at_the_far_end_of_the_coordinates_then_focus_still_works() {
+    let mut sim = three_windows();
+    sim.open_dialog_at("calculator", Rect::new(500, 300, 300, 300));
+    sim.drag("calculator", Rect::new(i32::MIN, i32::MIN, 0, 0));
+    sim.click("calculator");
+    // Every tile is as far as can be counted; the one used last wins.
+    assert_eq!(walk(&mut sim, &["alt-l"]), ["c"]);
+}
+
+#[test]
+fn when_a_floating_window_is_over_an_accordion_inside_an_accordion_then_focus_reaches_it_and_returns()
+ {
+    let mut sim = three_windows();
+    sim.click("b");
+    sim.command("join-with right");
+    sim.command("layout accordion vertical");
+    sim.click("a");
+    sim.command("layout accordion horizontal");
+    // Its centre, 600,450, is in the right half of the outer accordion.
+    sim.open_dialog_at("calculator", Rect::new(450, 300, 300, 300));
+    sim.click("a");
+
+    assert_eq!(
+        walk(&mut sim, &["alt-l", "alt-l", "alt-l"]),
+        ["b", "calculator", "calculator"]
+    );
+    assert_eq!(
+        walk(&mut sim, &["alt-h", "alt-h", "alt-h"]),
+        ["b", "a", "a"]
+    );
+}
+
+#[test]
+fn when_focus_crosses_to_another_monitor_then_it_reaches_a_floating_window_at_its_edge() {
+    let mut sim = Sim::new(
+        CONFIG,
+        vec![monitor("L", 0, 1200, 900), monitor("R", 1200, 1200, 900)],
+    );
+    sim.open("a");
+    sim.command("focus-monitor right");
+    sim.open("b");
+    // Its centre, 1250,400, is in the left half of b.
+    sim.open_dialog_at("calculator", Rect::new(1150, 300, 200, 200));
+    sim.click("a");
+
+    assert_eq!(
+        walk(&mut sim, &["alt-l", "alt-l", "alt-h", "alt-h"]),
+        ["calculator", "b", "calculator", "a"]
+    );
+}
+
+#[test]
+fn when_a_tile_is_fullscreen_then_left_retraces_right_past_a_floating_window() {
+    let mut sim = three_windows();
+    // Its centre, 1000,400, is in the right half of c.
+    sim.open_dialog_at("calculator", Rect::new(900, 300, 200, 200));
+    sim.click("b");
+    sim.press("alt-f");
+
+    assert_eq!(walk(&mut sim, &["alt-l", "alt-l"]), ["c", "calculator"]);
+    assert_eq!(
+        walk(&mut sim, &["alt-h", "alt-h", "alt-h"]),
+        ["c", "b", "a"]
+    );
 }

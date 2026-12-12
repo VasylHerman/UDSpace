@@ -367,6 +367,8 @@ impl State {
                     self.scan();
                     // An announcement can be missed; this look is the safety net.
                     self.check_states();
+                    // Orders an application was too busy for are asked again.
+                    self.carry_out_orders();
                 }
                 Ok(Request::Monitors(monitors)) => {
                     // Orders that came with the change are carried out first.
@@ -450,58 +452,63 @@ impl State {
             let _ = self.element.set_flag("AXEnhancedUserInterface", false);
         }
         for (id, order) in orders {
-            self.carry_out(&id, &order);
+            // An application that is busy is asked again at the next scan; a newer order for
+            // the window, if one came meanwhile, wins.
+            if self.carry_out(&id, &order) == Err(Failure::NoAnswer) {
+                self.orders.retry(id, order);
+            }
         }
         if animated {
             let _ = self.element.set_flag("AXEnhancedUserInterface", true);
         }
     }
 
-    fn carry_out(&mut self, id: &WindowId, order: &Order) {
+    /// Carries out the order for one window. Fails when the window could not be moved.
+    fn carry_out(&mut self, id: &WindowId, order: &Order) -> Result<(), Failure> {
         let Some(window) = self.known.handle_of(id).cloned() else {
-            return;
+            return Ok(());
         };
         match &order.sight {
             Some(Sight::Out(monitors)) => {
                 if let Some(back_to) = self.parked.get_mut(id) {
                     // Parked already: only where it returns to can change.
                     *back_to = order.frame.unwrap_or(*back_to);
-                    return;
+                    return Ok(());
                 }
-                let Ok(now) = window.frame() else {
-                    return;
-                };
+                let now = window.frame()?;
                 self.monitors = Arc::clone(monitors);
                 let (x, y) = parking::spot(monitors, now);
-                if window.set_position(x, y).is_ok() {
-                    self.parked.insert(id.clone(), order.frame.unwrap_or(now));
-                }
+                window.set_position(x, y)?;
+                self.parked.insert(id.clone(), order.frame.unwrap_or(now));
             }
             Some(Sight::Back) => {
-                let was_at = self.parked.remove(id);
-                if let Some(frame) = order.frame.or(was_at) {
-                    self.put(id, &window, parking::on_a_monitor(&self.monitors, frame));
+                // Still parked until it is back: a window that did not move is not forgotten.
+                if let Some(frame) = order.frame.or_else(|| self.parked.get(id).copied()) {
+                    self.put(id, &window, parking::on_a_monitor(&self.monitors, frame))?;
                 }
+                self.parked.remove(id);
             }
             None => {
                 let Some(frame) = order.frame else {
-                    return;
+                    return Ok(());
                 };
                 if let Some(back_to) = self.parked.get_mut(id) {
                     *back_to = frame;
                 } else {
-                    self.put(id, &window, frame);
+                    self.put(id, &window, frame)?;
                 }
             }
         }
+        Ok(())
     }
 
     /// Gives a window a frame and reports the frame it really took, when that is another one.
-    fn put(&self, id: &WindowId, window: &Element, frame: Rect) {
+    /// Fails when the window could not be moved; a size it does not take is not a failure.
+    fn put(&self, id: &WindowId, window: &Element, frame: Rect) -> Result<(), Failure> {
         // The size first, so that the window fits where it goes; then the position; then the
         // size again, because moving to another monitor can change what sizes are allowed.
         let _ = window.set_size(frame.width, frame.height);
-        let _ = window.set_position(frame.x, frame.y);
+        window.set_position(frame.x, frame.y)?;
         let _ = window.set_size(frame.width, frame.height);
         if let Ok(actual) = window.frame()
             && actual != frame
@@ -511,13 +518,14 @@ impl State {
                 frame: actual,
             });
         }
+        Ok(())
     }
 
     /// Brings every parked window back to where it was.
     fn bring_all_back(&mut self) {
         for (id, frame) in std::mem::take(&mut self.parked) {
             if let Some(window) = self.known.handle_of(&id).cloned() {
-                self.put(&id, &window, parking::on_a_monitor(&self.monitors, frame));
+                let _ = self.put(&id, &window, parking::on_a_monitor(&self.monitors, frame));
             }
         }
     }

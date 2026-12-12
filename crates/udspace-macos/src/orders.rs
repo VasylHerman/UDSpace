@@ -58,6 +58,15 @@ impl Orders {
         self.change(window, |order| order.sight = Some(Sight::Back))
     }
 
+    /// Puts back an order that could not be carried out, under any newer order for the
+    /// window: what the newer one says wins, the rest of the older one stays.
+    pub fn retry(&self, window: WindowId, order: Order) {
+        let _ = self.change(window, |newer| {
+            newer.frame = newer.frame.or(order.frame);
+            newer.sight = newer.sight.take().or(order.sight);
+        });
+    }
+
     /// Takes everything that is waiting.
     #[must_use]
     pub fn take(&self) -> BTreeMap<WindowId, Order> {
@@ -106,6 +115,27 @@ mod tests {
         let order = &orders.take()[&window("a")];
         assert_eq!(order.sight, Some(Sight::Back));
         assert_eq!(order.frame, Some(Rect::new(1, 2, 3, 4)));
+    }
+
+    #[test]
+    fn when_an_order_is_retried_then_a_newer_order_wins_and_the_rest_stays() {
+        let orders = Orders::default();
+        orders.park(window("a"), monitors());
+        let failed = orders.take().remove(&window("a")).expect("an order for a");
+        orders.frame(window("a"), Rect::new(1, 2, 3, 4));
+        orders.bring_back(window("b"));
+        orders.retry(window("a"), failed);
+        orders.retry(
+            window("b"),
+            Order {
+                frame: None,
+                sight: Some(Sight::Out(monitors())),
+            },
+        );
+        let waiting = orders.take();
+        assert_eq!(waiting[&window("a")].sight, Some(Sight::Out(monitors())));
+        assert_eq!(waiting[&window("a")].frame, Some(Rect::new(1, 2, 3, 4)));
+        assert_eq!(waiting[&window("b")].sight, Some(Sight::Back));
     }
 
     #[test]

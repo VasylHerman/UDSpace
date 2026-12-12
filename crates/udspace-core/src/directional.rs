@@ -169,11 +169,12 @@ impl Directional<'_> {
             self.focus_node(window);
             return Ok(());
         }
-        self.focus_beyond(direction)
+        self.focus_beyond(layout, direction)
     }
 
-    /// The edge of the workspace: `focus` continues on the monitor in that direction.
-    fn focus_beyond(&mut self, direction: Direction) -> Result<(), Refusal> {
+    /// The edge of the workspace: `focus` continues on the monitor in that direction, entering
+    /// its workspace in `layout`.
+    fn focus_beyond(&mut self, layout: &Tree, direction: Direction) -> Result<(), Refusal> {
         let workspace = self
             .monitors
             .showing(self.focus.workspace())
@@ -183,10 +184,9 @@ impl Directional<'_> {
             })
             .and_then(|monitor| self.monitors.shown_on(&monitor.id))
             .ok_or(Refusal::NothingThere)?;
-        let window = self
-            .tree
+        let window = layout
             .root(workspace)
-            .and_then(|root| enter(self.tree, root, direction));
+            .and_then(|root| enter(layout, root, direction));
         match window {
             Some(window) => self.focus_node(window),
             None => self.focus.focus_workspace(workspace),

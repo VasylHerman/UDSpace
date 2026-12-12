@@ -5,8 +5,8 @@
 use super::Engine;
 use crate::command::Direction;
 use crate::config::Layout;
-use crate::layout::{Placement, Rect, layout};
-use crate::tree::{NodeId, Orientation, Slot, Target, Tree};
+use crate::layout::{LayoutInput, Placement, Rect, layout};
+use crate::tree::{NodeId, Orientation, Slot, Target, Tree, WorkspaceId};
 
 /// What a floating window goes beside in the layout used for one move.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,7 +42,7 @@ fn distance(rect: Rect, (x, y): (i64, i64)) -> i64 {
     };
     let dx = off(x, rect.x, rect.right());
     let dy = off(y, rect.y, rect.bottom());
-    dx * dx + dy * dy
+    dx.saturating_mul(dx).saturating_add(dy.saturating_mul(dy))
 }
 
 /// The tile nearest to a point; where frames overlap, as in an accordion, the one on top: the
@@ -119,19 +119,30 @@ impl Engine {
             .fold(own, |(start, end), (s, e)| (start.min(s), end.max(e)))
     }
 
-    /// What a floating window over a tile goes beside when moving in this orientation.
+    /// What a floating window over a tile goes beside when moving in this orientation: the
+    /// accordion when the nearest container around the tile with that orientation is one,
+    /// the tile otherwise. Every window of such an accordion is under the floating window in
+    /// turn, so this does not depend on which of them was used last.
     fn beside(&self, tile: NodeId, orientation: Orientation) -> Beside {
-        let parent = self.tree.parent(tile);
-        match parent.and_then(|p| self.tree.layout(p)) {
-            Some((Layout::Accordion, along)) if along == orientation => {
-                parent.map_or(Beside::Tile(tile), Beside::Accordion)
+        let mut child = tile;
+        for _ in 0..=self.tree.node_limit() {
+            let Some(parent) = self.tree.parent(child) else {
+                break;
+            };
+            match self.tree.layout(parent) {
+                Some((Layout::Accordion, along)) if along == orientation => {
+                    return Beside::Accordion(parent);
+                }
+                Some((_, along)) if along == orientation => break,
+                _ => child = parent,
             }
-            _ => Beside::Tile(tile),
         }
+        Beside::Tile(tile)
     }
 
     /// The tree that `focus <direction>` moves in: the window tree with every floating window
-    /// of the focused workspace beside the tiled window under its centre, or the nearest one
+    /// of the focused workspace, and of every workspace a monitor shows, so that focus that
+    /// crosses to the next monitor finds them too, beside the tiled window under its centre, or the nearest one
     /// when the centre is in a gap or off the tiles, in the direction pressed: for left and
     /// right after it when the centre is in its right half or beyond it, before it otherwise;
     /// for up and down the same with the lower half. The tiled window and its floating windows
@@ -148,13 +159,34 @@ impl Engine {
             Direction::Up | Direction::Down => Orientation::Vertical,
         };
         let mut tree = self.tree.clone();
-        let workspace = self.focus.workspace();
+        let mut workspaces = vec![self.focus.workspace()];
+        for monitor in self.monitors.list() {
+            if let Some(shown) = self.monitors.shown_on(&monitor.id)
+                && !workspaces.contains(&shown)
+            {
+                workspaces.push(shown);
+            }
+        }
+        for workspace in workspaces {
+            self.place_floating(&mut tree, workspace, orientation);
+        }
+        tree
+    }
+
+    /// Puts the floating windows of one workspace into `tree` for [`Engine::focus_layout`].
+    fn place_floating(&self, tree: &mut Tree, workspace: WorkspaceId, orientation: Orientation) {
         let Some(root) = self.tree.root(workspace) else {
-            return tree;
+            return;
         };
-        let placements = self
-            .input_for(workspace)
-            .map_or_else(Vec::new, |input| layout(&self.tree, workspace, &input));
+        // Where the tiles are without `fullscreen`, so that a window shown over the others
+        // does not change where the floating windows go.
+        let placements = self.input_for(workspace).map_or_else(Vec::new, |input| {
+            let input = LayoutInput {
+                fullscreen: None,
+                ..input
+            };
+            layout(&self.tree, workspace, &input)
+        });
         let recency = self.focus.windows_by_recency(&self.tree, workspace);
         let rank = |node: NodeId| {
             recency
@@ -196,7 +228,7 @@ impl Engine {
             places.push(place);
         }
         if places.is_empty() {
-            return tree;
+            return;
         }
         places.sort_by_key(|place| place.key);
 
@@ -240,6 +272,5 @@ impl Engine {
                 let _ = tree.make_least_recent(place.node);
             }
         }
-        tree
     }
 }

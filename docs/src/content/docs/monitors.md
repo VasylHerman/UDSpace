@@ -12,7 +12,8 @@ can move it to another.
 
 A workspace belongs to the monitor you last put it on. A workspace you open for the first time
 appears on the monitor you are on. A workspace that is empty and not shown stops existing, unless
-it is listed in `persistent-workspaces`.
+it is listed in `persistent-workspaces`. A new window joins the focused workspace; a floating one
+that its application opens on another monitor is centred on the monitor of that workspace.
 
 ## Pinning workspaces to monitors
 
