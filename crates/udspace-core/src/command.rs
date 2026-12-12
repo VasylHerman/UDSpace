@@ -72,9 +72,11 @@ pub const COMMANDS: &[CommandSpec] = &[
         "focus",
         "focus (left|down|up|right)",
         "Focus the nearest window in that direction. Floating windows count too: for the move, \
-         each stands next to the tiled window under its centre, or the nearest one when the \
-         centre is in a gap or off the tiles: after it when the centre is in its right or lower \
-         half or beyond it, before it otherwise, and at the start or the end of an accordion.",
+         each stands beside the tiled window under its centre, or the nearest one when the \
+         centre is in a gap or off the tiles, in the direction pressed: to its right when the \
+         centre is in its right half, to its left otherwise; below it when the centre is in its \
+         lower half, above it otherwise. Along an accordion it stands at the accordion's start \
+         or end instead.",
         "The focused window is in the fullscreen of the system, or no window or monitor is in \
          that direction.",
     ),
@@ -139,7 +141,9 @@ pub const COMMANDS: &[CommandSpec] = &[
         "layout",
         "layout (tiles|accordion|horizontal|vertical|floating|tiling)...",
         "Set the layout. With several names, switch to the one after the current.",
-        "No window is focused, a container layout is asked for a floating window, or the orientation of a nested container is fixed by the config.",
+        "No window is focused, a container layout is asked for a floating window on a \
+         workspace with no tiled window, or the orientation of a nested container is fixed by \
+         the config.",
     ),
     spec(
         Group::SizeAndLayout,

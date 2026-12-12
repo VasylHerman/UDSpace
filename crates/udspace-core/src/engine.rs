@@ -999,7 +999,7 @@ impl Engine {
     pub fn run(&mut self, command: &Command) -> Result<(), Refusal> {
         match command {
             Command::Focus(direction) => {
-                let layout = self.focus_layout();
+                let layout = self.focus_layout(*direction);
                 self.directional().focus(&layout, *direction)
             }
             Command::Move(direction) => self.directional().move_window(*direction),
@@ -1023,7 +1023,14 @@ impl Engine {
                     .focus
                     .window(&self.tree)
                     .and_then(|node| self.tree.window(node).cloned());
-                let result = self.arrange().layout(names);
+                // A floating window has no container: container layouts change that of the
+                // tiled window under it.
+                let under = self
+                    .focus
+                    .window(&self.tree)
+                    .filter(|node| self.tree.parent(*node).is_none())
+                    .and_then(|node| self.tile_under(node));
+                let result = self.arrange().layout(names, under);
                 let places = names
                     .iter()
                     .any(|name| matches!(name, LayoutName::Floating | LayoutName::Tiling));

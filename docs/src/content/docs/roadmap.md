@@ -46,6 +46,7 @@ UDSpace has reached version 1 on macOS. This page is the source of truth for wha
 | Window rules | ✅ |
 | Floating windows; dialogs float and popups are left alone | ✅ |
 | `focus` in a direction reaches floating windows: each counts as a neighbour of the tiled window under it | ✅ |
+| A floating window is reached in the direction it lies from the tile under it, and `layout` from it changes that tile's container | ✅ |
 | Dragging and resizing tiled windows with the pointer | ✅ |
 | Focus follows mouse | ✅ |
 | Menu-bar icon: workspace and mode, messages, pause and resume with a pause symbol, quit | ✅ |

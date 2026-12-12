@@ -69,6 +69,12 @@ impl Arrange<'_> {
         self.focus.window(self.tree).ok_or(Refusal::NoWindow)
     }
 
+    /// The container around a tiled window, for `layout`.
+    fn container_of(&self, tile: Option<NodeId>) -> Result<NodeId, Refusal> {
+        tile.and_then(|tile| self.tree.parent(tile))
+            .ok_or(Refusal::Floating { command: "layout" })
+    }
+
     fn tiled(&self, command: &'static str) -> Result<(NodeId, NodeId), Refusal> {
         let node = self.window()?;
         let parent = self
@@ -186,11 +192,14 @@ impl Arrange<'_> {
     }
 
     /// Whether a layout name describes the focused window as it is now.
-    fn describes(&self, name: LayoutName, node: NodeId) -> bool {
-        let container = self.tree.parent(node).and_then(|p| self.tree.layout(p));
+    fn describes(&self, name: LayoutName, node: NodeId, tile: Option<NodeId>) -> bool {
+        let container = tile
+            .and_then(|tile| self.tree.parent(tile))
+            .and_then(|p| self.tree.layout(p));
+        let tiled = self.tree.parent(node).is_some();
         match name {
-            LayoutName::Floating => container.is_none(),
-            LayoutName::Tiling => container.is_some(),
+            LayoutName::Floating => !tiled,
+            LayoutName::Tiling => tiled,
             LayoutName::Tiles => matches!(container, Some((Layout::Tiles, _))),
             LayoutName::Accordion => matches!(container, Some((Layout::Accordion, _))),
             LayoutName::Horizontal => matches!(container, Some((_, Orientation::Horizontal))),
@@ -203,15 +212,25 @@ impl Arrange<'_> {
     ///
     /// `tiles` and `accordion` set the layout of the container around the window, `horizontal`
     /// and `vertical` its orientation, `floating` and `tiling` take the window out of the tree
-    /// and put it back.
+    /// and put it back. For a floating window the container is that of `under`: the tiled
+    /// window under it.
     ///
     /// # Errors
     ///
     /// Refuses when no window is focused, when a container layout is asked for a floating
-    /// window, and when the orientation of a nested container is fixed by the config.
-    pub fn layout(&mut self, names: &[LayoutName]) -> Result<(), Refusal> {
+    /// window with no tiled window under it, and when the orientation of a nested container is
+    /// fixed by the config.
+    pub fn layout(&mut self, names: &[LayoutName], under: Option<NodeId>) -> Result<(), Refusal> {
         let node = self.window()?;
-        let Some(name) = names.iter().find(|name| !self.describes(**name, node)) else {
+        let tile = if self.tree.parent(node).is_some() {
+            Some(node)
+        } else {
+            under
+        };
+        let Some(name) = names
+            .iter()
+            .find(|name| !self.describes(**name, node, tile))
+        else {
             return Ok(());
         };
         let workspace = self.tree.workspace_of(node).ok_or(Refusal::NoWindow)?;
@@ -240,7 +259,7 @@ impl Arrange<'_> {
                 self.relocate(node, target)?;
             }
             LayoutName::Tiles | LayoutName::Accordion => {
-                let (_, parent) = self.tiled("layout")?;
+                let parent = self.container_of(tile)?;
                 let (_, orientation) = self.tree.layout(parent).ok_or(Refusal::NoWindow)?;
                 let layout = if *name == LayoutName::Tiles {
                     Layout::Tiles
@@ -250,7 +269,7 @@ impl Arrange<'_> {
                 let _ = self.tree.set_layout(parent, layout, orientation);
             }
             LayoutName::Horizontal | LayoutName::Vertical => {
-                let (_, parent) = self.tiled("layout")?;
+                let parent = self.container_of(tile)?;
                 if self.config.opposite_orientation_for_nested_containers
                     && self.tree.parent(parent).is_some()
                 {

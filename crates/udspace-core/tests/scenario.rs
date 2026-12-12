@@ -14,6 +14,8 @@ const CONFIG: &str = "
 [mode.main.binding]
 alt-h = 'focus left'
 alt-l = 'focus right'
+alt-j = 'focus down'
+alt-k = 'focus up'
 alt-shift-h = 'move left'
 alt-f = 'fullscreen'
 alt-1 = 'workspace 1'
@@ -544,29 +546,112 @@ fn when_focus_moves_past_a_floating_window_then_the_layout_stays_as_it_was() {
     );
 }
 
-#[test]
-fn when_a_floating_window_is_over_an_accordion_then_focus_counts_it_at_the_start_or_the_end() {
-    let accordion = |frame: Rect| {
-        let mut sim = three_windows();
-        sim.command("layout accordion horizontal");
-        assert_eq!(
-            sim.frames(),
-            "a 0,0 1170x900\nb 30,0 1140x900\nc 30,0 1170x900\n"
-        );
-        sim.open_dialog_at("calculator", frame);
-        assert_eq!(sim.focused(), "calculator");
-        sim
-    };
+/// Three windows in a horizontal accordion, c on top, with Calculator over it.
+fn accordion_with_calculator(frame: Rect) -> Sim {
+    let mut sim = three_windows();
+    sim.command("layout accordion horizontal");
+    assert_eq!(
+        sim.frames(),
+        "a 0,0 1170x900\nb 30,0 1140x900\nc 30,0 1170x900\n"
+    );
+    sim.open_dialog_at("calculator", frame);
+    assert_eq!(sim.focused(), "calculator");
+    sim
+}
 
-    // Its centre, 550,450, is in the left half of c, on top: the start of the accordion.
-    let mut sim = accordion(Rect::new(400, 300, 300, 300));
-    assert_eq!(walk(&mut sim, &["alt-l"]), ["a"]);
-    assert_eq!(walk(&mut sim, &["alt-h"]), ["calculator"]);
+#[test]
+fn when_a_floating_window_is_over_an_accordion_then_focus_along_it_passes_the_window_once() {
+    // Its centre, 550,450, is in the left half of c: the start of the accordion.
+    let mut sim = accordion_with_calculator(Rect::new(400, 300, 300, 300));
+    assert_eq!(
+        walk(&mut sim, &["alt-l", "alt-l", "alt-l", "alt-l"]),
+        ["a", "b", "c", "c"]
+    );
+    assert_eq!(
+        walk(&mut sim, &["alt-h", "alt-h", "alt-h", "alt-h"]),
+        ["b", "a", "calculator", "calculator"]
+    );
 
     // Its centre, 950,450, is in the right half of c: the end of the accordion.
-    let mut sim = accordion(Rect::new(800, 300, 300, 300));
-    assert_eq!(walk(&mut sim, &["alt-h"]), ["c"]);
+    let mut sim = accordion_with_calculator(Rect::new(800, 300, 300, 300));
+    assert_eq!(
+        walk(&mut sim, &["alt-h", "alt-h", "alt-h", "alt-h"]),
+        ["c", "b", "a", "a"]
+    );
+    assert_eq!(
+        walk(&mut sim, &["alt-l", "alt-l", "alt-l"]),
+        ["b", "c", "calculator"]
+    );
+}
+
+#[test]
+fn when_a_floating_window_is_over_an_accordion_then_focus_across_it_reaches_the_window_from_the_one_shown()
+ {
+    // Its centre, 950,700, is in the lower half of c.
+    let mut sim = accordion_with_calculator(Rect::new(800, 600, 300, 200));
+    assert_eq!(walk(&mut sim, &["alt-k", "alt-j"]), ["c", "calculator"]);
+    assert_eq!(walk(&mut sim, &["alt-h", "alt-j"]), ["c", "calculator"]);
+    sim.click("b");
+    assert_eq!(walk(&mut sim, &["alt-j", "alt-k"]), ["calculator", "b"]);
+}
+
+#[test]
+fn when_a_floating_window_is_over_a_window_in_a_column_then_left_and_right_reach_it() {
+    let mut sim = Sim::single(CONFIG);
+    sim.open("a");
+    sim.open("b");
+    sim.command("layout tiles vertical");
+    assert_eq!(sim.frames(), "a 0,0 1200x450\nb 0,450 1200x450\n");
+    // Its centre, 850,175, is in the right half and the upper half of a.
+    sim.open_dialog_at("calculator", Rect::new(700, 100, 300, 150));
+    sim.click("a");
+
+    assert_eq!(walk(&mut sim, &["alt-l", "alt-h"]), ["calculator", "a"]);
+    assert_eq!(walk(&mut sim, &["alt-h"]), ["a"]);
+    assert_eq!(walk(&mut sim, &["alt-k", "alt-j"]), ["calculator", "a"]);
+    assert_eq!(walk(&mut sim, &["alt-j"]), ["b"]);
+    // From the floating window, the direction pressed goes on as from a.
+    assert_eq!(
+        walk(&mut sim, &["alt-k", "alt-k", "alt-j"]),
+        ["a", "calculator", "a"]
+    );
+    // Calculator is above a, so down from it is a, then b.
+    assert_eq!(
+        walk(&mut sim, &["alt-l", "alt-j", "alt-j"]),
+        ["calculator", "a", "b"]
+    );
+}
+
+#[test]
+fn when_a_floating_window_is_over_a_window_in_a_row_then_up_and_down_reach_it() {
+    let mut sim = three_windows();
+    // Its centre, 650,700, is in the lower half of b.
+    sim.open_dialog_at("calculator", Rect::new(500, 600, 300, 200));
+    sim.click("b");
+
+    assert_eq!(walk(&mut sim, &["alt-j", "alt-k"]), ["calculator", "b"]);
     assert_eq!(walk(&mut sim, &["alt-l"]), ["calculator"]);
+}
+
+#[test]
+fn when_a_floating_window_is_focused_then_layout_changes_the_container_of_the_tile_under_it() {
+    let mut sim = three_windows();
+    sim.open_dialog_at("calculator", Rect::new(500, 300, 300, 300));
+    assert_eq!(sim.focused(), "calculator");
+
+    sim.command("layout accordion");
+    assert_eq!(
+        sim.frames(),
+        "a 0,0 1170x900\nb 30,0 1140x900\nc 30,0 1170x900\ncalculator 500,300 300x300\n"
+    );
+    sim.command("layout tiles horizontal vertical");
+    sim.command("layout tiles horizontal vertical");
+    assert_eq!(
+        sim.tree(),
+        "workspace 1\n  tiles vertical\n    window a\n    window b\n    window c\n  \
+         floating: calculator\n"
+    );
+    assert_eq!(sim.focused(), "calculator");
 }
 
 #[test]
@@ -668,7 +753,7 @@ fn when_a_tiled_window_goes_fullscreen_then_only_it_changes() {
 fn when_the_mode_changes_then_exactly_its_bindings_are_registered() {
     let mut sim = three_windows();
     let main = sim.hotkeys();
-    assert_eq!(main.len(), 13);
+    assert_eq!(main.len(), 15);
 
     sim.press("alt-r");
     assert_eq!(sim.engine.mode(), "resize");
