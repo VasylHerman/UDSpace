@@ -1,0 +1,674 @@
+<!DOCTYPE html><html lang="en" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar data-astro-cid-g5ptsecz><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Design | UDSpace</title><link rel="canonical" href="https://vasylherman.github.io/UDSpace/design/"/><link rel="alternate" hreflang="en" href="https://vasylherman.github.io/UDSpace/design/"/><link rel="alternate" hreflang="uk" href="https://vasylherman.github.io/UDSpace/uk/design/"/><link rel="alternate" hreflang="x-default" href="https://vasylherman.github.io/UDSpace/design/"/><link rel="sitemap" href="/UDSpace/sitemap-index.xml"/><link rel="shortcut icon" href="/UDSpace/favicon.svg" type="image/svg+xml"/><meta name="generator" content="Astro v7.4.14"/><meta name="generator" content="Starlight v0.43.2"/><meta property="og:title" content="Design"/><meta property="og:type" content="article"/><meta property="og:url" content="https://vasylherman.github.io/UDSpace/design/"/><meta property="og:locale" content="en"/><meta property="og:description" content="A keyboard-driven tiling window manager"/><meta property="og:site_name" content="UDSpace"/><meta name="description" content="A keyboard-driven tiling window manager"/><meta property="og:image" content="https://vasylherman.github.io/UDSpace/og.png"/><meta name="twitter:card" content="summary_large_image"/><script>
+	(() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+	})();
+</script><link rel="stylesheet" href="/UDSpace/_astro/print.C9eyqPGL.css" media="print"><link rel="stylesheet" href="/UDSpace/_astro/common.JlicvnW5.css"><script type="module" src="/UDSpace/_astro/page.cNngjUgL.js"></script></head><body data-astro-cid-g5ptsecz><a class="sl-skip-link" href="#_top" data-astro-cid-qb7clj6f>Skip to content</a><div class="page sl-flex" data-astro-cid-yntsjkba><header class="header" data-astro-cid-yntsjkba><div class="header" data-astro-cid-by6fddyj><div class="title-wrapper sl-flex" data-astro-cid-by6fddyj><a href="/UDSpace/" class="site-title sl-flex" data-astro-cid-6rvad3va><span translate="no" data-astro-cid-6rvad3va>UDSpace</span></a></div><div class="sl-flex print:hidden" data-astro-cid-by6fddyj><site-search data-translations="{&quot;placeholder&quot;:&quot;Search&quot;}" data-astro-cid-b5kgnn7o="true"><button data-open-modal disabled aria-label="Search" aria-keyshortcuts="Control+K" data-astro-cid-b5kgnn7o><svg data-astro-cid-b5kgnn7o="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg><span class="sl-hidden md:sl-block" aria-hidden="true" data-astro-cid-b5kgnn7o>Search</span><kbd class="sl-hidden md:sl-flex" style="display: none" data-astro-cid-b5kgnn7o><kbd data-astro-cid-b5kgnn7o>Ctrl</kbd><kbd data-astro-cid-b5kgnn7o>K</kbd></kbd></button><dialog style="padding: 0" aria-label="Search" data-astro-cid-b5kgnn7o><div class="dialog-frame sl-flex" data-astro-cid-b5kgnn7o><button data-close-modal class="sl-flex md:sl-hidden" data-astro-cid-b5kgnn7o>Cancel</button><div class="search-container" data-astro-cid-b5kgnn7o><div id="starlight__search" data-astro-cid-b5kgnn7o></div></div></div></dialog></site-search><script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script><script type="module" src="/UDSpace/_astro/Search.astro_astro_type_script_index_0_lang.BZfaQGII.js"></script></div><div class="sl-hidden md:sl-flex print:hidden right-group" data-astro-cid-by6fddyj><div class="sl-flex social-icons" data-astro-cid-by6fddyj><a href="https://github.com/VasylHerman/UDSpace" rel="me" class="sl-flex" data-astro-cid-n2mnl6yq><span class="sr-only" data-astro-cid-n2mnl6yq>GitHub</span><svg data-astro-cid-n2mnl6yq="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select data-astro-cid-smhvfpqh="true"><label style="--sl-select-width: 6.25em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>Select theme</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg class="sl-theme-icon-dark" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg class="sl-theme-icon-light" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg class="sl-theme-icon-auto" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="dark" data-astro-cid-2z5xp7gb>Dark</option><option value="light" data-astro-cid-2z5xp7gb>Light</option><option value="auto" selected data-astro-cid-2z5xp7gb>Auto</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>(() => {
+		const theme = (typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme'));
+		if (theme) document.querySelectorAll('starlight-theme-select select').forEach((s) => { s.value = theme; });
+	})();</script><script type="module">var e=`starlight-theme`,t=e=>e===`auto`||e===`dark`||e===`light`?e:`auto`,n=()=>t(typeof localStorage<`u`&&localStorage.getItem(e));function r(t){typeof localStorage<`u`&&localStorage.setItem(e,t===`light`||t===`dark`?t:``)}var i=()=>matchMedia(`(prefers-color-scheme: light)`).matches?`light`:`dark`;function a(e){document.querySelectorAll(`starlight-theme-select select`).forEach(t=>{t.value=e}),document.documentElement.dataset.theme=e===`auto`?i():e,r(e)}matchMedia(`(prefers-color-scheme: light)`).addEventListener(`change`,()=>{n()===`auto`&&a(`auto`)});var o=class extends HTMLElement{constructor(){super(),a(n()),this.querySelector(`select`)?.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&a(t(e.currentTarget.value))})}};customElements.define(`starlight-theme-select`,o);</script><starlight-lang-select><label style="--sl-select-width: 7em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>Select language</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path fill-rule="evenodd" d="M8.516 3a.94.94 0 0 0-.941.94v1.15H2.94a.94.94 0 1 0 0 1.882h7.362a7.422 7.422 0 0 1-1.787 3.958 7.42 7.42 0 0 1-1.422-2.425.94.94 0 1 0-1.774.627 9.303 9.303 0 0 0 1.785 3.043 7.422 7.422 0 0 1-4.164 1.278.94.94 0 1 0 0 1.881 9.303 9.303 0 0 0 5.575-1.855 9.303 9.303 0 0 0 4.11 1.74l-.763 1.525a.968.968 0 0 0-.016.034l-1.385 2.77a.94.94 0 1 0 1.683.841l1.133-2.267h5.806l1.134 2.267a.94.94 0 0 0 1.683-.841l-1.385-2.769a.95.95 0 0 0-.018-.036l-3.476-6.951a.94.94 0 0 0-1.682 0l-1.82 3.639a7.423 7.423 0 0 1-3.593-1.256 9.303 9.303 0 0 0 2.27-5.203h1.894a.94.94 0 0 0 0-1.881H9.456V3.94A.94.94 0 0 0 8.516 3Zm6.426 11.794a1.068 1.068 0 0 1-.02.039l-.703 1.407h3.924l-1.962-3.924-1.24 2.478Z" clip-rule="evenodd"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="/UDSpace/design/" data-astro-cid-2z5xp7gb>English</option><option value="/UDSpace/uk/design/" data-astro-cid-2z5xp7gb>Українська</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-lang-select><script type="module">var e=class extends HTMLElement{constructor(){super();let e=this.querySelector(`select`);e&&(e.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=e.currentTarget.value)}),window.addEventListener(`pageshow`,t=>{if(!t.persisted)return;let n=e.querySelector(`option[selected]`)?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}};customElements.define(`starlight-lang-select`,e);</script></div></div></header><nav class="sidebar print:hidden" aria-label="Main" data-astro-cid-yntsjkba><button popovertarget="starlight__sidebar" class="sl-menu-button sl-flex md:sl-hidden print:hidden" data-astro-cid-r2osgdlg><svg class="open-menu" data-astro-cid-r2osgdlg="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg><svg class="close-menu" data-astro-cid-r2osgdlg="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg><span class="sr-only" data-astro-cid-r2osgdlg>Menu</span></button><script type="module">var e=class extends HTMLElement{constructor(){super();let e=matchMedia(`(min-width: 50em)`),t=()=>{this.popover=e.matches?null:`auto`};t(),e.addEventListener(`change`,()=>t()),this.addEventListener(`toggle`,({newState:e})=>this.trapFocus(e===`open`))}trapFocus(e){document.querySelectorAll(`.main-frame, .sl-skip-link`).forEach(t=>{t.toggleAttribute(`inert`,e)})}};customElements.define(`sl-sidebar-pane`,e);</script><sl-sidebar-pane popover id="starlight__sidebar" class="sidebar-pane" data-astro-cid-yntsjkba="true"><div class="sidebar-content sl-flex" data-astro-cid-yntsjkba><sl-sidebar-state-persist data-hash="0pqiqfz" data-astro-cid-ipdry5cl="true"><script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script><ul class="top-level" data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>User guide</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="0"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/UDSpace/install/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Install</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/getting-started/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Getting started</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/preset/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>The fast preset for macOS</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/configuration/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Configuration</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/commands/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Commands</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/cli/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Command line</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/menu-bar/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Menu-bar icon</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/window-rules/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Window rules</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/monitors/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Multiple monitors</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/files/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Files</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/troubleshooting/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Troubleshooting</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/linux/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Linux</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Project</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="1"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/UDSpace/roadmap/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Status and roadmap</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/design/" aria-current="page" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Design</span></a></li><li data-astro-cid-rmhv4bp6><details data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Decisions</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="2"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Decisions</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0001-the-core-is-pure-and-has-one-owner-of-state/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>1. The core is pure and has one owner of state</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0002-platform-backends-sit-behind-one-trait-macos-fir/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>2. Platform backends sit behind one trait; macOS first</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0003-on-macos-use-the-accessibility-api-and-emulate-w/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>3. On macOS, use the Accessibility API and emulate workspaces</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0004-one-worker-thread-per-application-with-timeouts/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>4. One worker thread per application, with timeouts, plus periodic reconciliation</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0005-sizes-are-proportions-and-layout-is-a-pure-funct/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>5. Sizes are proportions and layout is a pure function</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0006-config-is-one-toml-file-at-config-udspace-udspac/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>6. Config is one TOML file at ~/.config/udspace/udspace.toml</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0007-application-quirks-are-data-not-code/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>7. Application quirks are data, not code</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0008-one-binary-one-process-a-unix-socket-for-the-cli/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>8. One binary, one process, a Unix socket for the CLI</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0009-the-layout-is-persisted-and-restored/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>9. The layout is persisted and restored</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0010-a-broken-invariant-is-repaired-and-logged-never/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>10. A broken invariant is repaired and logged, never a panic</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0011-homebrew-tap-and-a-self-signed-app-bundle-for-no/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>11. Homebrew tap and a self-signed app bundle for now</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0012-mise-tasks-are-the-build-system/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>12. Mise tasks are the build system; docs are published to GitHub Pages</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0013-every-iteration-ships/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>13. Every iteration ships; release notes are the changelog</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0014-the-docs-site-is-built-with-starlight/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>14. The docs site is built with Starlight</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0015-the-config-is-validated-by-hand-and-reports-every-problem/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>15. The config is validated by hand and reports every problem</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0016-commands-and-key-names-have-one-definition/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>16. Commands and key names have one definition</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0017-the-window-tree-is-an-arena-that-can-repair-itself/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>17. The window tree is an arena that can repair itself</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0018-a-workspace-belongs-to-the-monitor-it-was-last-put-on/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>18. A workspace belongs to the monitor it was last put on</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0019-the-core-is-an-engine-that-turns-events-into-effects/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>19. The core is an engine that turns events into effects</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0020-the-macos-backend-uses-generated-framework-bindings/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>20. The macOS backend uses generated framework bindings</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0021-releases-are-signed-with-a-self-signed-certificate/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>21. Releases are signed with a self-signed certificate</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0022-each-application-is-asked-from-its-own-thread/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>22. Each application is asked from its own thread</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0023-hidden-windows-are-parked-past-the-edge-of-their-monitor/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>23. Hidden windows are parked past the edge of their monitor</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0024-the-command-line-talks-to-udspace-over-a-socket-file/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>24. The command line talks to UDSpace over a socket file</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0025-key-bindings-use-the-hotkey-service-of-macos/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>25. Key bindings use the hotkey service of macOS</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0026-a-focus-order-holds-back-late-focus-reports/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>26. A focus order holds back late focus reports</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0027-windows-are-classified-from-recorded-attributes/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>27. Windows are classified from what their application says, checked against recordings</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0028-a-window-missing-from-the-list-is-not-always-closed/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>28. A window missing from the list of its application is not always closed</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0029-a-monitor-is-identified-by-its-display/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>29. A monitor is identified by its display, not by its name</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0030-the-config-file-is-looked-at-once-a-second/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>30. The config file is looked at once a second</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0031-udspace-looks-away-while-the-screen-is-not-in-use/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>31. UDSpace looks away while the screen is not in use</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0032-the-layout-is-kept-in-a-file-and-windows-are-found-by-application-and-title/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>32. The layout is kept in a file and windows are found by application and title</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0033-a-drag-is-read-when-the-button-is-let-go/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>33. A drag is read when the button is let go</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0034-focus-follows-a-pointer-that-came-to-rest/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>34. Focus follows a pointer that came to rest</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0035-windows-in-the-fullscreen-of-macos-are-found-by-number/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>35. Windows in the fullscreen of macOS are found by number</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0036-udspace-draws-one-window-of-its-own-a-message-panel/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>36. UDSpace draws one window of its own: a message panel</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0037-events-are-lines-of-versioned-json-worked-out-by-comparing-the-state/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>0037. Events are lines of versioned JSON, worked out by comparing the state</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0038-on-gnome-a-shell-extension-carries-out-what-the-core-decides/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>38. On GNOME a shell extension carries out what the core decides</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0039-platform-tables-are-laid-over-the-shared-config/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>39. Platform tables are laid over the shared config</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0040-a-window-that-needs-more-room-takes-it-from-its-neighbour/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>40. A window that needs more room takes it from its neighbour</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0041-gnome-shortcuts-in-the-way-are-turned-off-only-while-udspace-binds-them/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>41. GNOME shortcuts in the way are turned off only while UDSpace binds them</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0042-on-linux-udspace-is-a-user-service-and-the-extension-stays-through-the-lock-screen/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>42. On Linux UDSpace is a user service and the extension stays through the lock screen</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0043-focus-in-a-direction-counts-a-floating-window-beside-the-tile-under-it/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>43. Focus in a direction counts a floating window beside the tile under it</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0044-the-start-page-is-a-product-page-outside-the-docs-layout/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>44. The start page is a product page outside the docs layout</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0045-ordinary-windows-of-apps-without-a-dock-icon-float/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>45. Ordinary windows of apps without a Dock icon float</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/development/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Development</span></a></li></ul></details></li></ul><script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script></sl-sidebar-state-persist><div class="md:sl-hidden"><div class="mobile-preferences sl-flex" data-astro-cid-p4azlveh><div class="social-icons" data-astro-cid-p4azlveh><a href="https://github.com/VasylHerman/UDSpace" rel="me" class="sl-flex" data-astro-cid-n2mnl6yq><span class="sr-only" data-astro-cid-n2mnl6yq>GitHub</span><svg data-astro-cid-n2mnl6yq="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select data-astro-cid-smhvfpqh="true"><label style="--sl-select-width: 6.25em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>Select theme</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg class="sl-theme-icon-dark" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg class="sl-theme-icon-light" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg class="sl-theme-icon-auto" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="dark" data-astro-cid-2z5xp7gb>Dark</option><option value="light" data-astro-cid-2z5xp7gb>Light</option><option value="auto" selected data-astro-cid-2z5xp7gb>Auto</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>(() => {
+		const theme = (typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme'));
+		if (theme) document.querySelectorAll('starlight-theme-select select').forEach((s) => { s.value = theme; });
+	})();</script><starlight-lang-select><label style="--sl-select-width: 7em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>Select language</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path fill-rule="evenodd" d="M8.516 3a.94.94 0 0 0-.941.94v1.15H2.94a.94.94 0 1 0 0 1.882h7.362a7.422 7.422 0 0 1-1.787 3.958 7.42 7.42 0 0 1-1.422-2.425.94.94 0 1 0-1.774.627 9.303 9.303 0 0 0 1.785 3.043 7.422 7.422 0 0 1-4.164 1.278.94.94 0 1 0 0 1.881 9.303 9.303 0 0 0 5.575-1.855 9.303 9.303 0 0 0 4.11 1.74l-.763 1.525a.968.968 0 0 0-.016.034l-1.385 2.77a.94.94 0 1 0 1.683.841l1.133-2.267h5.806l1.134 2.267a.94.94 0 0 0 1.683-.841l-1.385-2.769a.95.95 0 0 0-.018-.036l-3.476-6.951a.94.94 0 0 0-1.682 0l-1.82 3.639a7.423 7.423 0 0 1-3.593-1.256 9.303 9.303 0 0 0 2.27-5.203h1.894a.94.94 0 0 0 0-1.881H9.456V3.94A.94.94 0 0 0 8.516 3Zm6.426 11.794a1.068 1.068 0 0 1-.02.039l-.703 1.407h3.924l-1.962-3.924-1.24 2.478Z" clip-rule="evenodd"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="/UDSpace/design/" data-astro-cid-2z5xp7gb>English</option><option value="/UDSpace/uk/design/" data-astro-cid-2z5xp7gb>Українська</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-lang-select></div></div></div></sl-sidebar-pane></nav><div class="main-frame" data-astro-cid-yntsjkba><script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex" data-astro-cid-lrzkfocr><aside class="right-sidebar-container print:hidden" data-astro-cid-lrzkfocr><div class="right-sidebar" data-astro-cid-lrzkfocr><div class="lg:sl-hidden" data-astro-cid-qok35upx><mobile-starlight-toc data-min-h="2" data-max-h="3" data-astro-cid-66cqc7ze="true"><nav aria-labelledby="starlight__on-this-page--mobile" data-astro-cid-66cqc7ze><details id="starlight__mobile-toc" data-astro-cid-66cqc7ze><summary id="starlight__on-this-page--mobile" class="sl-flex" data-astro-cid-66cqc7ze><span class="toggle sl-flex" data-astro-cid-66cqc7ze>On this page<svg class="caret" data-astro-cid-66cqc7ze="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current" data-astro-cid-66cqc7ze></span></summary><div class="dropdown" data-astro-cid-66cqc7ze><ul class="isMobile" style="--depth: 0;" data-astro-cid-jugkfwgx><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#_top" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Overview</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#backends" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Backends</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#the-macos-backend" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>The macOS backend</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#the-linux-backend" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>The Linux backend</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#protocol" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>Protocol</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#events-and-effects" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Events and effects</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#the-window-tree" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>The window tree</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#focus" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Focus</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#rules-the-code-follows" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Rules the code follows</span></a></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/UDSpace/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C3fM4Kra.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block" data-astro-cid-qok35upx><div class="sl-container" data-astro-cid-qok35upx><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">On this page</h2><ul style="--depth: 0;" data-astro-cid-jugkfwgx><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#_top" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Overview</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#backends" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Backends</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#the-macos-backend" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>The macOS backend</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#the-linux-backend" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>The Linux backend</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#protocol" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>Protocol</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#events-and-effects" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Events and effects</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#the-window-tree" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>The window tree</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#focus" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Focus</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#rules-the-code-follows" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Rules the code follows</span></a></li></ul></nav></starlight-toc><script type="module" src="/UDSpace/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div></div></div></aside><div class="main-pane" data-astro-cid-lrzkfocr><main data-pagefind-body lang="en" dir="ltr" data-astro-cid-g5ptsecz><div class="content-panel" data-astro-cid-a7po4psb><div class="sl-container" data-astro-cid-a7po4psb><h1 id="_top" data-astro-cid-bebwqqxs>Design</h1></div></div><div class="content-panel" data-astro-cid-a7po4psb><div class="sl-container" data-astro-cid-a7po4psb><div class="sl-markdown-content"><p>UDSpace is split into a core that knows nothing about the operating system and a backend per
+platform.</p>
+<div class="expressive-code"><link rel="stylesheet" href="/UDSpace/_astro/ec.w36nc.css"><script type="module" src="/UDSpace/_astro/ec.0vx5m.js"></script><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="text"><code><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">        </span></span><span style="--0:#d6deeb;--1:#403f53">key press, new window, monitor change, command</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">                          </span></span><span style="--0:#d6deeb;--1:#403f53">│  events</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">                          </span></span><span style="--0:#d6deeb;--1:#403f53">▼</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">┌────────────────────────────────────────────────────┐</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">│ udspace-core                                       │</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">│   config · window tree · layout · commands         │</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">│   one owner of all state, no I/O, no threads       │</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">└────────────────────────────────────────────────────┘</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">                          </span></span><span style="--0:#d6deeb;--1:#403f53">│  effects</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">                          </span></span><span style="--0:#d6deeb;--1:#403f53">▼</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">          </span></span><span style="--0:#d6deeb;--1:#403f53">set window frame, focus window, hide window</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">┌────────────────────────────────────────────────────┐</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">│ platform backend (macOS first)                     │</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">│   talks to the OS, one worker thread per app       │</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">└────────────────────────────────────────────────────┘</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="        key press, new window, monitor change, command                          │  events                          ▼┌────────────────────────────────────────────────────┐│ udspace-core                                       ││   config · window tree · layout · commands         ││   one owner of all state, no I/O, no threads       │└────────────────────────────────────────────────────┘                          │  effects                          ▼          set window frame, focus window, hide window┌────────────────────────────────────────────────────┐│ platform backend (macOS first)                     ││   talks to the OS, one worker thread per app       │└────────────────────────────────────────────────────┘"><div></div></button></div></figure></div>
+<div class="sl-heading-wrapper level-h2"><h2 id="backends">Backends</h2><a class="sl-anchor-link" href="#backends"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Backends”</span></a></div>
+<ul>
+<li><strong>macOS</strong> runs inside the UDSpace process and drives windows through the Accessibility API.
+See <a href="#the-macos-backend">The macOS backend</a>.</li>
+<li><strong>Linux</strong> is split: a GNOME Shell extension reports events and applies effects, and talks to the
+UDSpace process over a Unix socket in lines of JSON. The extension decides nothing and never
+waits; a window of a hidden workspace is minimized. See <a href="../linux/">Linux</a> and
+<a href="../decisions/0038-on-gnome-a-shell-extension-carries-out-what-the-core-decides/">decision 38</a>.</li>
+</ul>
+<p>Because one backend lives in another process, events and effects are plain serializable data, and
+effects say what should happen (hide this window), never how. Each backend also declares what it
+can do, such as classifying windows itself, and the core adapts.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="the-macos-backend">The macOS backend</h2><a class="sl-anchor-link" href="#the-macos-backend"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “The macOS backend”</span></a></div>
+<p>macOS lets one application ask another about its windows, and tells it when something changes.
+Both go through the Accessibility API, and a question waits until the other application answers.
+An application that is busy or frozen answers late or never.</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53"> </span></span><span style="--0:#d6deeb;--1:#403f53">main thread            receives what macOS announces, passes it on</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">      </span></span><span style="--0:#d6deeb;--1:#403f53">│</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">      </span></span><span style="--0:#d6deeb;--1:#403f53">▼</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53"> </span></span><span style="--0:#d6deeb;--1:#403f53">manager thread         owns the list of applications and windows,</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">      </span></span><span style="--0:#d6deeb;--1:#403f53">│   ▲             sends events to the core in order</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">      </span></span><span style="--0:#d6deeb;--1:#403f53">▼   │</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53"> </span></span><span style="--0:#d6deeb;--1:#403f53">one worker per         the only thread that asks that application</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53"> </span></span><span style="--0:#d6deeb;--1:#403f53">application            anything; waits at most one second per question</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code=" main thread            receives what macOS announces, passes it on      │      ▼ manager thread         owns the list of applications and windows,      │   ▲             sends events to the core in order      ▼   │ one worker per         the only thread that asks that application application            anything; waits at most one second per question"><div></div></button></div></figure></div>
+<ul>
+<li><strong>The main thread never asks an application anything.</strong> It receives the announcements of all
+applications and of macOS itself, and hands them to the manager.</li>
+<li><strong>Each application has its own worker thread.</strong> Only that thread waits when the application is
+slow. Work for a frozen application does not pile up: asking it to look again while it is still
+looking changes nothing.</li>
+<li><strong>The manager is the one thread that owns the state.</strong> It starts a worker when an application
+starts, ends it when the application quits, and turns what workers report into events.</li>
+<li><strong>Two small threads only wait.</strong> One waits for a signal that ends UDSpace or for a fault in
+another thread, and then has the windows brought back. One looks at the config file once a
+second and asks for a reload when it changed. Neither touches the state.</li>
+<li><strong>Announcements are not trusted to be complete.</strong> Every five seconds each worker compares what
+it knows with the windows its application lists. For five seconds after an application starts,
+its worker looks every 50 ms, because a starting application may not answer yet.</li>
+<li><strong>A window is known by a number UDSpace gives it.</strong> macOS has no public identifier for a
+window. The identifier is the process identifier and that number, such as <code dir="auto">13710.1</code>.</li>
+<li><strong>A window its application no longer lists is closed.</strong> Some applications keep a closed window
+and show the same one again later; it then comes back under the identifier it had.</li>
+</ul>
+<p>The same threads carry out what the core decides:</p>
+<ul>
+<li><strong>A frame is set as size, position, size.</strong> The size comes first so the window fits where it
+goes, and once more after the move, because another monitor can allow other sizes. The worker
+then reads the frame back and reports it when the application chose another one.</li>
+<li><strong>Only the newest order for a window is carried out.</strong> Orders wait per application; a newer
+one replaces an older one that the worker has not got to yet.</li>
+<li><strong>A window of a workspace that is not shown is parked</strong>: moved past an edge of its monitor,
+with one point left on it. The edge is chosen so that the window does not show on a
+neighbouring monitor. Bringing it back returns it to the frame it had.</li>
+<li><strong>A parked window that comes back into sight is parked again.</strong> macOS moves the windows of an
+application back onto the screen when a window of it in the fullscreen of the system comes
+to the front. UDSpace looks where its parked windows are when a parked window moves, when the
+application comes to the front or leaves it, and for a few seconds after the desktop changed.
+It asks at most four times a second, in case macOS refuses the spot.</li>
+<li><strong>Animations are switched off while placing</strong> for applications that an assistive tool
+switched to animated moves.</li>
+<li><strong>When UDSpace ends, parked windows come back first.</strong> This covers quitting it, the signals
+that end it, and a fault in any of its threads: the thread that failed brings back the
+windows it knows, the others are asked to, and then UDSpace ends. It does not cover a
+forced end such as <code dir="auto">kill -9</code>.</li>
+<li><strong>Focus goes both ways.</strong> The worker of the application in front reports its focused window
+whenever the application announces a change. To focus a window, its worker brings the
+application to the front, makes the window the main one and raises it.</li>
+<li><strong>A window the system set aside leaves the layout and returns to its place.</strong> A minimized
+window, a window in the fullscreen of macOS and the windows of a hidden application are not
+tiled. The core remembers the container, position and share of space each had and puts it
+back there; when that container is gone, the window goes to the end of its workspace. The
+saved layout keeps that place too.</li>
+<li><strong>A window in the fullscreen of macOS stays on its workspace.</strong> It is on a desktop of its own,
+missing from the list of windows of its application while another desktop is shown; that does
+not make it closed. When its workspace is focused and it is the window to focus there, focusing
+it brings its desktop. When the workspace that holds it is no longer shown and the focused
+workspace has no window to focus, the core asks for the desktop, and the backend brings
+UDSpace to the front with a window of its own on the desktop that cannot be seen. macOS keeps
+such a window on the monitor where it entered fullscreen. When its workspace is shown on
+another monitor, the core asks for the window to be moved, and the backend takes it out of
+fullscreen, moves it and puts it back; the layout hears nothing in between. At startup, before the first scan, the state of every window is told
+first, so such a window is placed by the rules or the saved layout and never tiled or parked;
+without either it goes to the workspace shown on the monitor where macOS shows it.
+Windows on such a desktop are found by trying the element numbers of each application; see
+<a href="../decisions/0035-windows-in-the-fullscreen-of-macos-are-found-by-number/">decision 35</a>.</li>
+<li><strong>The menu-bar icon is drawn from a description.</strong> After every event the manager works out
+what the icon should show: the active workspace, the mode, the workspaces with windows and
+the messages for the user. That description is plain data with its own tests; the main
+thread draws it only when it differs from the one before.</li>
+<li><strong>Switched off, UDSpace keeps track and touches nothing.</strong> Every window comes back into
+sight and the key bindings are released. Events still reach the window manager, but what it
+answers is not carried out. Switched on again, the window manager is asked to say
+everything again.</li>
+<li><strong>The login items of macOS follow the <code dir="auto">start-at-login</code> setting.</strong> At start and after every
+reload of the config, UDSpace asks macOS whether it is a login item and registers or
+unregisters itself when that differs from the setting. This works only for the application
+bundle, not for the bare program.</li>
+<li><strong>While the screen is not in use, UDSpace looks away.</strong> When the displays sleep, the
+computer sleeps, the screen is locked or another user takes the session, applications stop
+listing their windows and macOS may move windows around. From the announcement of such a
+time until two seconds after it ends, no application is asked about its windows, no window
+is moved and changes of the monitors are only remembered. Afterwards UDSpace takes the
+monitors as they are, drops the windows that were closed in the meantime and says again
+where every window belongs.</li>
+<li><strong>The layout is written down and built again.</strong> The engine can describe its layout as
+plain data: workspaces, the tiling tree with its sizes, floating windows, and which monitor
+shows what. The manager compares that description after every event and has it written to
+a file three seconds after it changed, and when UDSpace ends. At the next start the engine
+is given the description and, at its first scan, pairs the saved windows with the windows
+that exist and builds the tree out of them. A saved window carries its application, title
+and whether it was in the fullscreen of the system. Pairing goes in rounds: the same title
+in the same state, then the same title in the other state, then the same identifier, then
+only the application. Within a title the state counts before the identifier, so it tells
+apart two windows with one title, but it never wins over a title. See <a href="../files/">Files</a> and
+<a href="../decisions/0032-the-layout-is-kept-in-a-file-and-windows-are-found-by-application-and-title/">decision 32</a>.</li>
+<li><strong>A window the user holds is left alone.</strong> When a window moves or changes size while the
+button of the mouse is down, the backend tells the engine that the window was taken, and
+looks at the button thirty times a second until it is up. In between the engine does not
+ask the window back into its frame. When the button is up, the engine compares where the
+window was taken with where it was left and changes the tree: an edge that was pulled
+moves room between the window and its neighbour, a drop on another tiled window swaps the
+two, a drop on another monitor moves the window to the workspace there.</li>
+<li><strong>Focus follows mouse asks the engine, then the screen.</strong> With the setting on, the manager
+reads the place of the pointer every forty milliseconds. When the pointer moved and then
+rested, with no button down, the engine says which window in sight is laid out there. The
+manager then asks the window server what covers that point, and only when an ordinary
+window of the same application is what the user sees there, and no menu, does the engine
+get the news and move focus.</li>
+<li><strong>Monitors are read again whenever macOS announces a change</strong> of the monitors, their
+arrangement or their resolution. A monitor is identified by the identifier of its display,
+which stays the same when it is unplugged and plugged in again. After a change, windows
+that are parked are parked again, because the old spot may show on a monitor now, and a
+window that would return to a monitor that is gone returns to the first monitor.</li>
+<li><strong>A window on another desktop is not closed.</strong> An application lists only the windows of the
+desktop that is shown. A window that drops off the list is closed only when it stays missing
+for 0.7 seconds and no other desktop came into view since it was last listed. See
+<a href="../decisions/0028-a-window-missing-from-the-list-is-not-always-closed/">decision 28</a>.</li>
+<li><strong>A focus order is not undone by a late report.</strong> macOS may still report the window that had
+focus before. After an order, reports about other windows are held back until macOS reports
+the ordered window, or for half a second. If the ordered window never gets focus, the last
+report held back is believed. See
+<a href="../decisions/0026-a-focus-order-holds-back-late-focus-reports/">decision 26</a>.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="the-linux-backend">The Linux backend</h2><a class="sl-anchor-link" href="#the-linux-backend"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “The Linux backend”</span></a></div>
+<p>On GNOME only the shell can move the windows of other applications. A shell extension reports
+what happens and carries out effects; the crate <code dir="auto">udspace-linux</code> is the side of the UDSpace process
+that serves it. See <a href="../decisions/0038-on-gnome-a-shell-extension-carries-out-what-the-core-decides/">decision 38</a>.</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53"> </span></span><span style="--0:#d6deeb;--1:#403f53">GNOME Shell extension            reports, carries out, decides nothing, never waits</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">      </span></span><span style="--0:#d6deeb;--1:#403f53">│   ▲</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">      </span></span><span style="--0:#d6deeb;--1:#403f53">▼   │  $XDG_RUNTIME_DIR/udspace/shell.sock, lines of JSON</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53"> </span></span><span style="--0:#d6deeb;--1:#403f53">reader and writer threads        one of each per connection</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">      </span></span><span style="--0:#d6deeb;--1:#403f53">│   ▲</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">      </span></span><span style="--0:#d6deeb;--1:#403f53">▼   │  one channel, together with the command line and the config watcher</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53"> </span></span><span style="--0:#d6deeb;--1:#403f53">owner thread                     the session and the engine: all the state</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code=" GNOME Shell extension            reports, carries out, decides nothing, never waits      │   ▲      ▼   │  $XDG_RUNTIME_DIR/udspace/shell.sock, lines of JSON reader and writer threads        one of each per connection      │   ▲      ▼   │  one channel, together with the command line and the config watcher owner thread                     the session and the engine: all the state"><div></div></button></div></figure></div>
+<ul>
+<li><strong>The process listens, the extension connects.</strong> The socket is in a directory of its own in
+the runtime directory of the user, made for that user alone (mode 0700, the socket 0600).
+The extension tries again with a growing pause while UDSpace is not running.</li>
+<li><strong>One extension at a time.</strong> A connection that says hello while another is connected
+replaces it, and the old one is ended: when the extension is disabled and enabled again
+quickly, its new hello can arrive before UDSpace has seen the old connection end. A
+connection that sends no first line within 5 seconds is ended, so silent connections do not
+pile up.</li>
+<li><strong>The owner thread never waits for the extension.</strong> A writer thread per connection sends the
+lines; an extension that does not take a line in 5 seconds is stuck, and its connection is
+ended. A line longer than 4 MiB ends the connection too.</li>
+<li><strong>The backend never asks a question and waits.</strong> It works from what the extension reported,
+and asks for a snapshot of every monitor and window when the extension connects.</li>
+<li><strong>Either side may end at any time.</strong> When the connection ends, the extension shows every
+window it hid and gives back every key combination; UDSpace keeps its state. When it connects
+again, the snapshot is a scan for the core, which drops the windows that closed meanwhile and
+places the ones that opened, and then everything the core wants is said again: frames, hidden
+windows, focus and keys. A UDSpace that starts again starts from the snapshot.</li>
+<li><strong>Which windows are managed</strong> is decided by the process from the kind the shell reports: an
+ordinary window tiles, unless it belongs to another window; dialogs, utility windows, toolbars
+and splash screens float; menus, tooltips, notifications, docks, the desktop and kinds this
+build does not know are left alone. A window of an X11 application without an application
+identifier is identified by its window class.</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="protocol">Protocol</h3><a class="sl-anchor-link" href="#protocol"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Protocol”</span></a></div>
+<p>Every line is one JSON object with one key that names the message. The first line each way is a
+hello; every other message has an object of fields, <code dir="auto">{}</code> when it has none. Window numbers are
+strings. A frame is <code dir="auto">{"x":0,"y":32,"width":960,"height":1048}</code> in logical pixels, with the origin
+at the top-left corner of the desktop. A message that UDSpace cannot read is logged and left out,
+and the connection stays.</p>
+<p>The connection starts like this:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="text"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">extension → {"hello":{"protocol":4,"shell":"50.1","extension":"1"}}</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">UDSpace   → {"hello":{"protocol":4,"udspace":"1.0.1"}}</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">UDSpace   → {"send_snapshot":{}}</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">extension → {"snapshot":{"monitors":[...],"windows":[...],"focused":"101"}}</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="extension → {&quot;hello&quot;:{&quot;protocol&quot;:4,&quot;shell&quot;:&quot;50.1&quot;,&quot;extension&quot;:&quot;1&quot;}}UDSpace   → {&quot;hello&quot;:{&quot;protocol&quot;:4,&quot;udspace&quot;:&quot;1.0.1&quot;}}UDSpace   → {&quot;send_snapshot&quot;:{}}extension → {&quot;snapshot&quot;:{&quot;monitors&quot;:[...],&quot;windows&quot;:[...],&quot;focused&quot;:&quot;101&quot;}}"><div></div></button></div></figure></div>
+<p>When UDSpace does not know the protocol number, or the first line is not a hello, it answers
+<code dir="auto">{"refuse":{"reason":"..."}}</code> and closes the connection; <code dir="auto">reason</code> is a sentence the extension
+shows to the user. Reports that arrive before the snapshot are not used, and UDSpace sends no
+effects before it. The extension sends its snapshot only when <code dir="auto">send_snapshot</code> asks for it, also
+when it connects again, and UDSpace may ask again at any time.</p>
+<p>From the extension:</p>
+<table>
+<thead>
+<tr>
+<th>Message</th>
+<th>Fields</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">hello</code></td>
+<td><code dir="auto">protocol</code>, <code dir="auto">shell</code>, <code dir="auto">extension</code></td>
+<td>The first line: the protocol number and the versions of GNOME Shell and the extension.</td>
+</tr>
+<tr>
+<td><code dir="auto">snapshot</code></td>
+<td><code dir="auto">monitors</code>, <code dir="auto">windows</code>, <code dir="auto">focused</code></td>
+<td>Everything the shell shows; the answer to <code dir="auto">send_snapshot</code>. <code dir="auto">focused</code> is a window number or <code dir="auto">null</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">window_opened</code></td>
+<td><code dir="auto">window</code></td>
+<td>A window opened.</td>
+</tr>
+<tr>
+<td><code dir="auto">window_changed</code></td>
+<td><code dir="auto">window</code></td>
+<td>The title, application, kind or parent of a window changed. The frame and the state in it are the ones reported last; UDSpace keeps the frame it knows. A window that became a dialog or got a parent floats, one that became ordinary without a parent is tiled, unless <code dir="auto">layout floating</code> or <code dir="auto">layout tiling</code> placed it, typed by the user or run by a window rule.</td>
+</tr>
+<tr>
+<td><code dir="auto">window_closed</code></td>
+<td><code dir="auto">window</code></td>
+<td>The window with this number closed.</td>
+</tr>
+<tr>
+<td><code dir="auto">window_frame</code></td>
+<td><code dir="auto">window</code>, <code dir="auto">frame</code></td>
+<td>The frame a window really took, once it stopped changing.</td>
+</tr>
+<tr>
+<td><code dir="auto">window_state</code></td>
+<td><code dir="auto">window</code>, <code dir="auto">state</code></td>
+<td>The user or the system changed the state of a window.</td>
+</tr>
+<tr>
+<td><code dir="auto">window_focused</code></td>
+<td><code dir="auto">window</code></td>
+<td>A window got keyboard focus.</td>
+</tr>
+<tr>
+<td><code dir="auto">monitors_changed</code></td>
+<td><code dir="auto">monitors</code></td>
+<td>Monitors were connected, disconnected or rearranged: all of them now.</td>
+</tr>
+<tr>
+<td><code dir="auto">key_pressed</code></td>
+<td><code dir="auto">keys</code></td>
+<td>A combination of <code dir="auto">bind_keys</code> was pressed, written the same way.</td>
+</tr>
+<tr>
+<td><code dir="auto">window_grabbed</code></td>
+<td><code dir="auto">window</code></td>
+<td>The user took a window with the pointer, to move it or to pull one of its edges. UDSpace leaves it where the user puts it until it is let go.</td>
+</tr>
+<tr>
+<td><code dir="auto">window_released</code></td>
+<td><code dir="auto">window</code>, <code dir="auto">frame</code>, <code dir="auto">x</code>, <code dir="auto">y</code></td>
+<td>The user let go of the window: the frame it was left at and where the pointer was.</td>
+</tr>
+<tr>
+<td><code dir="auto">pointer_rested</code></td>
+<td><code dir="auto">x</code>, <code dir="auto">y</code>, <code dir="auto">window</code></td>
+<td>The pointer moved and came to rest, with no button held and the shell in its normal mode. <code dir="auto">window</code> is the topmost window shown there, of any kind, and is left out when there is none. Sent only while <code dir="auto">follow_pointer</code> asks for it.</td>
+</tr>
+<tr>
+<td><code dir="auto">menu_opened</code></td>
+<td></td>
+<td>The user opened the menu of the top-bar icon: the messages in it are read.</td>
+</tr>
+<tr>
+<td><code dir="auto">menu_chosen</code></td>
+<td><code dir="auto">action</code></td>
+<td>The user chose a line of the menu of the top-bar icon; <code dir="auto">action</code> is the action of the line as <code dir="auto">status</code> gave it.</td>
+</tr>
+</tbody>
+</table>
+<p>A monitor is <code dir="auto">{"id","name","frame","usable","scale","primary","built_in"}</code>: <code dir="auto">id</code> is the name of
+the connector, such as <code dir="auto">DP-1</code>, <code dir="auto">usable</code> is the frame without the top bar, and <code dir="auto">scale</code> is how many
+pixels of the monitor make one logical pixel. Mirrored monitors are one monitor, named after the
+first of them. GNOME 47 and later give the connectors to the extension directly; on GNOME 46 the
+extension asks <code dir="auto">org.gnome.Mutter.DisplayConfig</code> over D-Bus, without waiting, and sends the
+snapshot once the answer is there.</p>
+<p>A window is <code dir="auto">{"id","app_id","wm_class","app_name","title","kind","transient_for","frame","state"}</code>:
+<code dir="auto">id</code> is the window number of the shell, which stays the same while the window exists. <code dir="auto">app_id</code> is
+the <code dir="auto">.desktop</code> identifier the window tracker of the shell found for the window, without <code dir="auto">.desktop</code>;
+a window of a native application with no <code dir="auto">.desktop</code> file gives its own application identifier,
+and a window of an X11 application with none has no <code dir="auto">app_id</code>. <code dir="auto">wm_class</code> is the window class of a
+window of an X11 application, which UDSpace uses when there is no <code dir="auto">app_id</code>. <code dir="auto">kind</code> is the window
+type of the shell in lower case with underscores (<code dir="auto">normal</code>, <code dir="auto">dialog</code>, <code dir="auto">modal_dialog</code>, <code dir="auto">utility</code>,
+<code dir="auto">dropdown_menu</code>, <code dir="auto">popup_menu</code> and the others), <code dir="auto">transient_for</code> is the number of the window it
+belongs to, and <code dir="auto">app_id</code>, <code dir="auto">wm_class</code> and <code dir="auto">transient_for</code> may be left out. <code dir="auto">state</code> is <code dir="auto">normal</code>,
+<code dir="auto">minimized</code>, <code dir="auto">maximized</code> or <code dir="auto">fullscreen</code>, in that order of weight: a minimized window in full
+screen is <code dir="auto">minimized</code>. A window the extension minimized to hide its workspace is <code dir="auto">normal</code>. A
+maximized window stays in the layout, so UDSpace treats it as <code dir="auto">normal</code>.</p>
+<p>The extension reports a window once the shell has set it up, on the next turn of its main loop
+after the window was created, so that its application and kind are known. It reports a frame
+when the frame has not changed for 100 milliseconds: a window takes its frame a moment after it
+was asked for, and a drag changes it many times a second. It reports nothing that did not change
+since its last report, and on <code dir="auto">send_snapshot</code> it starts again from the snapshot. The shell has no signal
+for a window that gets or loses its parent after it was shown, so the extension looks at the
+parents of the windows once a second and reports the ones that changed.</p>
+<p>The shell announces the start and the end of a move or a resize of a window (<code dir="auto">grab-op-begin</code>
+and <code dir="auto">grab-op-end</code>). The extension reports one the user makes with the pointer; one started from
+the keyboard menu of the window is not, because the pointer says nothing about where that window
+was left. The end is reported once the frame has not changed for 100 milliseconds, with the place
+of the pointer when the button went up, because an application takes its last size a moment
+after. What the drag means is decided by the core, as on macOS: see
+<a href="../decisions/0033-a-drag-is-read-when-the-button-is-let-go/">decision 33</a>. When the extension
+connects again while a window is held, its end is never reported, and UDSpace lets go of the
+window at the snapshot, with the pointer nowhere.</p>
+<p>To the extension:</p>
+<table>
+<thead>
+<tr>
+<th>Message</th>
+<th>Fields</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">hello</code></td>
+<td><code dir="auto">protocol</code>, <code dir="auto">udspace</code></td>
+<td>The answer to a hello whose protocol UDSpace knows.</td>
+</tr>
+<tr>
+<td><code dir="auto">refuse</code></td>
+<td><code dir="auto">reason</code></td>
+<td>The answer to a hello UDSpace cannot accept; the connection ends after it.</td>
+</tr>
+<tr>
+<td><code dir="auto">send_snapshot</code></td>
+<td></td>
+<td>Send a <code dir="auto">snapshot</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">orders</code></td>
+<td><code dir="auto">orders</code></td>
+<td>The orders of one step of the core, a list of the messages below from <code dir="auto">set_frame</code> to <code dir="auto">move_fullscreen</code>, each written as on a line of its own. UDSpace sends every order this way.</td>
+</tr>
+<tr>
+<td><code dir="auto">set_frame</code></td>
+<td><code dir="auto">window</code>, <code dir="auto">frame</code></td>
+<td>Put a window at this frame. The position is asked for again in a call of its own.</td>
+</tr>
+<tr>
+<td><code dir="auto">focus</code></td>
+<td><code dir="auto">window</code></td>
+<td>Give a window keyboard focus and raise it.</td>
+</tr>
+<tr>
+<td><code dir="auto">hide</code></td>
+<td><code dir="auto">window</code></td>
+<td>Minimize a window, without animation: its workspace is not shown.</td>
+</tr>
+<tr>
+<td><code dir="auto">show</code></td>
+<td><code dir="auto">window</code></td>
+<td>Show a window that <code dir="auto">hide</code> minimized.</td>
+</tr>
+<tr>
+<td><code dir="auto">close</code></td>
+<td><code dir="auto">window</code></td>
+<td>Ask a window to close, as its close button does.</td>
+</tr>
+<tr>
+<td><code dir="auto">move_pointer</code></td>
+<td><code dir="auto">x</code>, <code dir="auto">y</code>, <code dir="auto">unless_within</code></td>
+<td>Move the pointer, unless it is inside the frame <code dir="auto">unless_within</code> when that is given.</td>
+</tr>
+<tr>
+<td><code dir="auto">bind_keys</code></td>
+<td><code dir="auto">keys</code></td>
+<td>Take exactly these key combinations and give back every other. A combination is modifiers and a key joined by dashes, such as <code dir="auto">alt-shift-h</code>; <code dir="auto">cmd</code> is the Super key.</td>
+</tr>
+<tr>
+<td><code dir="auto">move_fullscreen</code></td>
+<td><code dir="auto">window</code>, <code dir="auto">to</code></td>
+<td>Have a window in full screen on the monitor whose usable frame is <code dir="auto">to</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">follow_pointer</code></td>
+<td><code dir="auto">enabled</code></td>
+<td>Report where the pointer comes to rest, or stop: the setting <code dir="auto">focus-follows-mouse</code>. Sent after the snapshot and whenever the setting changes.</td>
+</tr>
+<tr>
+<td><code dir="auto">message</code></td>
+<td><code dir="auto">text</code></td>
+<td>Tell the user something.</td>
+</tr>
+<tr>
+<td><code dir="auto">status</code></td>
+<td><code dir="auto">text</code>, <code dir="auto">paused</code>, <code dir="auto">menu</code></td>
+<td>What the top-bar icon shows, sent after the snapshot and whenever it changes.</td>
+</tr>
+<tr>
+<td><code dir="auto">open_file</code></td>
+<td><code dir="auto">path</code></td>
+<td>Open a file in the application the desktop opens it with: the config file chosen in the menu.</td>
+</tr>
+<tr>
+<td><code dir="auto">open_url</code></td>
+<td><code dir="auto">url</code></td>
+<td>Open a web address in the browser: the documentation chosen in the menu.</td>
+</tr>
+</tbody>
+</table>
+<p>How the extension carries out the orders that place windows:</p>
+<ul>
+<li>
+<p><strong>One step at a time.</strong> The orders of an <code dir="auto">orders</code> message are carried out together: the frames
+first, then the windows shown again, so that a window takes its frame while it is still hidden
+and is never seen moving into place; then the focus UDSpace asked for; the hides last. When the
+window with focus is about to be hidden and UDSpace asked to focus no window, as when the
+workspace shown now is empty, the extension takes the input focus away from every window
+first: minimizing the window with focus would make the shell give it to the topmost window of
+its workspace, on any monitor. Focus reports are held back while the orders are carried out;
+afterwards the focus is reported only when it is not the window UDSpace asked for and not
+the result of a hide. Protocol 1 sent each order on a line of its own.</p>
+</li>
+<li>
+<p><strong>A hidden window shown by someone else</strong> is waited for, for 0.25 s. The window switcher and
+the overview show a window and focus it: the focus is reported, also when UDSpace knew that
+window as focused, and UDSpace shows its workspace. An application that shows its own window
+does not focus it, and the extension hides it again.</p>
+</li>
+<li>
+<p><strong><code dir="auto">set_frame</code></strong> first leaves the maximized state, which includes a window tiled to half the
+screen: the shell keeps a maximized window at the size of the monitor. GNOME 46 names the
+calls for that state differently from GNOME 50; the extension looks for the old call rather
+than guess from the version. Then it asks for the frame. A window that refuses the size also
+ignores the position asked for in the same call, a window of an X11 application as well as a
+terminal on Wayland given less than its smallest size, so every window gets a second call for
+the position alone.</p>
+</li>
+<li>
+<p><strong>The frame a window really took</strong> comes a moment after the call. The reporter takes the frame
+asked for as the frame UDSpace knows, and sends <code dir="auto">window_frame</code> once the window has not changed
+for 0.1 s when the frame is another one, such as a terminal that sizes in steps of a
+character. A window that does not change at all within 0.5 s refused the frame, and its frame
+is sent then. A minimized window takes its frame only when it is shown, and is reported then.</p>
+</li>
+<li>
+<p><strong>A window larger than its place</strong> that kept the top-left corner it was given has a smallest
+size: the core remembers it and takes the room from its neighbour, as when the user pulls an
+edge, down to the neighbour’s own smallest size. A report of a frame asked for earlier is late
+and only leads to asking again. Any other frame that is not the one asked for is asked for
+again at most twice, then kept. See
+<a href="../decisions/0040-a-window-that-needs-more-room-takes-it-from-its-neighbour/">decision 40</a>.</p>
+</li>
+<li>
+<p><strong><code dir="auto">focus</code></strong> activates the window with the current time of the shell, which works without an
+action of the user, and raises it. <strong><code dir="auto">close</code></strong> asks the window to close; an application may
+ask the user first. A message for a window that is gone is left out.</p>
+</li>
+<li>
+<p><strong><code dir="auto">move_pointer</code></strong> reads where the pointer is and leaves it there when it is inside
+<code dir="auto">unless_within</code>.</p>
+</li>
+<li>
+<p><strong><code dir="auto">bind_keys</code></strong> comes after the snapshot and at every change of mode and reload of the config.
+The extension gives back the combinations not in the list and takes the new ones from the
+shell as accelerators, such as <code dir="auto">&lt;Alt&gt;&lt;Shift&gt;h</code>, allowed in the normal mode of the shell only.
+A key name is the key symbol of the QWERTY layout, such as <code dir="auto">grave</code> for <code dir="auto">backtick</code>, which the
+shell finds on any level of the keyboard layout. A combination the shell refuses, and one a
+shortcut of the settings service holds, is told to the user with the name of the GNOME
+shortcut, with an offer to turn it off while UDSpace binds it; see
+<a href="../decisions/0041-gnome-shortcuts-in-the-way-are-turned-off-only-while-udspace-binds-them/">decision 41</a>.
+When the connection ends the extension gives back every combination and every shortcut it
+turned off.</p>
+</li>
+<li>
+<p><strong><code dir="auto">follow_pointer</code></strong> with <code dir="auto">enabled</code> true starts a timer that reads the place of the pointer
+every forty milliseconds; when the pointer moved and was then at the same place twice in a row,
+with no button held and no menu of the top bar, overview or dialog of the shell in front, the
+extension sends <code dir="auto">pointer_rested</code> with the topmost window shown there. UDSpace asks the core
+which window is laid out there and focuses it only when that is the window in front: a menu or
+another window in front keeps the focus where it is. The timer stops when the connection ends.
+See <a href="../decisions/0034-focus-follows-a-pointer-that-came-to-rest/">decision 34</a>.</p>
+</li>
+<li>
+<p>An order that is not as the protocol says is logged by the extension and left out.</p>
+</li>
+</ul>
+<p>The top-bar icon is drawn by the extension from <code dir="auto">status</code>, which UDSpace works out from the core
+with the same code as the menu-bar icon of macOS (<code dir="auto">udspace_core::menu</code>), so both show the same
+state and offer the same actions:</p>
+<ul>
+<li><strong><code dir="auto">status</code></strong> has the text next to the icon, such as <code dir="auto">*1 | 2 · resize !</code>, whether the pause
+symbol shows before it, and the lines of the menu. A line is <code dir="auto">{"separator":{}}</code>,
+<code dir="auto">{"text":{"text"}}</code>, <code dir="auto">{"item":{"title","action","checked"}}</code> or
+<code dir="auto">{"submenu":{"title","action","checked","entries"}}</code>. An <code dir="auto">action</code> is one of
+<code dir="auto">{"workspace":{"name"}}</code>, <code dir="auto">{"focus_window":{"window"}}</code>, <code dir="auto">{"set_enabled":{"enabled"}}</code>,
+<code dir="auto">{"reload_config":{}}</code>, <code dir="auto">{"open_config":{}}</code>, <code dir="auto">{"open_docs":{}}</code> and <code dir="auto">{"quit":{}}</code>. The
+extension does not read it: a line that is chosen sends it back in <code dir="auto">menu_chosen</code>. UDSpace sends
+<code dir="auto">status</code> in the same step as the orders that changed it, after them, and only when it differs
+from the last one sent on the connection, so the icon follows a switch of workspace at once.</li>
+<li><strong>A status that comes while the menu is open</strong> changes the text at once; the menu is built
+again when it closes, so that it does not change under the pointer. The shell opens a submenu
+inside the menu, and its line cannot be chosen itself: the first line of the submenu, <strong>Show
+workspace</strong>, does what it would do.</li>
+<li><strong>Without UDSpace</strong> the icon shows <code dir="auto">UD</code>, dimmed, and the menu says whether the extension waits
+for UDSpace, connects, or was refused and why.</li>
+<li><strong><code dir="auto">menu_opened</code></strong> marks the messages of the menu as read, which takes the <code dir="auto">!</code> off the text.
+The messages are a config that could not be loaded or reloaded, until a config loads.</li>
+<li><strong>Pause</strong> sends the extension a <code dir="auto">message</code>, an empty <code dir="auto">bind_keys</code>, <code dir="auto">follow_pointer</code> off and a
+<code dir="auto">show</code> for every window UDSpace manages; the extension shows only the ones it hid. While paused
+UDSpace keeps track of the windows and sends no orders and no key combinations. <strong>Resume</strong> says
+everything again, as after a snapshot. <strong>Quit</strong> ends UDSpace; the extension shows every window
+it hid, as whenever the connection ends.</li>
+<li><strong><code dir="auto">open_file</code></strong> and <strong><code dir="auto">open_url</code></strong> are opened without waiting, with the application the desktop
+opens the file or the address with. The extension opens only an absolute path and an address of
+the web. When there is no config file yet, UDSpace first writes one with the built-in config.</li>
+</ul>
+<p>The types of every message are in <code dir="auto">crates/udspace-linux/src/protocol.rs</code>, which the tests use to
+stand in for the extension. A session recorded from the extension on GNOME Shell 46,
+<code dir="auto">crates/udspace-linux/tests/sessions/two-monitors.jsonl</code>, with a native and an X11 test
+application that open dialogs, menus and utility windows, is replayed against the backend, and
+the tests end the extension and UDSpace in turn and check that the windows the shell shows are
+the ones the core says are visible, where the core put them.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="events-and-effects">Events and effects</h2><a class="sl-anchor-link" href="#events-and-effects"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Events and effects”</span></a></div>
+<p>The core is one object, the engine. A backend sends it an event; it answers with a list of
+effects. Nothing else crosses the boundary.</p>
+<table>
+<thead>
+<tr>
+<th>Events (what happened)</th>
+<th>Effects (what must be true)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Scan of all monitors and windows</td>
+<td>Set the frame of a window</td>
+</tr>
+<tr>
+<td>Window appeared, changed, gone, moved, resized, focused</td>
+<td>Focus a window</td>
+</tr>
+<tr>
+<td>Application launched, quit, hidden, shown</td>
+<td>Hide or show a window</td>
+</tr>
+<tr>
+<td>Monitors changed</td>
+<td>Close a window</td>
+</tr>
+<tr>
+<td>Hotkey pressed</td>
+<td>Move the pointer</td>
+</tr>
+<tr>
+<td>Command received</td>
+<td>Register exactly these hotkeys</td>
+</tr>
+<tr>
+<td>Config changed</td>
+<td>Show a message, reload the config</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>The first scan starts the window manager. Later scans correct anything single events missed.</li>
+<li>The engine remembers what it asked for and what the backend reported, and emits only the
+difference. An event that changes nothing produces no effects.</li>
+<li>A tiled window that leaves its frame is put back. A window that keeps refusing its frame is
+asked twice and then left alone, so a stubborn application cannot cause a loop.</li>
+<li>Identifiers of windows, applications and monitors are strings chosen by the backend.
+Coordinates are logical points with the origin at the top-left corner of the main monitor.</li>
+<li>A backend says at start what it can do. One that cannot report closed windows is scanned
+from time to time.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="the-window-tree">The window tree</h2><a class="sl-anchor-link" href="#the-window-tree"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “The window tree”</span></a></div>
+<p>Everything UDSpace arranges is in one tree.</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="text"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">workspace 1</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">tiles horizontal            the tiling root: always a container</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">    </span></span><span style="--0:#d6deeb;--1:#403f53">window a</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">    </span></span><span style="--0:#d6deeb;--1:#403f53">accordion vertical        a nested container</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">      </span></span><span style="--0:#d6deeb;--1:#403f53">window b</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">      </span></span><span style="--0:#d6deeb;--1:#403f53">window c</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">floating: d                 windows that are not tiled</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="workspace 1  tiles horizontal            the tiling root: always a container    window a    accordion vertical        a nested container      window b      window c  floating: d                 windows that are not tiled"><div></div></button></div></figure></div>
+<ul>
+<li><strong>Workspace.</strong> Has one tiling root and four sets of windows that are not tiled: floating, in the
+system’s own fullscreen, minimized, and belonging to a hidden application.</li>
+<li><strong>Container.</strong> Has a layout (<code dir="auto">tiles</code> or <code dir="auto">accordion</code>), an orientation, its children in layout
+order, and the same children in most-recently-used order.</li>
+<li><strong>Window.</strong> A leaf. The core knows it only by the identifier the backend gave it.</li>
+<li><strong>Weight.</strong> Each child has a weight; its share of the container is its weight divided by the sum
+of its siblings’ weights.</li>
+</ul>
+<p>Nodes live in one arena and refer to each other by handles. A handle of a removed node is never
+valid again, so a stale reference is detected, not followed.</p>
+<p>After every change the tree is <strong>normalized</strong>: empty containers are removed, a container with one
+child is replaced by that child, and a nested container gets the opposite orientation of its
+parent. The last two follow the <code dir="auto">enable-normalization-*</code> settings. Normalizing twice gives the same
+tree as normalizing once.</p>
+<p>The tree can also <strong>check and repair itself</strong>. If a bug ever leaves it damaged (a child listed
+twice, a window nothing lists, a loop), the repair keeps every window it can still find, puts
+orphans back into their workspace, and reports what it found.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="focus">Focus</h2><a class="sl-anchor-link" href="#focus"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Focus”</span></a></div>
+<p>Focus is a workspace and, unless that workspace has no window that can take it, a window. It is
+stored as identifiers and looked up in the tree every time it is read, so it can never point at a
+window that is gone.</p>
+<ul>
+<li>The core remembers the order in which windows had focus. When the focused window closes, the
+window focused before it on the same workspace takes over; an empty workspace is focused itself.</li>
+<li>A workspace returns to the window it last had focused when you switch back to it.</li>
+<li>Minimized windows and windows of a hidden application cannot take focus.</li>
+<li>The previously active workspace is remembered for <code dir="auto">workspace-back-and-forth</code>.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="rules-the-code-follows">Rules the code follows</h2><a class="sl-anchor-link" href="#rules-the-code-follows"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Rules the code follows”</span></a></div>
+<ol>
+<li><strong>The core is pure.</strong> It takes an event and the current state and returns the new state plus a
+list of effects. It never calls the operating system, so every rule is unit-tested without a
+display.</li>
+<li><strong>One owner of state.</strong> All state lives in one value owned by one thread. There are no global
+variables and no shared mutable state, so two events can never interleave half-way.</li>
+<li><strong>The model converges.</strong> Operating-system notifications can be late or missing. The backend
+applies them as they arrive and also rescans periodically; the core reconciles what it believes
+with what the rescan found.</li>
+<li><strong>A slow application cannot stall the window manager.</strong> Each application is driven from its own
+worker thread with a timeout.</li>
+<li><strong>Sizes are proportions.</strong> A window’s share of its container is stored as a fraction, so a
+layout survives a monitor change and can be saved and restored.</li>
+<li><strong>Application quirks are data.</strong> Rules for recognising dialogs and popups live in a data file
+that can be overridden, not in code.</li>
+<li><strong>No crash on a broken invariant.</strong> The core repairs the tree and reports the problem instead of
+exiting.</li>
+</ol>
+</div><footer class="sl-flex" data-astro-cid-ddtxxk7k><div class="meta sl-flex" data-astro-cid-ddtxxk7k><a href="https://github.com/VasylHerman/UDSpace/edit/main/docs/src/content/docs/design.md" class="sl-flex print:hidden" data-astro-cid-qlekgd3o><svg data-astro-cid-qlekgd3o="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.2em;" data-astro-cid-hkc32dio><path d="M22 7.24a1 1 0 0 0-.29-.71l-4.24-4.24a1 1 0 0 0-1.1-.22 1 1 0 0 0-.32.22l-2.83 2.83L2.29 16.05a1 1 0 0 0-.29.71V21a1 1 0 0 0 1 1h4.24a1 1 0 0 0 .76-.29l10.87-10.93L21.71 8c.1-.1.17-.2.22-.33a1 1 0 0 0 0-.24v-.14l.07-.05ZM6.83 20H4v-2.83l9.93-9.93 2.83 2.83L6.83 20ZM18.17 8.66l-2.83-2.83 1.42-1.41 2.82 2.82-1.41 1.42Z"/></svg>Edit page</a></div><div class="pagination-links print:hidden" dir="ltr" data-astro-cid-b5raizh3><a href="/UDSpace/roadmap/" rel="prev" data-astro-cid-b5raizh3><svg data-astro-cid-b5raizh3="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;" data-astro-cid-hkc32dio><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg><span data-astro-cid-b5raizh3>Previous<br data-astro-cid-b5raizh3><span class="link-title" data-astro-cid-b5raizh3>Status and roadmap</span></span></a><a href="/UDSpace/decisions/" rel="next" data-astro-cid-b5raizh3><svg data-astro-cid-b5raizh3="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;" data-astro-cid-hkc32dio><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg><span data-astro-cid-b5raizh3>Next<br data-astro-cid-b5raizh3><span class="link-title" data-astro-cid-b5raizh3>Decisions</span></span></a></div></footer></div></div></main></div></div></div></div></body></html>

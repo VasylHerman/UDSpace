@@ -1,0 +1,15 @@
+# UDSpace
+
+> A keyboard-driven tiling window manager
+
+UDSpace is a keyboard-driven tiling window manager. Version 1 runs on macOS 26 or later; Ubuntu Desktop 24.04 and 26.04 with GNOME on Wayland are supported too. Install it on macOS with `brew install --cask vasylherman/tap/udspace`. Config is one TOML file at ~/.config/udspace/udspace.toml.
+
+## Documentation Sets
+
+- [Abridged documentation](https://vasylherman.github.io/UDSpace/llms-small.txt): a compact version of the documentation for UDSpace, with non-essential content removed
+- [Complete documentation](https://vasylherman.github.io/UDSpace/llms-full.txt): the full documentation for UDSpace
+
+## Notes
+
+- The complete documentation includes all content from the official documentation
+- The content is automatically generated from the same source as the official documentation

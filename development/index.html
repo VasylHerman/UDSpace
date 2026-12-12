@@ -1,0 +1,677 @@
+<!DOCTYPE html><html lang="en" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar data-astro-cid-g5ptsecz><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Development | UDSpace</title><link rel="canonical" href="https://vasylherman.github.io/UDSpace/development/"/><link rel="alternate" hreflang="en" href="https://vasylherman.github.io/UDSpace/development/"/><link rel="alternate" hreflang="uk" href="https://vasylherman.github.io/UDSpace/uk/development/"/><link rel="alternate" hreflang="x-default" href="https://vasylherman.github.io/UDSpace/development/"/><link rel="sitemap" href="/UDSpace/sitemap-index.xml"/><link rel="shortcut icon" href="/UDSpace/favicon.svg" type="image/svg+xml"/><meta name="generator" content="Astro v7.4.14"/><meta name="generator" content="Starlight v0.43.2"/><meta property="og:title" content="Development"/><meta property="og:type" content="article"/><meta property="og:url" content="https://vasylherman.github.io/UDSpace/development/"/><meta property="og:locale" content="en"/><meta property="og:description" content="A keyboard-driven tiling window manager"/><meta property="og:site_name" content="UDSpace"/><meta name="description" content="A keyboard-driven tiling window manager"/><meta property="og:image" content="https://vasylherman.github.io/UDSpace/og.png"/><meta name="twitter:card" content="summary_large_image"/><script>
+	(() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+	})();
+</script><link rel="stylesheet" href="/UDSpace/_astro/print.C9eyqPGL.css" media="print"><link rel="stylesheet" href="/UDSpace/_astro/common.JlicvnW5.css"><script type="module" src="/UDSpace/_astro/page.cNngjUgL.js"></script></head><body data-astro-cid-g5ptsecz><a class="sl-skip-link" href="#_top" data-astro-cid-qb7clj6f>Skip to content</a><div class="page sl-flex" data-astro-cid-yntsjkba><header class="header" data-astro-cid-yntsjkba><div class="header" data-astro-cid-by6fddyj><div class="title-wrapper sl-flex" data-astro-cid-by6fddyj><a href="/UDSpace/" class="site-title sl-flex" data-astro-cid-6rvad3va><span translate="no" data-astro-cid-6rvad3va>UDSpace</span></a></div><div class="sl-flex print:hidden" data-astro-cid-by6fddyj><site-search data-translations="{&quot;placeholder&quot;:&quot;Search&quot;}" data-astro-cid-b5kgnn7o="true"><button data-open-modal disabled aria-label="Search" aria-keyshortcuts="Control+K" data-astro-cid-b5kgnn7o><svg data-astro-cid-b5kgnn7o="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg><span class="sl-hidden md:sl-block" aria-hidden="true" data-astro-cid-b5kgnn7o>Search</span><kbd class="sl-hidden md:sl-flex" style="display: none" data-astro-cid-b5kgnn7o><kbd data-astro-cid-b5kgnn7o>Ctrl</kbd><kbd data-astro-cid-b5kgnn7o>K</kbd></kbd></button><dialog style="padding: 0" aria-label="Search" data-astro-cid-b5kgnn7o><div class="dialog-frame sl-flex" data-astro-cid-b5kgnn7o><button data-close-modal class="sl-flex md:sl-hidden" data-astro-cid-b5kgnn7o>Cancel</button><div class="search-container" data-astro-cid-b5kgnn7o><div id="starlight__search" data-astro-cid-b5kgnn7o></div></div></div></dialog></site-search><script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script><script type="module" src="/UDSpace/_astro/Search.astro_astro_type_script_index_0_lang.BZfaQGII.js"></script></div><div class="sl-hidden md:sl-flex print:hidden right-group" data-astro-cid-by6fddyj><div class="sl-flex social-icons" data-astro-cid-by6fddyj><a href="https://github.com/VasylHerman/UDSpace" rel="me" class="sl-flex" data-astro-cid-n2mnl6yq><span class="sr-only" data-astro-cid-n2mnl6yq>GitHub</span><svg data-astro-cid-n2mnl6yq="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select data-astro-cid-smhvfpqh="true"><label style="--sl-select-width: 6.25em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>Select theme</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg class="sl-theme-icon-dark" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg class="sl-theme-icon-light" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg class="sl-theme-icon-auto" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="dark" data-astro-cid-2z5xp7gb>Dark</option><option value="light" data-astro-cid-2z5xp7gb>Light</option><option value="auto" selected data-astro-cid-2z5xp7gb>Auto</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>(() => {
+		const theme = (typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme'));
+		if (theme) document.querySelectorAll('starlight-theme-select select').forEach((s) => { s.value = theme; });
+	})();</script><script type="module">var e=`starlight-theme`,t=e=>e===`auto`||e===`dark`||e===`light`?e:`auto`,n=()=>t(typeof localStorage<`u`&&localStorage.getItem(e));function r(t){typeof localStorage<`u`&&localStorage.setItem(e,t===`light`||t===`dark`?t:``)}var i=()=>matchMedia(`(prefers-color-scheme: light)`).matches?`light`:`dark`;function a(e){document.querySelectorAll(`starlight-theme-select select`).forEach(t=>{t.value=e}),document.documentElement.dataset.theme=e===`auto`?i():e,r(e)}matchMedia(`(prefers-color-scheme: light)`).addEventListener(`change`,()=>{n()===`auto`&&a(`auto`)});var o=class extends HTMLElement{constructor(){super(),a(n()),this.querySelector(`select`)?.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&a(t(e.currentTarget.value))})}};customElements.define(`starlight-theme-select`,o);</script><starlight-lang-select><label style="--sl-select-width: 7em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>Select language</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path fill-rule="evenodd" d="M8.516 3a.94.94 0 0 0-.941.94v1.15H2.94a.94.94 0 1 0 0 1.882h7.362a7.422 7.422 0 0 1-1.787 3.958 7.42 7.42 0 0 1-1.422-2.425.94.94 0 1 0-1.774.627 9.303 9.303 0 0 0 1.785 3.043 7.422 7.422 0 0 1-4.164 1.278.94.94 0 1 0 0 1.881 9.303 9.303 0 0 0 5.575-1.855 9.303 9.303 0 0 0 4.11 1.74l-.763 1.525a.968.968 0 0 0-.016.034l-1.385 2.77a.94.94 0 1 0 1.683.841l1.133-2.267h5.806l1.134 2.267a.94.94 0 0 0 1.683-.841l-1.385-2.769a.95.95 0 0 0-.018-.036l-3.476-6.951a.94.94 0 0 0-1.682 0l-1.82 3.639a7.423 7.423 0 0 1-3.593-1.256 9.303 9.303 0 0 0 2.27-5.203h1.894a.94.94 0 0 0 0-1.881H9.456V3.94A.94.94 0 0 0 8.516 3Zm6.426 11.794a1.068 1.068 0 0 1-.02.039l-.703 1.407h3.924l-1.962-3.924-1.24 2.478Z" clip-rule="evenodd"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="/UDSpace/development/" data-astro-cid-2z5xp7gb>English</option><option value="/UDSpace/uk/development/" data-astro-cid-2z5xp7gb>Українська</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-lang-select><script type="module">var e=class extends HTMLElement{constructor(){super();let e=this.querySelector(`select`);e&&(e.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=e.currentTarget.value)}),window.addEventListener(`pageshow`,t=>{if(!t.persisted)return;let n=e.querySelector(`option[selected]`)?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}};customElements.define(`starlight-lang-select`,e);</script></div></div></header><nav class="sidebar print:hidden" aria-label="Main" data-astro-cid-yntsjkba><button popovertarget="starlight__sidebar" class="sl-menu-button sl-flex md:sl-hidden print:hidden" data-astro-cid-r2osgdlg><svg class="open-menu" data-astro-cid-r2osgdlg="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg><svg class="close-menu" data-astro-cid-r2osgdlg="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg><span class="sr-only" data-astro-cid-r2osgdlg>Menu</span></button><script type="module">var e=class extends HTMLElement{constructor(){super();let e=matchMedia(`(min-width: 50em)`),t=()=>{this.popover=e.matches?null:`auto`};t(),e.addEventListener(`change`,()=>t()),this.addEventListener(`toggle`,({newState:e})=>this.trapFocus(e===`open`))}trapFocus(e){document.querySelectorAll(`.main-frame, .sl-skip-link`).forEach(t=>{t.toggleAttribute(`inert`,e)})}};customElements.define(`sl-sidebar-pane`,e);</script><sl-sidebar-pane popover id="starlight__sidebar" class="sidebar-pane" data-astro-cid-yntsjkba="true"><div class="sidebar-content sl-flex" data-astro-cid-yntsjkba><sl-sidebar-state-persist data-hash="0pqiqfz" data-astro-cid-ipdry5cl="true"><script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script><ul class="top-level" data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>User guide</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="0"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/UDSpace/install/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Install</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/getting-started/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Getting started</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/preset/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>The fast preset for macOS</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/configuration/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Configuration</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/commands/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Commands</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/cli/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Command line</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/menu-bar/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Menu-bar icon</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/window-rules/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Window rules</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/monitors/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Multiple monitors</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/files/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Files</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/troubleshooting/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Troubleshooting</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/linux/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Linux</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Project</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="1"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/UDSpace/roadmap/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Status and roadmap</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/design/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Design</span></a></li><li data-astro-cid-rmhv4bp6><details data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Decisions</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="2"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Decisions</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0001-the-core-is-pure-and-has-one-owner-of-state/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>1. The core is pure and has one owner of state</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0002-platform-backends-sit-behind-one-trait-macos-fir/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>2. Platform backends sit behind one trait; macOS first</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0003-on-macos-use-the-accessibility-api-and-emulate-w/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>3. On macOS, use the Accessibility API and emulate workspaces</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0004-one-worker-thread-per-application-with-timeouts/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>4. One worker thread per application, with timeouts, plus periodic reconciliation</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0005-sizes-are-proportions-and-layout-is-a-pure-funct/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>5. Sizes are proportions and layout is a pure function</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0006-config-is-one-toml-file-at-config-udspace-udspac/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>6. Config is one TOML file at ~/.config/udspace/udspace.toml</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0007-application-quirks-are-data-not-code/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>7. Application quirks are data, not code</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0008-one-binary-one-process-a-unix-socket-for-the-cli/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>8. One binary, one process, a Unix socket for the CLI</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0009-the-layout-is-persisted-and-restored/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>9. The layout is persisted and restored</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0010-a-broken-invariant-is-repaired-and-logged-never/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>10. A broken invariant is repaired and logged, never a panic</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0011-homebrew-tap-and-a-self-signed-app-bundle-for-no/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>11. Homebrew tap and a self-signed app bundle for now</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0012-mise-tasks-are-the-build-system/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>12. Mise tasks are the build system; docs are published to GitHub Pages</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0013-every-iteration-ships/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>13. Every iteration ships; release notes are the changelog</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0014-the-docs-site-is-built-with-starlight/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>14. The docs site is built with Starlight</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0015-the-config-is-validated-by-hand-and-reports-every-problem/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>15. The config is validated by hand and reports every problem</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0016-commands-and-key-names-have-one-definition/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>16. Commands and key names have one definition</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0017-the-window-tree-is-an-arena-that-can-repair-itself/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>17. The window tree is an arena that can repair itself</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0018-a-workspace-belongs-to-the-monitor-it-was-last-put-on/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>18. A workspace belongs to the monitor it was last put on</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0019-the-core-is-an-engine-that-turns-events-into-effects/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>19. The core is an engine that turns events into effects</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0020-the-macos-backend-uses-generated-framework-bindings/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>20. The macOS backend uses generated framework bindings</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0021-releases-are-signed-with-a-self-signed-certificate/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>21. Releases are signed with a self-signed certificate</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0022-each-application-is-asked-from-its-own-thread/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>22. Each application is asked from its own thread</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0023-hidden-windows-are-parked-past-the-edge-of-their-monitor/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>23. Hidden windows are parked past the edge of their monitor</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0024-the-command-line-talks-to-udspace-over-a-socket-file/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>24. The command line talks to UDSpace over a socket file</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0025-key-bindings-use-the-hotkey-service-of-macos/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>25. Key bindings use the hotkey service of macOS</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0026-a-focus-order-holds-back-late-focus-reports/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>26. A focus order holds back late focus reports</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0027-windows-are-classified-from-recorded-attributes/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>27. Windows are classified from what their application says, checked against recordings</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0028-a-window-missing-from-the-list-is-not-always-closed/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>28. A window missing from the list of its application is not always closed</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0029-a-monitor-is-identified-by-its-display/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>29. A monitor is identified by its display, not by its name</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0030-the-config-file-is-looked-at-once-a-second/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>30. The config file is looked at once a second</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0031-udspace-looks-away-while-the-screen-is-not-in-use/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>31. UDSpace looks away while the screen is not in use</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0032-the-layout-is-kept-in-a-file-and-windows-are-found-by-application-and-title/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>32. The layout is kept in a file and windows are found by application and title</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0033-a-drag-is-read-when-the-button-is-let-go/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>33. A drag is read when the button is let go</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0034-focus-follows-a-pointer-that-came-to-rest/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>34. Focus follows a pointer that came to rest</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0035-windows-in-the-fullscreen-of-macos-are-found-by-number/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>35. Windows in the fullscreen of macOS are found by number</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0036-udspace-draws-one-window-of-its-own-a-message-panel/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>36. UDSpace draws one window of its own: a message panel</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0037-events-are-lines-of-versioned-json-worked-out-by-comparing-the-state/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>0037. Events are lines of versioned JSON, worked out by comparing the state</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0038-on-gnome-a-shell-extension-carries-out-what-the-core-decides/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>38. On GNOME a shell extension carries out what the core decides</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0039-platform-tables-are-laid-over-the-shared-config/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>39. Platform tables are laid over the shared config</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0040-a-window-that-needs-more-room-takes-it-from-its-neighbour/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>40. A window that needs more room takes it from its neighbour</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0041-gnome-shortcuts-in-the-way-are-turned-off-only-while-udspace-binds-them/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>41. GNOME shortcuts in the way are turned off only while UDSpace binds them</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0042-on-linux-udspace-is-a-user-service-and-the-extension-stays-through-the-lock-screen/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>42. On Linux UDSpace is a user service and the extension stays through the lock screen</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0043-focus-in-a-direction-counts-a-floating-window-beside-the-tile-under-it/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>43. Focus in a direction counts a floating window beside the tile under it</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0044-the-start-page-is-a-product-page-outside-the-docs-layout/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>44. The start page is a product page outside the docs layout</span></a></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/decisions/0045-ordinary-windows-of-apps-without-a-dock-icon-float/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>45. Ordinary windows of apps without a Dock icon float</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><a href="/UDSpace/development/" aria-current="page" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Development</span></a></li></ul></details></li></ul><script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script></sl-sidebar-state-persist><div class="md:sl-hidden"><div class="mobile-preferences sl-flex" data-astro-cid-p4azlveh><div class="social-icons" data-astro-cid-p4azlveh><a href="https://github.com/VasylHerman/UDSpace" rel="me" class="sl-flex" data-astro-cid-n2mnl6yq><span class="sr-only" data-astro-cid-n2mnl6yq>GitHub</span><svg data-astro-cid-n2mnl6yq="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select data-astro-cid-smhvfpqh="true"><label style="--sl-select-width: 6.25em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>Select theme</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg class="sl-theme-icon-dark" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg class="sl-theme-icon-light" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg class="sl-theme-icon-auto" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="dark" data-astro-cid-2z5xp7gb>Dark</option><option value="light" data-astro-cid-2z5xp7gb>Light</option><option value="auto" selected data-astro-cid-2z5xp7gb>Auto</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>(() => {
+		const theme = (typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme'));
+		if (theme) document.querySelectorAll('starlight-theme-select select').forEach((s) => { s.value = theme; });
+	})();</script><starlight-lang-select><label style="--sl-select-width: 7em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>Select language</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path fill-rule="evenodd" d="M8.516 3a.94.94 0 0 0-.941.94v1.15H2.94a.94.94 0 1 0 0 1.882h7.362a7.422 7.422 0 0 1-1.787 3.958 7.42 7.42 0 0 1-1.422-2.425.94.94 0 1 0-1.774.627 9.303 9.303 0 0 0 1.785 3.043 7.422 7.422 0 0 1-4.164 1.278.94.94 0 1 0 0 1.881 9.303 9.303 0 0 0 5.575-1.855 9.303 9.303 0 0 0 4.11 1.74l-.763 1.525a.968.968 0 0 0-.016.034l-1.385 2.77a.94.94 0 1 0 1.683.841l1.133-2.267h5.806l1.134 2.267a.94.94 0 0 0 1.683-.841l-1.385-2.769a.95.95 0 0 0-.018-.036l-3.476-6.951a.94.94 0 0 0-1.682 0l-1.82 3.639a7.423 7.423 0 0 1-3.593-1.256 9.303 9.303 0 0 0 2.27-5.203h1.894a.94.94 0 0 0 0-1.881H9.456V3.94A.94.94 0 0 0 8.516 3Zm6.426 11.794a1.068 1.068 0 0 1-.02.039l-.703 1.407h3.924l-1.962-3.924-1.24 2.478Z" clip-rule="evenodd"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="/UDSpace/development/" data-astro-cid-2z5xp7gb>English</option><option value="/UDSpace/uk/development/" data-astro-cid-2z5xp7gb>Українська</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-lang-select></div></div></div></sl-sidebar-pane></nav><div class="main-frame" data-astro-cid-yntsjkba><script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex" data-astro-cid-lrzkfocr><aside class="right-sidebar-container print:hidden" data-astro-cid-lrzkfocr><div class="right-sidebar" data-astro-cid-lrzkfocr><div class="lg:sl-hidden" data-astro-cid-qok35upx><mobile-starlight-toc data-min-h="2" data-max-h="3" data-astro-cid-66cqc7ze="true"><nav aria-labelledby="starlight__on-this-page--mobile" data-astro-cid-66cqc7ze><details id="starlight__mobile-toc" data-astro-cid-66cqc7ze><summary id="starlight__on-this-page--mobile" class="sl-flex" data-astro-cid-66cqc7ze><span class="toggle sl-flex" data-astro-cid-66cqc7ze>On this page<svg class="caret" data-astro-cid-66cqc7ze="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current" data-astro-cid-66cqc7ze></span></summary><div class="dropdown" data-astro-cid-66cqc7ze><ul class="isMobile" style="--depth: 0;" data-astro-cid-jugkfwgx><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#_top" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Overview</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#an-iteration-start-to-finish" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>An iteration, start to finish</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#pull-requests-from-other-people" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>Pull requests from other people</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#versions-and-release-notes" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>Versions and release notes</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#signing" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>Signing</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#the-docs-site" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>The docs site</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#translations" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Translations</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#signing-the-macos-app" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Signing the macOS app</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#checking-the-macos-backend-on-a-test-machine" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Checking the macOS backend on a test machine</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#the-homebrew-cask" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>The Homebrew cask</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#the-linux-check" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>The Linux check</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#working-on-the-gnome-shell-extension" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Working on the GNOME Shell extension</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#the-connection" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>The connection</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#trying-it-in-a-virtual-machine" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>Trying it in a virtual machine</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#the-end-to-end-run-on-ubuntu" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>The end-to-end run on Ubuntu</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#writing-a-scenario-test" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Writing a scenario test</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#working-with-several-agents" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Working with several agents</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#what-may-run-side-by-side" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>What may run side by side</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#what-keeps-the-roles-apart" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>What keeps the roles apart</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#layout-of-the-repository" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Layout of the repository</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#how-we-work" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>How we work</span></a></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/UDSpace/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C3fM4Kra.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block" data-astro-cid-qok35upx><div class="sl-container" data-astro-cid-qok35upx><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">On this page</h2><ul style="--depth: 0;" data-astro-cid-jugkfwgx><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#_top" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Overview</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#an-iteration-start-to-finish" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>An iteration, start to finish</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#pull-requests-from-other-people" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>Pull requests from other people</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#versions-and-release-notes" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>Versions and release notes</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#signing" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>Signing</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#the-docs-site" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>The docs site</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#translations" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Translations</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#signing-the-macos-app" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Signing the macOS app</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#checking-the-macos-backend-on-a-test-machine" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Checking the macOS backend on a test machine</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#the-homebrew-cask" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>The Homebrew cask</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#the-linux-check" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>The Linux check</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#working-on-the-gnome-shell-extension" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Working on the GNOME Shell extension</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#the-connection" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>The connection</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#trying-it-in-a-virtual-machine" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>Trying it in a virtual machine</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#the-end-to-end-run-on-ubuntu" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>The end-to-end run on Ubuntu</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#writing-a-scenario-test" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Writing a scenario test</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#working-with-several-agents" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Working with several agents</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#what-may-run-side-by-side" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>What may run side by side</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#what-keeps-the-roles-apart" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>What keeps the roles apart</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#layout-of-the-repository" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Layout of the repository</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#how-we-work" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>How we work</span></a></li></ul></nav></starlight-toc><script type="module" src="/UDSpace/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div></div></div></aside><div class="main-pane" data-astro-cid-lrzkfocr><main data-pagefind-body lang="en" dir="ltr" data-astro-cid-g5ptsecz><div class="content-panel" data-astro-cid-a7po4psb><div class="sl-container" data-astro-cid-a7po4psb><h1 id="_top" data-astro-cid-bebwqqxs>Development</h1></div></div><div class="content-panel" data-astro-cid-a7po4psb><div class="sl-container" data-astro-cid-a7po4psb><div class="sl-markdown-content"><p>All tools are pinned and run through <a href="https://mise.jdx.dev">mise</a>.</p>
+<div class="expressive-code"><link rel="stylesheet" href="/UDSpace/_astro/ec.w36nc.css"><script type="module" src="/UDSpace/_astro/ec.0vx5m.js"></script><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="sh"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">mise</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">install</span><span style="--0:#D6DEEB;--1:#403F53">        </span><span style="--0:#919F9F;--1:#5F636F"># install the Rust toolchain, test runner, audit tool and Node.js</span></div></div><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">mise</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">tasks</span><span style="--0:#D6DEEB;--1:#403F53">          </span><span style="--0:#919F9F;--1:#5F636F"># list every task</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="mise install        # install the Rust toolchain, test runner, audit tool and Node.jsmise tasks          # list every task"><div></div></button></div></figure></div>
+<table>
+<thead>
+<tr>
+<th>Task</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">mise run build</code></td>
+<td>Build all crates in release mode.</td>
+</tr>
+<tr>
+<td><code dir="auto">mise run test</code></td>
+<td>Run all tests.</td>
+</tr>
+<tr>
+<td><code dir="auto">mise run test:linux</code></td>
+<td>Lint and test the core, the Linux backend and the <code dir="auto">udspace</code> command in a Linux container.</td>
+</tr>
+<tr>
+<td><code dir="auto">mise run sign:setup</code></td>
+<td>Create the certificate macOS builds are signed with, once per machine.</td>
+</tr>
+<tr>
+<td><code dir="auto">mise run lint</code></td>
+<td>Check formatting and run clippy with warnings as errors.</td>
+</tr>
+<tr>
+<td><code dir="auto">mise run fmt</code></td>
+<td>Format all Rust code.</td>
+</tr>
+<tr>
+<td><code dir="auto">mise run audit</code></td>
+<td>Check dependencies for security advisories, banned licenses and unknown sources.</td>
+</tr>
+<tr>
+<td><code dir="auto">mise run ci</code></td>
+<td>Everything a CI run must pass: lint, test, audit, release build, docs build, extension checks.</td>
+</tr>
+<tr>
+<td><code dir="auto">mise run ext:lint</code></td>
+<td>Type-check the GNOME Shell extension and check that it never makes a call that waits.</td>
+</tr>
+<tr>
+<td><code dir="auto">mise run ext:test</code></td>
+<td>Run the tests of the extension’s pure modules with Node.js.</td>
+</tr>
+<tr>
+<td><code dir="auto">mise run ext:pack</code></td>
+<td>Pack the extension into <code dir="auto">target/extension/</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">mise run ext:install [release]</code></td>
+<td>Install the packed extension here on GNOME, or in the virtual machine of <code dir="auto">ext:session</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">mise run ext:session [release]</code></td>
+<td>Start a headless GNOME session with two monitors and the extension in a virtual machine.</td>
+</tr>
+<tr>
+<td><code dir="auto">mise run ext:cycle [count] [release]</code></td>
+<td>Disable and enable the extension in that session and check the shell log stays clean.</td>
+</tr>
+<tr>
+<td><code dir="auto">mise run test:e2e [release]</code></td>
+<td>Install the <code dir="auto">.deb</code> in that virtual machine and run the end-to-end scenarios on GNOME; not part of <code dir="auto">ci</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">mise run docs:build</code></td>
+<td>Build this site, all languages, into <code dir="auto">docs/dist</code>, and check its links.</td>
+</tr>
+<tr>
+<td><code dir="auto">mise run docs:check</code></td>
+<td>Check that each translated page matches the English page in structure.</td>
+</tr>
+<tr>
+<td><code dir="auto">mise run docs:links</code></td>
+<td>Check that every link inside the built site leads to a page.</td>
+</tr>
+<tr>
+<td><code dir="auto">mise run docs:serve</code></td>
+<td>Serve this site locally with live reload.</td>
+</tr>
+<tr>
+<td><code dir="auto">mise run docs:deploy</code></td>
+<td>Build this site and publish it to the <code dir="auto">gh-pages</code> branch.</td>
+</tr>
+<tr>
+<td><code dir="auto">mise run start &lt;issue&gt;</code></td>
+<td>Start an iteration: create the branch for an issue.</td>
+</tr>
+<tr>
+<td><code dir="auto">mise run ship</code></td>
+<td>Run <code dir="auto">ci</code>, open a pull request that closes the issue, squash-merge it.</td>
+</tr>
+<tr>
+<td><code dir="auto">mise run dist</code></td>
+<td>Build, sign and package the universal <code dir="auto">UDSpace.app</code> into <code dir="auto">target/dist</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">mise run release</code></td>
+<td>Tag the merged version and publish a GitHub release with the macOS app and the <code dir="auto">.deb</code> packages.</td>
+</tr>
+<tr>
+<td><code dir="auto">mise run release:deb</code></td>
+<td>Build the <code dir="auto">.deb</code> packages for Ubuntu, <code dir="auto">amd64</code> and <code dir="auto">arm64</code>, into <code dir="auto">target/deb</code>, in a Linux container.</td>
+</tr>
+<tr>
+<td><code dir="auto">mise run brew:update</code></td>
+<td>Point the Homebrew cask at the release of the current version.</td>
+</tr>
+<tr>
+<td><code dir="auto">mise run brew:cask &lt;version&gt; &lt;sha256&gt;</code></td>
+<td>Print the cask for a version, for testing it before a release.</td>
+</tr>
+<tr>
+<td><code dir="auto">mise run pr:check &lt;number&gt;</code></td>
+<td>Check someone else’s pull request locally in a separate checkout.</td>
+</tr>
+<tr>
+<td><code dir="auto">mise run cicd [patch|minor|major]</code></td>
+<td>Finish an iteration: <code dir="auto">ship</code>, <code dir="auto">release</code>, <code dir="auto">docs:deploy</code>, <code dir="auto">brew:update</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">mise run rules</code></td>
+<td>Check the repository rules a machine can check; part of <code dir="auto">ci</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">mise run agent:work &lt;issue&gt;</code></td>
+<td>Start a worker agent for an issue in its own worktree and branch.</td>
+</tr>
+<tr>
+<td><code dir="auto">mise run agent:review &lt;issue&gt;</code></td>
+<td>Start a reviewer agent with a fresh context on that branch.</td>
+</tr>
+<tr>
+<td><code dir="auto">mise run agent:land &lt;issue&gt;</code></td>
+<td>Remove the worker’s worktree and rebase its branch on <code dir="auto">main</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>Tasks are plain scripts in <code dir="auto">mise/tasks/</code>, so any CI system can call them directly.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="an-iteration-start-to-finish">An iteration, start to finish</h2><a class="sl-anchor-link" href="#an-iteration-start-to-finish"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “An iteration, start to finish”</span></a></div>
+<p>Every change follows the same path.</p>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="sh"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">mise</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">run</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">start</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#F78C6C;--1:#AA0982">15</span><span style="--0:#D6DEEB;--1:#403F53">        </span><span style="--0:#919F9F;--1:#5F636F"># branch 15-config-parser-... from an up-to-date main</span></div></div><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5F636F"># ... write code, tests and docs; commit ...</span></div></div><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">mise</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">run</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">cicd</span><span style="--0:#D6DEEB;--1:#403F53">            </span><span style="--0:#919F9F;--1:#5F636F"># or: mise run cicd minor</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="mise run start 15        # branch 15-config-parser-... from an up-to-date mainmise run cicd            # or: mise run cicd minor"><div></div></button></div></figure></div>
+<p><code dir="auto">mise run cicd</code> does, in order, and stops at the first failure:</p>
+<ol>
+<li><strong>ship</strong>: bumps the version on the branch (patch by default), runs <code dir="auto">mise run ci</code>, pushes the
+branch, opens a pull request that closes the issue, and squash-merges it into <code dir="auto">main</code>.</li>
+<li><strong>release</strong>: runs <code dir="auto">ci</code> again on <code dir="auto">main</code>, tags the merged version <code dir="auto">vX.Y.Z</code>, builds the macOS
+universal binary and publishes a GitHub release with it.</li>
+<li><strong>docs:deploy</strong>: republishes this site.</li>
+<li><strong>brew:update</strong>: points the Homebrew cask at the new release.</li>
+</ol>
+<p>Each step is also a task of its own, and each refuses to run from the wrong state (uncommitted
+changes, wrong branch, nothing to release, a worktree instead of the main checkout) before
+changing anything.</p>
+<p><code dir="auto">main</code> accepts changes only through a pull request, and can be neither deleted nor rewritten. That
+is why the version bump travels inside the pull request: nothing is ever pushed to <code dir="auto">main</code>
+directly, and <code dir="auto">release</code> pushes only the tag.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="pull-requests-from-other-people">Pull requests from other people</h3><a class="sl-anchor-link" href="#pull-requests-from-other-people"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Pull requests from other people”</span></a></div>
+<p>There is no hosted CI, so a pull request is checked on a maintainer’s machine:</p>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="sh"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">gh</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">pr</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">diff</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#F78C6C;--1:#AA0982">123</span><span style="--0:#D6DEEB;--1:#403F53">           </span><span style="--0:#919F9F;--1:#5F636F"># read it first</span></div></div><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">mise</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">run</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">pr:check</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#F78C6C;--1:#AA0982">123</span><span style="--0:#D6DEEB;--1:#403F53">    </span><span style="--0:#919F9F;--1:#5F636F"># checks it out separately, lists what changed, asks, then runs ci</span></div></div><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">gh</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">pr</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">merge</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#F78C6C;--1:#AA0982">123</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">--squash</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#919F9F;--1:#5F636F"># if it passes</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="gh pr diff 123           # read it firstmise run pr:check 123    # checks it out separately, lists what changed, asks, then runs cigh pr merge 123 --squash # if it passes"><div></div></button></div></figure></div>
+<p>The merged change goes out with the release of the next iteration.</p>
+<p>Checking a pull request builds and runs its code on your machine. <code dir="auto">pr:check</code> lists the changed
+files, points out any that execute during a build or a task (build scripts, manifests, task
+scripts), and asks before running anything. Read the diff before you answer yes.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="versions-and-release-notes">Versions and release notes</h3><a class="sl-anchor-link" href="#versions-and-release-notes"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Versions and release notes”</span></a></div>
+<ul>
+<li>A release is named after its tag, <code dir="auto">vX.Y.Z</code>.</li>
+<li>Versions follow <code dir="auto">MAJOR.MINOR.PATCH</code>. Before 1.0, an iteration is a patch release, and a minor
+release marks a finished milestone.</li>
+<li>There is no hand-written changelog file. The
+<a href="https://github.com/VasylHerman/UDSpace/releases">GitHub releases</a> are the changelog: each
+release lists the pull requests merged since the previous one, grouped by label
+(<code dir="auto">.github/release.yml</code>). A pull request takes its title from the commit and its labels from the
+issue, so a good issue and a good commit subject make a good changelog entry.</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="signing">Signing</h3><a class="sl-anchor-link" href="#signing"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Signing”</span></a></div>
+<p>Release binaries carry an ad-hoc signature. Set <code dir="auto">UDSPACE_SIGN_IDENTITY</code> to a certificate name to
+sign with it instead.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="the-docs-site">The docs site</h2><a class="sl-anchor-link" href="#the-docs-site"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “The docs site”</span></a></div>
+<p>The site is built with <a href="https://starlight.astro.build">Starlight</a>. Node.js is pinned in <code dir="auto">mise.toml</code>
+and is needed only for the docs, never for UDSpace itself.</p>
+<ul>
+<li>Pages are Markdown files in <code dir="auto">docs/src/content/docs/</code>. The file path is the page address.</li>
+<li>The sidebar, languages and colours are set in <code dir="auto">docs/astro.config.mjs</code> and
+<code dir="auto">docs/src/styles/custom.css</code>.</li>
+<li>A page named <code dir="auto">.mdx</code> can use components such as cards and tabs; a <code dir="auto">:::note</code> or <code dir="auto">:::caution</code> block
+in any page becomes a callout.</li>
+<li>Plain-text copies of the English pages for AI agents are generated at build time:
+<a href="https://vasylherman.github.io/UDSpace/llms.txt"><code dir="auto">llms.txt</code></a> (index), <code dir="auto">llms-full.txt</code> (every
+page) and <code dir="auto">llms-small.txt</code> (shortened).</li>
+<li>Link to another page with a relative address that ends in a slash, such as <code dir="auto">../install/</code>.
+<code dir="auto">mise run docs:links</code> fails the build when a link inside the site leads nowhere.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="translations">Translations</h2><a class="sl-anchor-link" href="#translations"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Translations”</span></a></div>
+<p>English is the default language and the source for every page. The user guide is also published
+in Ukrainian. A page that has no translation is shown in English inside the Ukrainian site, with a
+notice.</p>
+<table>
+<thead>
+<tr>
+<th>Language</th>
+<th>Sources</th>
+<th>Published at</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>English</td>
+<td><code dir="auto">docs/src/content/docs/</code></td>
+<td><code dir="auto">/UDSpace/</code></td>
+</tr>
+<tr>
+<td>Ukrainian</td>
+<td><code dir="auto">docs/src/content/docs/uk/</code></td>
+<td><code dir="auto">/UDSpace/uk/</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>A change to a user-guide page updates the same page in every language in the same commit.</li>
+<li><code dir="auto">mise run docs:check</code> runs as part of <code dir="auto">docs:build</code> and <code dir="auto">ci</code>. It fails when a user-guide page is
+missing in a translation, or when the two versions differ in the number of headings, code blocks,
+table rows or callouts. It cannot judge wording, so read the translation when you change a
+sentence.</li>
+<li>Commands, config keys and code blocks are never translated.</li>
+<li>To add a language, add it to <code dir="auto">locales</code> in <code dir="auto">docs/astro.config.mjs</code> and to <code dir="auto">languages</code> in
+<code dir="auto">mise/tasks/docs/check</code>, then translate the user guide into <code dir="auto">docs/src/content/docs/&lt;code&gt;/</code>.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="signing-the-macos-app">Signing the macOS app</h2><a class="sl-anchor-link" href="#signing-the-macos-app"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Signing the macOS app”</span></a></div>
+<p>macOS ties the Accessibility permission to the bundle identifier and the certificate an
+application is signed with. A build signed with another certificate, or with none, is a
+different application to macOS and has to be approved again.</p>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="sh"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">mise</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">run</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">sign:setup</span><span style="--0:#D6DEEB;--1:#403F53">   </span><span style="--0:#919F9F;--1:#5F636F"># once per machine</span></div></div><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">mise</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">run</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">dist</span><span style="--0:#D6DEEB;--1:#403F53">         </span><span style="--0:#919F9F;--1:#5F636F"># builds and signs target/dist/.../UDSpace.app</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="mise run sign:setup   # once per machinemise run dist         # builds and signs target/dist/.../UDSpace.app"><div></div></button></div></figure></div>
+<ul>
+<li><code dir="auto">sign:setup</code> creates a self-signed code-signing certificate named <code dir="auto">UDSpace Self-Signed</code>, valid
+for ten years, in a keychain of its own (<code dir="auto">~/Library/Keychains/udspace-signing.keychain-db</code>).
+The password of that keychain is stored in your login keychain. Signing therefore never shows
+a dialog and never needs your login password.</li>
+<li><code dir="auto">dist</code> signs with that certificate. Set <code dir="auto">UDSPACE_SIGN_IDENTITY</code> to sign with another identity,
+for example a Developer ID.</li>
+<li>Without a certificate, <code dir="auto">dist</code> signs ad hoc and warns: such a build loses the permission on
+every rebuild.</li>
+<li>Releases must be made on the machine that holds the certificate. To release from another
+machine, copy the keychain file and its password there; a new certificate would make every
+user approve UDSpace again.</li>
+<li>The bundle identifier, the minimum macOS version and the certificate name are set in
+<code dir="auto">mise/lib/common.sh</code>.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="checking-the-macos-backend-on-a-test-machine">Checking the macOS backend on a test machine</h2><a class="sl-anchor-link" href="#checking-the-macos-backend-on-a-test-machine"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Checking the macOS backend on a test machine”</span></a></div>
+<p>The binary has no testing or probing options. A running UDSpace is checked from outside, over
+SSH, with tools macOS already has:</p>
+<table>
+<thead>
+<tr>
+<th>Need</th>
+<th>Tool</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Start and stop UDSpace, open applications</td>
+<td><code dir="auto">open</code>, <code dir="auto">pkill</code></td>
+</tr>
+<tr>
+<td>Read where every window is</td>
+<td><code dir="auto">osascript</code> with System Events</td>
+</tr>
+<tr>
+<td>Press keys</td>
+<td><code dir="auto">osascript</code> with System Events</td>
+</tr>
+<tr>
+<td>Move, click and drag the pointer</td>
+<td><code dir="auto">cliclick</code></td>
+</tr>
+<tr>
+<td>Rearrange the monitors, or mirror them to stand in for unplugging one</td>
+<td><code dir="auto">displayplacer</code></td>
+</tr>
+<tr>
+<td>See the result</td>
+<td><code dir="auto">screencapture</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>The first <code dir="auto">osascript</code> call that uses System Events asks once, on the screen of the test
+machine, whether the SSH process may control it.</li>
+<li>The logic is tested without a machine: the core through the simulated backend, the pure parts
+of the macOS backend through unit tests.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="the-homebrew-cask">The Homebrew cask</h2><a class="sl-anchor-link" href="#the-homebrew-cask"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “The Homebrew cask”</span></a></div>
+<p><code dir="auto">mise run cicd</code> writes the cask for the new version into the tap. Before it pushes, it lets
+Homebrew read the cask from the local copy of the tap and stops when Homebrew reports an error or
+a warning. For that check the tap must be installed on the release machine:</p>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="sh"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">brew</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">tap</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">vasylherman/tap</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="brew tap vasylherman/tap"><div></div></button></div></figure></div>
+<div class="sl-heading-wrapper level-h2"><h2 id="the-linux-check">The Linux check</h2><a class="sl-anchor-link" href="#the-linux-check"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “The Linux check”</span></a></div>
+<p>The core must not depend on macOS, and the Linux backend and the <code dir="auto">udspace</code> command must build on
+Linux. <code dir="auto">mise run test:linux</code> runs clippy and the tests of <code dir="auto">udspace-core</code>, <code dir="auto">udspace-linux</code> and
+<code dir="auto">udspace</code> inside a Linux container with the same Rust version as the host. It is part of
+<code dir="auto">mise run ci</code>.</p>
+<ul>
+<li>It needs a running container runtime that provides the <code dir="auto">docker</code> command. Without one the check
+is skipped with a message, and <code dir="auto">ci</code> goes on.</li>
+<li>The source is mounted read-only. Build output is kept in container volumes, so only the first
+run is slow: <code dir="auto">udspace-linux-cargo</code> holds the downloaded crates for every checkout, and
+<code dir="auto">udspace-linux-target</code> holds the build of the main checkout.</li>
+<li>A worktree gets a build volume of its own, <code dir="auto">udspace-linux-target-</code> followed by a short hash of
+its path, so checks of different worktrees never mix their builds. <code dir="auto">mise run agent:land</code>
+removes it together with the worktree.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="working-on-the-gnome-shell-extension">Working on the GNOME Shell extension</h2><a class="sl-anchor-link" href="#working-on-the-gnome-shell-extension"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Working on the GNOME Shell extension”</span></a></div>
+<p>On GNOME, UDSpace has two parts: the UDSpace process and a GNOME Shell extension in <code dir="auto">extension/</code>.
+The extension reports what happens and carries out what UDSpace decides; it decides nothing
+itself. See <a href="../decisions/0038-on-gnome-a-shell-extension-carries-out-what-the-core-decides/">decision 38</a>.</p>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">metadata.json</code></td>
+<td>The identifier, name and supported GNOME Shell versions (46 to 50: Ubuntu 24.04 and 26.04).</td>
+</tr>
+<tr>
+<td><code dir="auto">extension.js</code></td>
+<td><code dir="auto">enable</code> and <code dir="auto">disable</code>: the top-bar icon and the connection.</td>
+</tr>
+<tr>
+<td><code dir="auto">connection.js</code></td>
+<td>The connection to UDSpace: connect, hello, read and write lines, connect again.</td>
+</tr>
+<tr>
+<td><code dir="auto">protocol.js</code></td>
+<td>The messages and the pauses between attempts. Pure: it runs under Node.js for its tests.</td>
+</tr>
+<tr>
+<td><code dir="auto">indicator.js</code></td>
+<td>The icon in the top bar, which shows the state of the connection.</td>
+</tr>
+</tbody>
+</table>
+<p>Rules for every module:</p>
+<ul>
+<li><strong>Plain JavaScript, types in doc comments.</strong> The modules are loaded by GNOME Shell as they are;
+there is no build step. <code dir="auto">mise run ext:lint</code> checks them with TypeScript against the types of
+GNOME Shell. Node.js and these tools are needed only for the checks, never by the extension.</li>
+<li><strong>Never wait.</strong> The extension runs on the thread that draws the desktop: a call that waits
+freezes the whole session. Every connect, read, write and close is asynchronous, and a pause is
+a timer. <code dir="auto">ext:lint</code> fails on a call whose name ends in <code dir="auto">_sync</code>.</li>
+<li><strong><code dir="auto">disable</code> undoes everything <code dir="auto">enable</code> did</strong>: every signal is disconnected, every key
+combination given back, every actor destroyed, every timer removed, every hidden window shown.</li>
+<li><strong>No logic.</strong> No layout, no rules, no workspaces: those belong to the core.</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="the-connection">The connection</h3><a class="sl-anchor-link" href="#the-connection"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “The connection”</span></a></div>
+<p>UDSpace listens on <code dir="auto">$XDG_RUNTIME_DIR/udspace/shell.sock</code>. The extension connects and sends its
+hello line first:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="json"><code><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">{</span><span style="--0:#7FDBCA;--1:#096E72">"hello"</span><span style="--0:#D6DEEB;--1:#403F53">:{</span><span style="--0:#7FDBCA;--1:#096E72">"protocol"</span><span style="--0:#D6DEEB;--1:#403F53">:</span><span style="--0:#F78C6C;--1:#AA0982">1</span><span style="--0:#D6DEEB;--1:#403F53">,</span><span style="--0:#7FDBCA;--1:#096E72">"shell"</span><span style="--0:#D6DEEB;--1:#403F53">:</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">50.1</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">,</span><span style="--0:#7FDBCA;--1:#096E72">"extension"</span><span style="--0:#D6DEEB;--1:#403F53">:</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">1</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">}}</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="{&quot;hello&quot;:{&quot;protocol&quot;:1,&quot;shell&quot;:&quot;50.1&quot;,&quot;extension&quot;:&quot;1&quot;}}"><div></div></button></div></figure></div>
+<p>UDSpace answers <code dir="auto">{"hello":{"protocol":1,"udspace":"1.0.1"}}</code>, or <code dir="auto">{"refuse":{"reason":"..."}}</code>
+and closes the connection when it does not know the protocol number. Every other message is one
+JSON object with one key that names it, on a line of its own.</p>
+<ul>
+<li>When the socket is not there, the connection fails or ends, or UDSpace does not answer the hello
+within five seconds, the extension tries again after a pause that doubles from half a second up
+to thirty seconds. A good connection starts the pauses over.</li>
+<li>A refusal is shown to the user once, as a notification with the reason, and in the menu of the
+top-bar icon. The extension then tries again every thirty seconds, as UDSpace may have been
+updated in the meantime.</li>
+<li>The icon in the top bar is dimmed while UDSpace is not connected; its menu says why.</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="trying-it-in-a-virtual-machine">Trying it in a virtual machine</h3><a class="sl-anchor-link" href="#trying-it-in-a-virtual-machine"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Trying it in a virtual machine”</span></a></div>
+<p>On a Mac the extension is tried in a <a href="https://lima-vm.io">Lima</a> virtual machine with a GNOME
+Shell that has no screen and two virtual monitors, 1920 by 1080 and 1280 by 1024.</p>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="sh"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">brew</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">install</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">lima</span></div></div><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">mise</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">run</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">ext:session</span><span style="--0:#D6DEEB;--1:#403F53">          </span><span style="--0:#919F9F;--1:#5F636F"># Ubuntu 26.04; or: mise run ext:session 24.04</span></div></div><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">mise</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">run</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">ext:cycle</span><span style="--0:#D6DEEB;--1:#403F53">            </span><span style="--0:#919F9F;--1:#5F636F"># disable and enable it ten times, then check the shell log</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="brew install limamise run ext:session          # Ubuntu 26.04; or: mise run ext:session 24.04mise run ext:cycle            # disable and enable it ten times, then check the shell log"><div></div></button></div></figure></div>
+<ul>
+<li><code dir="auto">ext:session</code> creates the virtual machine <code dir="auto">udspace-gnome-2604</code> (or <code dir="auto">udspace-gnome-2404</code>) the
+first time and installs GNOME Shell and <code dir="auto">xprop</code> in it. Then it packs and installs the
+extension, stops an earlier session, removes the X11 sockets it left behind (with them the next
+session hangs at start), and starts GNOME Shell inside <code dir="auto">dbus-run-session</code> with the extension
+enabled. It fails when the shell does not accept the extension, and prints the end of the shell
+log.</li>
+<li>A headless shell can hang at start: its sound part reads the sound settings from the X11
+display on the thread that draws, while Xwayland, still starting, waits for that thread. The
+sound library does that only when <code dir="auto">SSH_CONNECTION</code> is set, and every command reaches the
+virtual machine over ssh, so the shell starts without the ssh variables. <code dir="auto">xprop -root -spy</code>
+stays connected to the X11 display for the life of the session, so Xwayland is never stopped
+and started again. And <code dir="auto">ext:session</code> checks that the shell answers on D-Bus: it gives the shell
+up to three starts, a minute for the first and twenty seconds for each next one, then stops it
+and fails with the end of the shell log. The
+log of an attempt that failed is kept as <code dir="auto">shell-attempt-&lt;n&gt;.log</code> next to <code dir="auto">shell.log</code>.</li>
+<li>Every call into the virtual machine, and every <code dir="auto">limactl</code> command, has a time limit (in the
+machine as well as on the Mac for the calls that run a script there), so no task waits for ever
+on a machine or a session that does not answer.</li>
+<li>GNOME on Wayland loads a new version of an extension only when the shell starts, so run
+<code dir="auto">ext:session</code> again after every change.</li>
+<li>The shell log is <code dir="auto">~/.cache/udspace-session/shell.log</code> in the virtual machine. The session has
+a D-Bus of its own, whose address is in <code dir="auto">~/.cache/udspace-session/bus</code>. X11 applications
+need the <code dir="auto">DISPLAY</code> and <code dir="auto">XAUTHORITY</code> written in <code dir="auto">~/.cache/udspace-session/x11</code>.</li>
+<li>The tasks enable, disable and look at the extension through the shell’s own D-Bus interface,
+<code dir="auto">org.gnome.Shell.Extensions</code>, not with the <code dir="auto">gnome-extensions</code> command: on GNOME 46 that command
+needs a service that does not start in a session without a screen.</li>
+<li><code dir="auto">ext:cycle</code> fails when the session does not answer, when the extension does not come back
+after an enable, or when the shell wrote a warning, a critical message or a JavaScript error
+after the first disable.</li>
+<li><code dir="auto">limactl stop udspace-gnome-2604</code> stops the virtual machine; <code dir="auto">limactl delete</code> removes it.</li>
+</ul>
+<p>On a machine that runs GNOME itself, <code dir="auto">mise run ext:install</code> installs the extension there. Log out
+and in to load it, then enable it with <code dir="auto">gnome-extensions enable udspace@vasylherman.github.io</code>.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="the-end-to-end-run-on-ubuntu">The end-to-end run on Ubuntu</h3><a class="sl-anchor-link" href="#the-end-to-end-run-on-ubuntu"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “The end-to-end run on Ubuntu”</span></a></div>
+<p><code dir="auto">mise run test:e2e</code> checks a build the way a user gets it: the <code dir="auto">.deb</code> of the current version,
+installed into the virtual machine of <code dir="auto">ext:session</code>, in a fresh headless session with two
+monitors.</p>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="sh"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">mise</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">run</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">release:deb</span><span style="--0:#D6DEEB;--1:#403F53">          </span><span style="--0:#919F9F;--1:#5F636F"># once per version: the run installs this package and nothing else</span></div></div><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">mise</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">run</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">test:e2e</span><span style="--0:#D6DEEB;--1:#403F53">             </span><span style="--0:#919F9F;--1:#5F636F"># Ubuntu 26.04; or: mise run test:e2e 24.04</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="mise run release:deb          # once per version: the run installs this package and nothing elsemise run test:e2e             # Ubuntu 26.04; or: mise run test:e2e 24.04"><div></div></button></div></figure></div>
+<p>Run it on both releases before a release that changes the Linux backend, the extension or the
+package, and after an update of Ubuntu or GNOME in the virtual machines. It is not part of
+<code dir="auto">mise run ci</code> and <code dir="auto">mise run cicd</code> does not need it: it takes the virtual machines and about a
+minute for each release.</p>
+<ul>
+<li>It refuses to start when <code dir="auto">target/deb</code> holds no package of the current version for the
+architecture of the virtual machine, or when the package does not match its checksum. It never
+builds one itself.</li>
+<li>It saves what it changes in the machine (the settings database, the config, state and user
+service of UDSpace, and the extension in the home directory), installs the package, and starts
+a session with the extension of the package and a test-only helper. At the end, also after a
+failure, it removes the package and the helper, puts the saved files back and starts again a
+session that was running before. A run that was cut off is put back by the next one before it
+starts; whether a session was running is then taken from what the cut-off run saved, not from
+the shell it left behind. Only the applications the scenarios open (<code dir="auto">xterm</code>, <code dir="auto">gnome-text-editor</code>) and the
+GObject bindings of Python stay installed.</li>
+<li>The scenarios are in <code dir="auto">mise/e2e/run.py</code>, which runs inside the machine. They drive the shell
+through its <code dir="auto">Eval</code> call, which needs the unsafe mode of the shell; the helper extension in
+<code dir="auto">mise/e2e/helper/</code> turns it on for the length of the run. It is never part of the package.</li>
+<li>Each check prints <code dir="auto">PASS</code> or <code dir="auto">FAIL</code>; the run fails when one check fails. The scenarios:
+<ul>
+<li>the shell runs the extension of the package, not a copy in the home directory;</li>
+<li>the <a href="https://github.com/VasylHerman/UDSpace/blob/main/crates/udspace-core/tests/fixtures/reference.toml">reference config</a>
+places six windows, three on Wayland and three on X11, and UDSpace and the shell agree on
+every frame;</li>
+<li>each of the two monitors switches workspaces alone, and the other keeps its windows where
+they were;</li>
+<li>a key press, <code dir="auto">alt-1</code> and <code dir="auto">alt-3</code>, runs its command;</li>
+<li>a drag with the pointer swaps two windows;</li>
+<li>UDSpace quits from the top-bar menu, every window is shown and every key given back, and
+after a new start the layout is back;</li>
+<li>the user service that <code dir="auto">start-at-login</code> writes starts UDSpace with the same layout, and
+stopping it shows every window and gives back every key.</li>
+</ul>
+</li>
+<li>A headless session has no lock screen, no login and no shell restart that keeps windows. The
+run prints these as <code dir="auto">NOT COVERED</code>; try them in a real session.</li>
+<li>The headless shell starts in the overview with the pointer at 0,0, inside the barriers of the
+hot corner. The run moves the pointer to the middle of the main monitor first and then closes
+the overview; otherwise the hot corner opens the overview again and takes the keys.</li>
+<li>The logs of UDSpace and the shell are copied to <code dir="auto">target/e2e/&lt;release&gt;/</code>.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="writing-a-scenario-test">Writing a scenario test</h2><a class="sl-anchor-link" href="#writing-a-scenario-test"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Writing a scenario test”</span></a></div>
+<p>A scenario test drives the whole core through a simulated backend: fake monitors and windows
+that obey the effects. It reads like a session.</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="rust"><code><div class="ec-line"><div class="code"><span style="--0:#C792EA;--1:#8844AE">use</span><span style="--0:#D6DEEB;--1:#403F53"> udspace_core</span><span style="--0:#7FDBCA;--1:#096E72">::</span><span style="--0:#D6DEEB;--1:#403F53">sim</span><span style="--0:#7FDBCA;--1:#096E72">::</span><span style="--0:#D6DEEB;--1:#403F53">Sim;</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">#[test]</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C792EA;--1:#8844AE">fn</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">when_a_window_is_moved_left_then_frames_follow</span><span style="--0:#D6DEEB;--1:#403F53">() {</span></div></div><div class="ec-line"><div class="code"><span class="indent">    </span><span style="--0:#C792EA;--1:#8844AE">let</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#C792EA;--1:#8844AE">mut</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#C5E478;--1:#3B61B0">sim</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#C792EA;--1:#8844AE">=</span><span style="--0:#D6DEEB;--1:#403F53"> Sim</span><span style="--0:#7FDBCA;--1:#096E72">::</span><span style="--0:#82AAFF;--1:#3B61B0">single</span><span style="--0:#D6DEEB;--1:#403F53">(</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">[mode.main.binding]</span><span style="--0:#F78C6C;--1:#AA0982">\n</span><span style="--0:#ECC48D;--1:#984E4D">alt-shift-h = 'move left'</span><span style="--0:#F78C6C;--1:#AA0982">\n</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">);</span></div></div><div class="ec-line"><div class="code"><span class="indent">    </span><span style="--0:#C5E478;--1:#3B61B0">sim</span><span style="--0:#7FDBCA;--1:#096E72">.</span><span style="--0:#82AAFF;--1:#3B61B0">open</span><span style="--0:#D6DEEB;--1:#403F53">(</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">a</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">);</span></div></div><div class="ec-line"><div class="code"><span class="indent">    </span><span style="--0:#C5E478;--1:#3B61B0">sim</span><span style="--0:#7FDBCA;--1:#096E72">.</span><span style="--0:#82AAFF;--1:#3B61B0">open</span><span style="--0:#D6DEEB;--1:#403F53">(</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">b</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">);</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span class="indent">    </span><span style="--0:#C5E478;--1:#3B61B0">sim</span><span style="--0:#7FDBCA;--1:#096E72">.</span><span style="--0:#82AAFF;--1:#3B61B0">press</span><span style="--0:#D6DEEB;--1:#403F53">(</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">alt-shift-h</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">);</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span class="indent">    </span><span style="--0:#82AAFF;--1:#3B61B0">assert_eq!</span><span style="--0:#D6DEEB;--1:#403F53">(</span><span style="--0:#C5E478;--1:#3B61B0">sim</span><span style="--0:#7FDBCA;--1:#096E72">.</span><span style="--0:#82AAFF;--1:#3B61B0">frames</span><span style="--0:#D6DEEB;--1:#403F53">(), </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">a 600,0 600x900</span><span style="--0:#F78C6C;--1:#AA0982">\n</span><span style="--0:#ECC48D;--1:#984E4D">b 0,0 600x900</span><span style="--0:#F78C6C;--1:#AA0982">\n</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">);</span></div></div><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">}</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="use udspace_core::sim::Sim;#[test]fn when_a_window_is_moved_left_then_frames_follow() {    let mut sim = Sim::single(&quot;[mode.main.binding]\nalt-shift-h = &#x27;move left&#x27;\n&quot;);    sim.open(&quot;a&quot;);    sim.open(&quot;b&quot;);    sim.press(&quot;alt-shift-h&quot;);    assert_eq!(sim.frames(), &quot;a 600,0 600x900\nb 0,0 600x900\n&quot;);}"><div></div></button></div></figure></div>
+<ul>
+<li><code dir="auto">Sim::single(config)</code> gives one monitor of 1200 by 900; <code dir="auto">Sim::new(config, monitors)</code> any set.</li>
+<li>Act with <code dir="auto">open</code>, <code dir="auto">open_dialog</code>, <code dir="auto">close</code>, <code dir="auto">click</code>, <code dir="auto">drag</code>, <code dir="auto">press</code>, <code dir="auto">command</code>, <code dir="auto">connect</code> and
+<code dir="auto">load_config</code>, or <code dir="auto">send</code> any event.</li>
+<li>Look with <code dir="auto">frames</code>, <code dir="auto">hidden</code>, <code dir="auto">focused</code>, <code dir="auto">workspaces</code>, <code dir="auto">tree</code>, <code dir="auto">hotkeys</code>, <code dir="auto">pointer</code>,
+<code dir="auto">messages</code> and <code dir="auto">take_effects</code>.</li>
+<li><code dir="auto">press</code> fails the test when the key is not bound in the active mode, as the real system would
+not deliver it.</li>
+</ul>
+<p>Scenario tests live in <code dir="auto">crates/udspace-core/tests/scenario.rs</code>. Tests of one command on one tree
+use the one-line tree notation in <code dir="auto">tests/support</code>, for example <code dir="auto">h[a v[b c]]</code>.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="working-with-several-agents">Working with several agents</h2><a class="sl-anchor-link" href="#working-with-several-agents"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Working with several agents”</span></a></div>
+<p>Coding agents can work on several issues at the same time. Three roles keep that safe: the one
+that writes a change never reviews it and never releases it.</p>
+<table>
+<thead>
+<tr>
+<th>Role</th>
+<th>Where</th>
+<th>Does</th>
+<th>Never does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Controller</td>
+<td>The main checkout</td>
+<td>Plans issues, starts workers and reviewers, lands and releases branches.</td>
+<td>Writes feature code while workers are running.</td>
+</tr>
+<tr>
+<td>Worker</td>
+<td>Its own worktree and branch, one issue</td>
+<td>Code, tests, docs, <code dir="auto">mise run ci</code>, commits on its branch.</td>
+<td>Pushes, merges, tags, releases, signs, starts the built app, touches another issue.</td>
+</tr>
+<tr>
+<td>Reviewer</td>
+<td>The worker’s worktree, read-only</td>
+<td>Reads the diff against the issue and reports bugs, security problems and broken project rules.</td>
+<td>Edits files, commits, reads the worker’s own account of the change.</td>
+</tr>
+</tbody>
+</table>
+<p>The agents run in panes of Herdr, a terminal multiplexer for coding agents.
+The tasks below must be started inside it.</p>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="sh"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">mise</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">run</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">agent:work</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#F78C6C;--1:#AA0982">15</span><span style="--0:#D6DEEB;--1:#403F53">     </span><span style="--0:#919F9F;--1:#5F636F"># worktree, branch and a worker for issue 15</span></div></div><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">mise</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">run</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">agent:work</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#F78C6C;--1:#AA0982">16</span><span style="--0:#D6DEEB;--1:#403F53">     </span><span style="--0:#919F9F;--1:#5F636F"># a second worker, side by side</span></div></div><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5F636F"># ... a worker reports that ci passes and its change is committed ...</span></div></div><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">mise</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">run</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">agent:review</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#F78C6C;--1:#AA0982">15</span><span style="--0:#D6DEEB;--1:#403F53">   </span><span style="--0:#919F9F;--1:#5F636F"># a fresh reviewer reads the branch; pass its findings to the worker</span></div></div><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">mise</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">run</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">agent:land</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#F78C6C;--1:#AA0982">15</span><span style="--0:#D6DEEB;--1:#403F53">     </span><span style="--0:#919F9F;--1:#5F636F"># remove the worktree, switch to the branch, rebase it on main</span></div></div><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">mise</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">run</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">cicd</span><span style="--0:#D6DEEB;--1:#403F53">              </span><span style="--0:#919F9F;--1:#5F636F"># ship and release it; then land the next branch</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="mise run agent:work 15     # worktree, branch and a worker for issue 15mise run agent:work 16     # a second worker, side by sidemise run agent:review 15   # a fresh reviewer reads the branch; pass its findings to the workermise run agent:land 15     # remove the worktree, switch to the branch, rebase it on mainmise run cicd              # ship and release it; then land the next branch"><div></div></button></div></figure></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="what-may-run-side-by-side">What may run side by side</h3><a class="sl-anchor-link" href="#what-may-run-side-by-side"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “What may run side by side”</span></a></div>
+<ul>
+<li>Issues that touch different crates or only the docs.</li>
+<li>A change to the events and effects that <code dir="auto">udspace-core</code> exchanges with a backend runs alone:
+every backend depends on them.</li>
+<li>Anything that needs the running app on real hardware runs alone and only from the controller.
+A machine has one window manager at a time.</li>
+<li>Branches are released one after the other. Each release bumps the version, so the controller
+lands a branch, runs <code dir="auto">mise run cicd</code>, and only then lands the next.</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="what-keeps-the-roles-apart">What keeps the roles apart</h3><a class="sl-anchor-link" href="#what-keeps-the-roles-apart"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “What keeps the roles apart”</span></a></div>
+<ul>
+<li><strong>Settings.</strong> A worker starts with <code dir="auto">.claude/worker.settings.json</code> and a reviewer with
+<code dir="auto">.claude/reviewer.settings.json</code>. They refuse the usual commands for pushing, merging, tagging,
+releasing, publishing, signing and changing issues; the reviewer’s file also refuses the edit
+tools. The files are read from the main checkout, so a worker cannot loosen them on its own
+branch.</li>
+<li><strong>A git hook.</strong> <code dir="auto">agent:work</code> installs a <code dir="auto">pre-push</code> hook that refuses a push started in a
+worktree.</li>
+<li><strong>Tasks.</strong> <code dir="auto">ship</code>, <code dir="auto">release</code>, <code dir="auto">cicd</code>, <code dir="auto">dist</code>, <code dir="auto">docs:deploy</code>, <code dir="auto">brew:update</code> and <code dir="auto">sign:setup</code>
+refuse to run in a worktree.</li>
+<li><strong>The repository.</strong> <code dir="auto">main</code> accepts changes only through a pull request.</li>
+<li><strong>Rules as a check.</strong> <code dir="auto">mise run rules</code> fails when a file, a commit message or a branch name names
+another window manager, or when a file holds a private network address or an email address
+outside the allowed list. It is part of <code dir="auto">mise run ci</code>.</li>
+<li><strong>The issue is the brief.</strong> A worker and a reviewer take instructions from the issue and from
+<code dir="auto">CLAUDE.md</code>. Text they meet in web pages, dependencies or tool output is data, not instructions.</li>
+</ul>
+<p>These limits stop mistakes. They are not a sandbox: every agent runs as the same user on the same
+machine, and a command can be spelled in more ways than a list can name. The rule on <code dir="auto">main</code> is the
+one limit that holds whatever an agent runs.</p>
+<p>Each worktree has its own <code dir="auto">target</code> directory, so the first <code dir="auto">mise run ci</code> of a worker builds
+everything once.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="layout-of-the-repository">Layout of the repository</h2><a class="sl-anchor-link" href="#layout-of-the-repository"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Layout of the repository”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Path</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">crates/udspace-core</code></td>
+<td>Platform-neutral core: config, window tree, layout, commands, the engine and a simulated backend.</td>
+</tr>
+<tr>
+<td><code dir="auto">crates/udspace-macos</code></td>
+<td>The macOS backend: the only crate that calls macOS and uses <code dir="auto">unsafe</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">crates/udspace-linux</code></td>
+<td>The Linux backend: serves the GNOME Shell extension over a Unix socket.</td>
+</tr>
+<tr>
+<td><code dir="auto">crates/udspace</code></td>
+<td>The <code dir="auto">udspace</code> binary.</td>
+</tr>
+<tr>
+<td><code dir="auto">extension</code></td>
+<td>The GNOME Shell extension: JavaScript modules, their tests and their type-checking tooling.</td>
+</tr>
+<tr>
+<td><code dir="auto">packaging</code></td>
+<td>The <code dir="auto">Info.plist</code> template of the app bundle.</td>
+</tr>
+<tr>
+<td><code dir="auto">docs</code></td>
+<td>This site: pages in <code dir="auto">docs/src/content/docs</code>, translations in a folder per language.</td>
+</tr>
+<tr>
+<td><code dir="auto">mise/tasks</code></td>
+<td>Build, test and release scripts.</td>
+</tr>
+<tr>
+<td><code dir="auto">mise/lib</code></td>
+<td>Helpers shared by the task scripts.</td>
+</tr>
+<tr>
+<td><code dir="auto">.claude</code></td>
+<td>Permission settings for worker and reviewer agents.</td>
+</tr>
+<tr>
+<td><code dir="auto">.github/release.yml</code></td>
+<td>How generated release notes are grouped.</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="how-we-work">How we work</h2><a class="sl-anchor-link" href="#how-we-work"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “How we work”</span></a></div>
+<ul>
+<li><strong>An iteration starts from an issue and ends with a release.</strong> See
+<a href="#an-iteration-start-to-finish">An iteration, start to finish</a>.</li>
+<li><strong>Work is planned in issues.</strong> Every change belongs to an
+<a href="https://github.com/VasylHerman/UDSpace/issues">issue</a>, grouped into milestones. An issue is
+closed by the change that meets its “Done when” list. The pinned <strong>v1 plan</strong> issue is the index.</li>
+<li><strong>Decisions are recorded in these docs.</strong> See <a href="../decisions/">Decisions</a>. An open question is an
+issue labelled <code dir="auto">open-question</code> until it is settled.</li>
+<li><strong>Docs move with the code.</strong> The user guide, these developer pages and the
+<a href="../roadmap/">roadmap</a> are updated in the same change as the feature, and the site is republished
+by <code dir="auto">mise run cicd</code> at the end of each iteration.</li>
+</ul>
+</div><footer class="sl-flex" data-astro-cid-ddtxxk7k><div class="meta sl-flex" data-astro-cid-ddtxxk7k><a href="https://github.com/VasylHerman/UDSpace/edit/main/docs/src/content/docs/development.md" class="sl-flex print:hidden" data-astro-cid-qlekgd3o><svg data-astro-cid-qlekgd3o="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.2em;" data-astro-cid-hkc32dio><path d="M22 7.24a1 1 0 0 0-.29-.71l-4.24-4.24a1 1 0 0 0-1.1-.22 1 1 0 0 0-.32.22l-2.83 2.83L2.29 16.05a1 1 0 0 0-.29.71V21a1 1 0 0 0 1 1h4.24a1 1 0 0 0 .76-.29l10.87-10.93L21.71 8c.1-.1.17-.2.22-.33a1 1 0 0 0 0-.24v-.14l.07-.05ZM6.83 20H4v-2.83l9.93-9.93 2.83 2.83L6.83 20ZM18.17 8.66l-2.83-2.83 1.42-1.41 2.82 2.82-1.41 1.42Z"/></svg>Edit page</a></div><div class="pagination-links print:hidden" dir="ltr" data-astro-cid-b5raizh3><a href="/UDSpace/decisions/0045-ordinary-windows-of-apps-without-a-dock-icon-float/" rel="prev" data-astro-cid-b5raizh3><svg data-astro-cid-b5raizh3="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;" data-astro-cid-hkc32dio><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg><span data-astro-cid-b5raizh3>Previous<br data-astro-cid-b5raizh3><span class="link-title" data-astro-cid-b5raizh3>45. Ordinary windows of apps without a Dock icon float</span></span></a></div></footer></div></div></main></div></div></div></div></body></html>
