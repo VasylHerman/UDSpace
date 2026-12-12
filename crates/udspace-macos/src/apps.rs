@@ -13,10 +13,13 @@ pub struct AppInfo {
     pub id: String,
     /// Name shown to the user.
     pub name: String,
+    /// The application has no icon in the Dock: a menu-bar app or a helper.
+    pub no_dock_icon: bool,
 }
 
 /// Every running application that can own windows a user works with: the ones macOS shows in
-/// the Dock. UDSpace itself is left out.
+/// the Dock, and the ones without a Dock icon that can still show windows, such as menu-bar
+/// apps. UDSpace itself is left out.
 #[must_use]
 pub fn running() -> Vec<AppInfo> {
     let own_pid = i32::try_from(std::process::id()).unwrap_or(-1);
@@ -24,7 +27,10 @@ pub fn running() -> Vec<AppInfo> {
         .runningApplications()
         .iter()
         .filter(|app| {
-            app.activationPolicy() == NSApplicationActivationPolicy::Regular && !app.isTerminated()
+            let policy = app.activationPolicy();
+            (policy == NSApplicationActivationPolicy::Regular
+                || policy == NSApplicationActivationPolicy::Accessory)
+                && !app.isTerminated()
         })
         .filter_map(|app| {
             let pid = app.processIdentifier();
@@ -37,7 +43,13 @@ pub fn running() -> Vec<AppInfo> {
             let id = app
                 .bundleIdentifier()
                 .map_or_else(|| name.clone(), |id| id.to_string());
-            Some(AppInfo { pid, id, name })
+            let no_dock_icon = app.activationPolicy() != NSApplicationActivationPolicy::Regular;
+            Some(AppInfo {
+                pid,
+                id,
+                name,
+                no_dock_icon,
+            })
         })
         .collect()
 }
@@ -81,6 +93,7 @@ mod tests {
             pid,
             id: id.to_owned(),
             name: id.to_owned(),
+            no_dock_icon: false,
         }
     }
 

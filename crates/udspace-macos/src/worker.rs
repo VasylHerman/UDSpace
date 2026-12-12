@@ -908,6 +908,7 @@ impl State {
             movable: window.can_set("AXPosition"),
             width: frame.width,
             height: frame.height,
+            no_dock_icon: self.app.no_dock_icon,
         };
         Ok((attributes, frame))
     }

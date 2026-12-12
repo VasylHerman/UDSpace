@@ -585,6 +585,22 @@ fn when_a_floating_window_is_over_an_accordion_then_focus_along_it_passes_the_wi
 }
 
 #[test]
+fn when_a_floating_window_is_near_the_middle_of_an_accordion_then_its_place_does_not_follow_the_window_shown()
+ {
+    // The middle of a is 585, of c 615, of the whole accordion 600. Its centre, 600,450, is in
+    // the right half of a and the left half of c, and in the right half of the accordion.
+    let mut sim = accordion_with_calculator(Rect::new(450, 300, 300, 300));
+    assert_eq!(
+        walk(&mut sim, &["alt-h", "alt-h", "alt-h", "alt-h"]),
+        ["c", "b", "a", "a"]
+    );
+    assert_eq!(
+        walk(&mut sim, &["alt-l", "alt-l", "alt-l", "alt-l"]),
+        ["b", "c", "calculator", "calculator"]
+    );
+}
+
+#[test]
 fn when_a_floating_window_is_over_an_accordion_then_focus_across_it_reaches_the_window_from_the_one_shown()
  {
     // Its centre, 950,700, is in the lower half of c.
