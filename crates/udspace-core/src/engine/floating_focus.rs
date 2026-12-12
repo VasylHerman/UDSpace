@@ -5,7 +5,7 @@
 use super::Engine;
 use crate::command::Direction;
 use crate::config::Layout;
-use crate::layout::{Rect, layout};
+use crate::layout::{Placement, Rect, layout};
 use crate::tree::{NodeId, Orientation, Slot, Target, Tree};
 
 /// What a floating window goes beside in the layout used for one move.
@@ -45,6 +45,20 @@ fn distance(rect: Rect, (x, y): (i64, i64)) -> i64 {
     dx * dx + dy * dy
 }
 
+/// The tile nearest to a point; where frames overlap, as in an accordion, the one on top: the
+/// most recently used, by `rank`.
+fn nearest(
+    placements: &[Placement],
+    point: (i64, i64),
+    tiled: impl Fn(NodeId) -> bool,
+    rank: impl Fn(NodeId) -> usize,
+) -> Option<&Placement> {
+    placements
+        .iter()
+        .filter(|p| tiled(p.node))
+        .min_by_key(|p| (distance(p.rect, point), rank(p.node)))
+}
+
 fn along((x, y): (i64, i64), orientation: Orientation) -> i64 {
     match orientation {
         Orientation::Horizontal => x,
@@ -53,6 +67,30 @@ fn along((x, y): (i64, i64), orientation: Orientation) -> i64 {
 }
 
 impl Engine {
+    /// The tiled window under the centre of a floating window, or the nearest one: the window
+    /// that container commands act on while the floating window is focused.
+    pub(super) fn tile_under(&self, node: NodeId) -> Option<NodeId> {
+        let frame = self
+            .tree
+            .window(node)
+            .and_then(|w| self.windows.get(w))?
+            .frame;
+        let workspace = self.tree.workspace_of(node)?;
+        let placements = layout(&self.tree, workspace, &self.input_for(workspace)?);
+        let recency = self.focus.windows_by_recency(&self.tree, workspace);
+        let rank = |node: NodeId| {
+            recency
+                .iter()
+                .position(|n| *n == node)
+                .unwrap_or(usize::MAX)
+        };
+        let centre = (
+            i64::from(frame.x) + i64::from(frame.width) / 2,
+            i64::from(frame.y) + i64::from(frame.height) / 2,
+        );
+        nearest(&placements, centre, |n| self.tree.parent(n).is_some(), rank).map(|p| p.node)
+    }
+
     /// What a floating window over a tile goes beside when moving in this orientation.
     fn beside(&self, tile: NodeId, orientation: Orientation) -> Beside {
         let parent = self.tree.parent(tile);
@@ -108,12 +146,7 @@ impl Engine {
                 i64::from(frame.y) + i64::from(frame.height) / 2,
             );
             let key = along(centre, orientation);
-            // The nearest tile; where frames overlap, as in an accordion, the one on top: the
-            // most recently used.
-            let under = placements
-                .iter()
-                .filter(|p| self.tree.parent(p.node).is_some())
-                .min_by_key(|p| (distance(p.rect, centre), rank(p.node)));
+            let under = nearest(&placements, centre, |n| self.tree.parent(n).is_some(), rank);
             let place = match under {
                 Some(tile) => {
                     let (start, length) = tile.rect.span(orientation);

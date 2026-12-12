@@ -634,6 +634,27 @@ fn when_a_floating_window_is_over_a_window_in_a_row_then_up_and_down_reach_it() 
 }
 
 #[test]
+fn when_a_floating_window_is_focused_then_layout_changes_the_container_of_the_tile_under_it() {
+    let mut sim = three_windows();
+    sim.open_dialog_at("calculator", Rect::new(500, 300, 300, 300));
+    assert_eq!(sim.focused(), "calculator");
+
+    sim.command("layout accordion");
+    assert_eq!(
+        sim.frames(),
+        "a 0,0 1170x900\nb 30,0 1140x900\nc 30,0 1170x900\ncalculator 500,300 300x300\n"
+    );
+    sim.command("layout tiles horizontal vertical");
+    sim.command("layout tiles horizontal vertical");
+    assert_eq!(
+        sim.tree(),
+        "workspace 1\n  tiles vertical\n    window a\n    window b\n    window c\n  \
+         floating: calculator\n"
+    );
+    assert_eq!(sim.focused(), "calculator");
+}
+
+#[test]
 fn when_a_floating_window_is_off_the_tiles_then_focus_counts_it_beside_the_nearest_tile() {
     let mut sim = three_windows();
     // Its centre, 1300,450, is right of the monitor, nearest to c and beyond it.

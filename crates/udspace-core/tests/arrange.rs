@@ -247,9 +247,9 @@ fn when_layout_lists_several_names_then_repeating_it_goes_through_them() {
     let mut world = World::new("h[a b]", "a");
     let toggle = [Tiles, Horizontal, Vertical];
 
-    world.run().layout(&toggle).expect("a tiled window");
+    world.run().layout(&toggle, None).expect("a tiled window");
     assert_eq!(world.show(), "v[a* b]");
-    world.run().layout(&toggle).expect("a tiled window");
+    world.run().layout(&toggle, None).expect("a tiled window");
     assert_eq!(world.show(), "h[a* b]");
 }
 
@@ -257,22 +257,25 @@ fn when_layout_lists_several_names_then_repeating_it_goes_through_them() {
 fn when_the_container_has_another_layout_then_the_first_name_is_applied() {
     let mut world = World::new("h[a b]", "a");
 
-    world.run().layout(&[Accordion]).expect("a tiled window");
+    world
+        .run()
+        .layout(&[Accordion], None)
+        .expect("a tiled window");
     assert_eq!(world.show(), "ha[a* b]");
     world
         .run()
-        .layout(&[Tiles, Horizontal, Vertical])
+        .layout(&[Tiles, Horizontal, Vertical], None)
         .expect("a tiled window");
     assert_eq!(world.show(), "h[a* b]");
 
     world
         .run()
-        .layout(&[Tiles, Accordion])
+        .layout(&[Tiles, Accordion], None)
         .expect("a tiled window");
     assert_eq!(world.show(), "ha[a* b]");
     world
         .run()
-        .layout(&[Tiles, Accordion])
+        .layout(&[Tiles, Accordion], None)
         .expect("a tiled window");
     assert_eq!(world.show(), "h[a* b]");
 }
@@ -283,7 +286,7 @@ fn when_every_name_already_describes_the_window_then_nothing_changes() {
 
     world
         .run()
-        .layout(&[Tiles, Horizontal, Tiling])
+        .layout(&[Tiles, Horizontal, Tiling], None)
         .expect("nothing to do");
 
     assert_eq!(world.show(), "h[a* b]");
@@ -293,7 +296,10 @@ fn when_every_name_already_describes_the_window_then_nothing_changes() {
 fn when_layout_changes_only_the_container_around_the_window() {
     let mut world = World::new("h[a v[b c]]", "b");
 
-    world.run().layout(&[Accordion]).expect("a tiled window");
+    world
+        .run()
+        .layout(&[Accordion], None)
+        .expect("a tiled window");
 
     assert_eq!(world.show(), "h[a va[b* c]]");
 }
@@ -303,7 +309,10 @@ fn when_a_window_toggles_floating_then_it_leaves_the_tree_and_returns() {
     let mut world = World::new("h[a b c]", "b");
     let b = world.tree.node_of(&WindowId::new("b")).expect("b");
 
-    world.run().layout(&[Floating, Tiling]).expect("a window");
+    world
+        .run()
+        .layout(&[Floating, Tiling], None)
+        .expect("a window");
     assert_eq!(world.show(), "h[a c]");
     assert_eq!(
         world.tree.location(b),
@@ -311,7 +320,10 @@ fn when_a_window_toggles_floating_then_it_leaves_the_tree_and_returns() {
     );
     assert_eq!(world.focus.window(&world.tree), Some(b), "it keeps focus");
 
-    world.run().layout(&[Floating, Tiling]).expect("a window");
+    world
+        .run()
+        .layout(&[Floating, Tiling], None)
+        .expect("a window");
     assert_eq!(
         world.show(),
         "h[a c b*]",
@@ -323,19 +335,25 @@ fn when_a_window_toggles_floating_then_it_leaves_the_tree_and_returns() {
 fn when_the_only_window_toggles_floating_then_it_returns_to_an_empty_root() {
     let mut world = World::new("v[a]", "a");
 
-    world.run().layout(&[Floating, Tiling]).expect("a window");
+    world
+        .run()
+        .layout(&[Floating, Tiling], None)
+        .expect("a window");
     assert_eq!(world.show(), "v[]");
-    world.run().layout(&[Floating, Tiling]).expect("a window");
+    world
+        .run()
+        .layout(&[Floating, Tiling], None)
+        .expect("a window");
     assert_eq!(world.show(), "v[a*]");
 }
 
 #[test]
-fn when_a_container_layout_is_asked_for_a_floating_window_then_it_is_refused() {
+fn when_a_container_layout_is_asked_for_a_floating_window_over_no_tile_then_it_is_refused() {
     let mut world = World::new("h[a b]", "a");
     world.float("f");
 
     assert_eq!(
-        world.run().layout(&[Accordion]),
+        world.run().layout(&[Accordion], None),
         Err(Refusal::Floating { command: "layout" })
     );
 }
@@ -345,7 +363,7 @@ fn when_orientations_must_alternate_then_a_nested_container_cannot_turn() {
     let mut world = World::new("h[a v[b c]]", "b");
 
     assert_eq!(
-        world.run().layout(&[Horizontal]),
+        world.run().layout(&[Horizontal], None),
         Err(Refusal::OrientationFixed)
     );
     assert_eq!(world.show(), "h[a v[b* c]]");
@@ -359,7 +377,7 @@ fn when_orientations_must_alternate_then_a_nested_container_cannot_turn() {
     let mut world = World::with_config(free, "h[a v[b c]]", "b");
     world
         .run()
-        .layout(&[Horizontal])
+        .layout(&[Horizontal], None)
         .expect("orientation is free");
     assert_eq!(world.show(), "h[a h[b* c]]");
 }
@@ -368,7 +386,10 @@ fn when_orientations_must_alternate_then_a_nested_container_cannot_turn() {
 fn when_the_root_turns_then_nested_containers_turn_too() {
     let mut world = World::new("h[a v[b c]]", "a");
 
-    world.run().layout(&[Vertical]).expect("the root can turn");
+    world
+        .run()
+        .layout(&[Vertical], None)
+        .expect("the root can turn");
 
     assert_eq!(world.show(), "v[a* h[b c]]");
 }
@@ -458,7 +479,7 @@ fn when_no_window_is_focused_then_commands_that_need_one_are_refused() {
     };
 
     assert_eq!(run.fullscreen(), Err(Refusal::NoWindow));
-    assert_eq!(run.layout(&[Floating]), Err(Refusal::NoWindow));
+    assert_eq!(run.layout(&[Floating], None), Err(Refusal::NoWindow));
     run.balance_sizes();
     run.flatten_workspace_tree();
 }
