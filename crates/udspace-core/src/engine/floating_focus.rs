@@ -59,6 +59,12 @@ fn nearest(
         .min_by_key(|p| (distance(p.rect, point), rank(p.node)))
 }
 
+/// The start and the end of a rectangle along an orientation.
+fn edges(rect: Rect, orientation: Orientation) -> (i64, i64) {
+    let (start, length) = rect.span(orientation);
+    (i64::from(start), i64::from(start) + i64::from(length))
+}
+
 fn along((x, y): (i64, i64), orientation: Orientation) -> i64 {
     match orientation {
         Orientation::Horizontal => x,
@@ -89,6 +95,28 @@ impl Engine {
             i64::from(frame.y) + i64::from(frame.height) / 2,
         );
         nearest(&placements, centre, |n| self.tree.parent(n).is_some(), rank).map(|p| p.node)
+    }
+
+    /// The start and the end that decide the half a floating window is in: those of the tile,
+    /// and in an accordion those of the whole accordion, whose windows are offset from each
+    /// other, so that the half does not change with the window shown.
+    fn extent(
+        &self,
+        beside: Beside,
+        tile: &Placement,
+        placements: &[Placement],
+        orientation: Orientation,
+    ) -> (i64, i64) {
+        let own = edges(tile.rect, orientation);
+        let Beside::Accordion(accordion) = beside else {
+            return own;
+        };
+        let windows = self.tree.windows_in(accordion);
+        placements
+            .iter()
+            .filter(|p| windows.contains(&p.node))
+            .map(|p| edges(p.rect, orientation))
+            .fold(own, |(start, end), (s, e)| (start.min(s), end.max(e)))
     }
 
     /// What a floating window over a tile goes beside when moving in this orientation.
@@ -149,11 +177,12 @@ impl Engine {
             let under = nearest(&placements, centre, |n| self.tree.parent(n).is_some(), rank);
             let place = match under {
                 Some(tile) => {
-                    let (start, length) = tile.rect.span(orientation);
+                    let beside = self.beside(tile.node, orientation);
+                    let (start, end) = self.extent(beside, tile, &placements, orientation);
                     Place {
                         node,
-                        beside: self.beside(tile.node, orientation),
-                        after: 2 * (key - i64::from(start)) >= i64::from(length),
+                        beside,
+                        after: 2 * key >= start + end,
                         key,
                     }
                 }
